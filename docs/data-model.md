@@ -29,6 +29,21 @@ A database exclusion constraint prevents device windows in the same wave from ov
 
 The [device tests](../supabase/tests/race_devices.sql) verify exact handoff timing, failed replacement rollback, stale request rejection, and overlap prevention.
 
+## Device finish evidence
+
+The [device evidence migration](../supabase/migrations/20261201180000_device_wave_events.sql) stores append-only reports in `device_wave_events`. Each report belongs to a phone registered for that wave.
+
+| Fields | Meaning |
+|---|---|
+| `client_id`, `race_id`, `device_id` | The write UUID deduplicates retries. The wave and device identify a registration. |
+| `kind`, `source` | A device may end or resume recording. A paper report is always an end count. |
+| `crossing_count`, `last_seq` | An end report includes the count, which may be zero. Device end reports include the last local sequence number. Paper reports need only the count. Resume reports carry neither. |
+| `captured_at_ms`, `received_at`, `entered_by` | Capture time is UTC epoch milliseconds and receipt time defaults to the database clock. The actor UUID identifies who entered the report. |
+
+The table keeps device and paper reports so the [planned comparison](designs/club-mvp-shadow-mode.md#success-criteria) can detect disagreement. Comparing a device report against its original crossings also requires capturing each original crossing's device sequence. The comparison and role policies are Planned. Row-level security is enabled and API-role grants are revoked.
+
+The [SQL tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs, and rejected writes.
+
 ## Crossing history
 
 The [crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) stores one row per version in `crossings`. Each version belongs to a wave through `race_id`. The database rejects updates, deletes and truncation. Corrections and deletions append versions. The browser and sync API are Planned.

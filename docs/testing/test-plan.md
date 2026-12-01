@@ -38,6 +38,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Documentation | Broken links or anchors | `node scripts/check-doc-links.mjs` |
 | Result inputs | Old crossing versions, cleared rulings or another wave affect scoring | Unit tests for latest-version selection and input order independence |
 | Results engine (Planned) | Wrong placings, times or gaps; non-deterministic output | Unit tests with fixture races per discipline |
+| Device finish evidence | A count can be rewritten, duplicated or attached to the wrong wave | Disposable Postgres tests for app and paper reports, resume, and append-only writes |
 | Timing device windows | Two devices both supplying crossings for the same part of a wave | Disposable Postgres tests for overlaps and handoff boundaries |
 | Timing console offline sync (Planned) | Lost or duplicated crossings | Unit tests for the queue; Playwright with the network offline |
 | Crossing history | Rewritten history, duplicate retries or invalid placement references | Disposable Postgres test of version chains, retry IDs, append-only writes and unmeasured anchors |
