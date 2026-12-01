@@ -46,7 +46,8 @@ for (const file of files) {
   // Destinations may be bare or wrapped in angle brackets (CommonMark), which allows spaces.
   const targets = [
     ...text.matchAll(/\]\(<([^>\n]+)>(?:\s+"[^"]*")?\)/g),
-    ...text.matchAll(/\]\(([^)\s<][^)\s]*)(?:\s+"[^"]*")?\)/g),
+    // Bare destinations may contain balanced parentheses, such as results(final).md.
+    ...text.matchAll(/\]\(((?:[^()\s<]|\([^()\s]*\))(?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)/g),
     ...text.matchAll(/^\[[^\]]+\]:\s*<([^>\n]+)>/gm),
     ...text.matchAll(/^\[[^\]]+\]:\s*([^\s<]\S*)/gm),
   ].map((m) => m[1]);

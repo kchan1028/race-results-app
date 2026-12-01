@@ -1,9 +1,10 @@
 # From the agent-pipeline template.
 # CI runs the FULL suite: it is the merge gate and catches cross-module breakage
 # that the fast local "affected tests" run can miss.
-# Until the app is scaffolded (no package.json), the test steps are skipped and the check
-# passes, so documentation pull requests can merge. Once package.json exists, a missing
-# lockfile or Playwright config fails the check instead of passing with zero tests run.
+# Until the app is scaffolded (no package.json on the base branch or in the pull request), the
+# test steps are skipped and the check passes, so documentation pull requests can merge.
+# Once the app exists, a missing package.json, lockfile or Playwright config fails the check
+# instead of passing with zero tests run. Every configured Playwright project runs.
 name: playwright
 on:
   pull_request:
@@ -18,8 +19,15 @@ jobs:
       - uses: actions/checkout@v4
       - id: app
         name: Detect app and check test prerequisites
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          git fetch --depth=1 origin "$BASE_SHA"
           if [ ! -f package.json ]; then
+            if git cat-file -e "$BASE_SHA:package.json" 2>/dev/null; then
+              echo "::error::The base branch has package.json but this pull request removes it."
+              exit 1
+            fi
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "No app yet (no package.json); skipping tests."
             exit 0
@@ -35,9 +43,9 @@ jobs:
       - if: steps.app.outputs.present == 'true'
         run: npm ci
       - if: steps.app.outputs.present == 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps
       - if: steps.app.outputs.present == 'true'
-        run: npx playwright test --project=chromium
+        run: npx playwright test
       - uses: actions/upload-artifact@v4
         if: failure() && steps.app.outputs.present == 'true'
         with:

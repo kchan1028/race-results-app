@@ -22,19 +22,21 @@ jobs:
     steps:
       # Deletes the branch only while it still points at the closed pull request's head commit
       # (so commits pushed after closure, or a recreated branch, survive) and no other open pull
-      # request uses it. Only a branch that is already gone counts as done; any other failure
-      # fails the job so it shows up and can be rerun.
+      # request uses it. The delete is a compare-and-swap push (--force-with-lease), so a push that
+      # lands between the checks and the delete makes the delete fail instead of erasing it.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        # Each path segment is URL-encoded, so names like fix/issue#123 or fix/100% reach the right ref.
         run: |
-          ref=$(jq -rn --arg b "$BRANCH" '$b | split("/") | map(@uri) | join("/")')
-          if ! current=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>&1); then
-            if grep -q "Not Found" <<< "$current"; then echo "Branch $BRANCH was already deleted."; exit 0; fi
-            echo "$current" >&2; exit 1
+          current=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          if [ -z "$current" ]; then
+            echo "Branch $BRANCH was already deleted."
+            exit 0
           fi
           if [ "$current" != "$HEAD_SHA" ]; then
             echo "Branch $BRANCH moved to $current after the pull request closed at $HEAD_SHA; keeping it."
@@ -45,11 +47,9 @@ jobs:
             echo "Branch $BRANCH is used by $open open pull request(s); keeping it."
             exit 0
           fi
-          if out=$(gh api -X DELETE "repos/$REPO/git/refs/heads/$ref" 2>&1); then
+          if git push --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"; then
             echo "Deleted $BRANCH."
-          elif grep -q "Reference does not exist" <<< "$out"; then
-            echo "Branch $BRANCH was already deleted."
           else
-            echo "$out" >&2
+            echo "Branch $BRANCH changed during cleanup; not deleted." >&2
             exit 1
           fi
