@@ -122,7 +122,7 @@ A web app (installable PWA) on Vercel and Supabase per ADR 0001, deployed privat
 - ADR 0001 (stack) and ADR 0002 (results from crossings) accepted.
 - Role access and the privacy rules Verified (step 5) before the first real BikeReg import (product.md launch criterion; OD-3 is resolved).
 - Owner's explicit go-ahead for a private deployment, by 2027-03-01, ahead of the rehearsal. A public deployment (blocked by OD-9) isn't part of the club MVP.
-- Pass the synthetic rehearsal before console design. Seek feedback from Carlos as available (OD-7).
+- Pass the synthetic rehearsal on the production console before the Omnium rehearsal. Seek feedback from Carlos as available (OD-7).
 - product.md and roadmap.md updated to match premises 1, 2, 4 and 5:
   - Phase 1 exit gate becomes "the Omnium shadow run meets the Success Criteria".
   - Moved from Phase 1 to Phase 1.5: time trials, two-timer mode, official sign-off and audit log, CSV export, live public results and the public results page, printable start lists, the event and series index, the full setup wizard, and the live lap counter. (Series is already in Phase 1.5.)
@@ -730,10 +730,10 @@ GATE VERDICT (per pre-selected wave)
  else compare: status, laps-down, places, times -> PASS | FAIL (+ explained list)
 
 CONSOLE DEVELOPMENT GATE
- synthetic finish rehearsal --(pass)--> console development
-                            \--(fail)--> fix and rerun
+ production console rehearsal --(pass)--> ready for Omnium rehearsal
+                               \--(fail)--> fix and rerun
 ```
-In plain terms: each pre-selected wave first has to be ready (nothing left to fix, snapshot frozen, crit laps confirmed); a missing phone count makes it Unverified, thin coverage makes it Inconclusive, and only then is it compared with OnTheDay for Pass or Fail. The console development gate checks the synthetic scenario before console work starts.
+In plain terms: each pre-selected wave first has to be ready (nothing left to fix, snapshot frozen, crit laps confirmed); a missing phone count makes it Unverified, thin coverage makes it Inconclusive, and only then is it compared with OnTheDay for Pass or Fail. The production console must pass the synthetic scenario before the Omnium rehearsal.
 Inline diagram needed in code: src/shared/engine (crit sort order and uncertain-group rule), src/shared/diff (verdict state above).
 
 ### Failure modes

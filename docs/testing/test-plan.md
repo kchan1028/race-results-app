@@ -48,14 +48,14 @@ Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integ
 
 ### Automated timing rehearsal
 
-The console development gate uses a synthetic finish in Chromium. The prototype rehearsal passed on December 1, 2026 with the criterium fixture above. Playwright acted as the timer and simulated judge.
+Use the criterium fixture above to rehearse a synthetic finish in Chromium. Playwright acts as the timer and simulated judge.
 
 1. Go offline and record bibs 101 and 103. Both crossings must queue locally, with none reaching the server.
 2. Reconnect. The queue must drain and each crossing must appear exactly once.
 3. Record a simulated video ruling that inserts bib 102 between 101 and 103. Bib 102 must have no measured time.
 4. Compare the finish with the fixture. The first three bibs must be 101, 102 and 103 in that order.
 
-Run this scenario against the production console once implemented. Check persistence across reload, retry after a lost server response, and comparison from a frozen snapshot in the production test. The prototype run covers the four steps above. Race-day effort and agreement with official results are measured separately.
+Run this scenario against the production console once implemented. Check persistence across reload, retry after a lost server response, and comparison from a frozen snapshot in the production test. Race-day effort and agreement with official results are measured separately.
 
 ## 3. Independent verification
 

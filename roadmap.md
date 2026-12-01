@@ -10,7 +10,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Product brief approved from the spec | Implemented (2026-11-30) | [product.md](product.md) |
 | Stack decision | Accepted (2026-11-30) | [ADR 0001](docs/decisions/0001-stack.md) |
 | Phase 0 club scope and synthetic fixtures | Verified | [Scope PR](https://github.com/kchan1028/race-results-app/pull/7) and [fixture PR](https://github.com/kchan1028/race-results-app/pull/8) |
-| Phase 0 automated rehearsal | Verified | Prototype scenario passed in Chromium. [Scenario and scope](docs/testing/test-plan.md#automated-timing-rehearsal) |
+| Automated console rehearsal | Planned | [Production Playwright scenario](docs/testing/test-plan.md#automated-timing-rehearsal) |
 | Timing MVP (Phase 1) | Planned | |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
@@ -24,7 +24,7 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 - **Goal:** settle the questions that shape the build and collect test data.
 - **Work:** record the approved club scope ([OD-5](product.md#od-5-club-tool-or-product)), add synthetic road and criterium fixtures, and run a synthetic timing rehearsal. Collect feedback from Carlos when available. Track federation exports and the public domain under [open decisions](product.md#open-decisions).
 - **Schema and engine gate:** verify the club scope and commit synthetic fixtures before schema work. Confirm the road group gap rule before engine work. Both can proceed while OD-7 is open.
-- **Console gate:** Run the [synthetic finish rehearsal](docs/testing/test-plan.md#automated-timing-rehearsal) before starting console work. The prototype passed. Run the scenario again against the production console when it is implemented. Workflow observation and estimates of volunteer effort can inform later changes.
+- **Console gate:** Use the [synthetic finish rehearsal](docs/testing/test-plan.md#automated-timing-rehearsal) to develop the console. Pass the scenario on the production console before the Omnium rehearsal. Workflow observation and volunteer effort estimates can inform later changes. [Owner decision](product.md#console-development-rehearsal).
 
 ## Phase 1: Timing MVP
 

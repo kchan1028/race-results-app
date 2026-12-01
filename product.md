@@ -237,6 +237,10 @@ Unanswered questions that affect requirements. Each entry records:
 - **Can proceed / blocked:** The observation can inform the design when Carlos is available. The synthetic rehearsal provides the evidence to start console development.
 - **Revisit when:** When Carlos has a race available to observe.
 
+### Console development rehearsal
+
+- **Decision (2026-12-01):** The project owner asked to remove human prerequisites and have Playwright run the timing and judge tasks in simulation. Use the synthetic rehearsal in place of the E7 staffing and effort check for console development. Collect feedback from Carlos and measure volunteer effort when a club rehearsal is available. Officials retain authority for real race results.
+
 ### OD-8: Who builds the timing console
 
 - **Resolution (2026-12-01):** The project owner will lead development of the timing console.
