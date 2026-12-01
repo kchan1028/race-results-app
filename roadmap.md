@@ -10,7 +10,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Product brief approved from the spec | Implemented (2026-11-30) | [product.md](product.md) |
 | Stack decision | Accepted (2026-11-30) | [ADR 0001](docs/decisions/0001-stack.md) |
 | Phase 0 club scope and synthetic fixtures | Verified | [Scope PR](https://github.com/kchan1028/race-results-app/pull/7) and [fixture PR](https://github.com/kchan1028/race-results-app/pull/8) |
-| Phase 0 chief judge and workflow | Blocked | [OD-7](product.md#od-7-chief-judge-design-partner) and the [console gate](#phase-0-establish-the-case-to-build) |
+| Phase 0 workflow observation | Blocked | [OD-7](product.md#od-7-chief-judge-design-partner) and the [console gate](#phase-0-establish-the-case-to-build) |
 | Timing MVP (Phase 1) | Planned | |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
@@ -22,9 +22,9 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 ## Phase 0: Establish the case to build
 
 - **Goal:** settle the questions that shape the build and collect test data.
-- **Work:** record the approved club scope ([OD-5](product.md#od-5-club-tool-or-product)), add synthetic road and criterium fixtures, and observe the chief judge’s race workflow. Track federation exports, staffing and the public name and domain under [open decisions](product.md#open-decisions).
+- **Work:** record the approved club scope ([OD-5](product.md#od-5-club-tool-or-product)), add synthetic road and criterium fixtures, and observe the chief judge’s race workflow. Track federation exports and the public domain under [open decisions](product.md#open-decisions).
 - **Schema and engine gate:** verify the club scope and commit synthetic fixtures before schema work. Confirm the road group gap rule before engine work. Both can proceed while OD-7 is open.
-- **Console gate:** name the chief judge design partner and agree a shadowing date. The club decision-maker must identify the job the app should take over and agree a volunteer effort budget. Run a staged finish to measure reconstruction work. Stop after the engine if the job or budget is missing or the staged finish exceeds the budget. [Approved sequencing and stop point](docs/designs/club-mvp-shadow-mode.md#e7-club-decision-check-before-the-full-build).
+- **Console gate:** Agree on a date to observe Carlos, the chief judge design partner. The club decision-maker must identify the job the app should take over and agree a volunteer effort budget. Run a staged finish to measure reconstruction work. Stop after the engine if the job or budget is missing or the staged finish exceeds the budget. [Approved sequencing and stop point](docs/designs/club-mvp-shadow-mode.md#e7-club-decision-check-before-the-full-build).
 
 ## Phase 1: Timing MVP
 
@@ -75,6 +75,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Name the chief judge and arrange the workflow observation. Confirm the club job and volunteer budget.
+1. Arrange the workflow observation with Carlos. Confirm the club job and volunteer budget.
 2. Scaffold the app and schema per [ADR 0001](docs/decisions/0001-stack.md). Update the verification settings and test map.
 3. Confirm the Omnium group gap rule before building the road engine.

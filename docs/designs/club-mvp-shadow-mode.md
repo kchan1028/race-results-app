@@ -24,7 +24,7 @@ The spec (docs/product-spec.md) plans a club timing-and-results MVP first, then 
 
 ## Target User & Narrowest Wedge
 
-- **First user:** the club's timing team at the Omnium, running the app in parallel with OnTheDay. The person who decided to adopt it should be named and become the design partner (open question).
+- **First user:** the club's timing team at the Omnium, running the app in parallel with OnTheDay. Carlos is the chief judge design partner. The club decision-maker still needs to be identified.
 - **Market user:** unknown. The most likely candidate is a promoter with no timing crew (weekly training crit, collegiate, juniors) who uses a free tool today. Their pain is unconfirmed.
 - **Wedge:** a timing console plus results engine whose lap counts, statuses and finishing order match OnTheDay at a real race, with times within the tolerance in Success Criteria.
 
@@ -69,7 +69,7 @@ Build order, each step its own small PR per the project rules, with target dates
 
 | # | Step | Done by |
 |---|---|---|
-| 0 | Chief judge design partner named and a race-shadowing date agreed (resolves OD-7, which blocks console design). Group gap rule fixed from the current USA Cycling rulebook before step 2 | 2027-01-04 |
+| 0 | Agree on a date to observe Carlos’s race workflow ([OD-7](../../product.md#od-7-chief-judge-design-partner)). Group gap rule fixed from the current USA Cycling rulebook before step 2 | 2027-01-04 |
 | 1 | Data model: events, races, categories, riders, entries, append-only crossings with client-generated ids, organization id on events | 2026-12-21 |
 | 2 | Results engine: pure functions for road race and crit, determinism tests on synthetic fixture races | 2027-01-11 |
 | 3 | Timing console per the UX spec: bib keypad, Mark, Undo (last crossing, 10 s), edit, insert and delete from the list, wave clock; then manual result entry after finish on the race wrap-up page (finish order editor and review queue deferred to Phase 1.5, D3-D4) (starts after step 0) | 2027-02-01 |
@@ -91,7 +91,7 @@ Wireframe: ~/.gstack/projects/kc/kc-docs-fold-spec-sketch-20261130-184047.png (e
 
 ## Open Questions
 
-- Who at the club made the call to use it, and which chief judge will be the design partner (OD-7)? They may be the same person. Needed by 2027-01-04, step 0.
+- Who at the club made the call to use it, and when can the owner observe Carlos’s workflow (OD-7)? Confirm both by 2027-01-04, step 0.
 - Will the club's official or OnTheDay share the official results file for each race? If not, the diff report's input is keyed in by hand from the posted results.
 - Is there a smaller race before April 17 where a shadow run is allowed? If not, step 9 is a staged mock race.
 - Phase 1 exit gate rule (proposed default in Success Criteria: at least one PASS per day and no FAIL among pre-selected waves): owner to confirm, recorded in roadmap.md by task T1.
@@ -120,7 +120,7 @@ A web app (installable PWA) on Vercel and Supabase per ADR 0001, deployed privat
 - ADR 0001 (stack) and ADR 0002 (results from crossings) accepted.
 - Role access and the privacy rules Verified (step 5) before the first real BikeReg import (product.md launch criterion; OD-3 is resolved).
 - Owner's explicit go-ahead for a private deployment, by 2027-03-01, ahead of the rehearsal. A public deployment (blocked by OD-9) isn't part of the club MVP.
-- Chief judge design partner named by 2027-01-04 (OD-7); console design (step 3) waits on it.
+- Agree on an observation date with Carlos by 2027-01-04 (OD-7) before console design (step 3).
 - product.md and roadmap.md updated to match premises 1, 2, 4 and 5:
   - Phase 1 exit gate becomes "the Omnium shadow run meets the Success Criteria".
   - Moved from Phase 1 to Phase 1.5: time trials, two-timer mode, official sign-off and audit log, CSV export, live public results and the public results page, printable start lists, the event and series index, the full setup wizard, and the live lap counter. (Series is already in Phase 1.5.)
