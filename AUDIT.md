@@ -30,4 +30,4 @@ A finding is Closed only with verification evidence that someone other than the 
 
 ## Not assessed
 
-Everything: no application code exists yet.
+The local app scaffold has not undergone a launch audit. See the roadmap for planned timing and role work.

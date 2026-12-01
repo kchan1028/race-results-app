@@ -8,7 +8,7 @@ The first release is a private timing trial for Berkeley Bicycle Club at the 202
 
 ## What works today
 
-The repository contains documentation, working rules and [synthetic race fixtures](docs/testing/test-plan.md#synthetic-race-fixtures). The stack is chosen ([ADR 0001](docs/decisions/0001-stack.md)) but there is no application code yet, so the commands below are Planned and will not work until the app is scaffolded.
+The local app serves a home page. The timing console and results engine are Planned. [Stack decision](docs/decisions/0001-stack.md).
 
 ### Try it locally
 

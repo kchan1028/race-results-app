@@ -1,6 +1,6 @@
 # Security policy
 
-Status: The repository has no running application. Race fixtures use fictional data. Nothing handles sign-in, payments or personal data today. Keep this true; every change that makes it untrue updates it.
+Status: The local scaffold serves an informational home page. Race fixtures use fictional data. Nothing handles sign-in, payments or personal data today. Keep this true; every change that makes it untrue updates it.
 
 ## Supported versions
 
