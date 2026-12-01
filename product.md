@@ -106,7 +106,7 @@ Each discipline sorts finishers differently; non-finishers always rank last, in 
 
 Store raw crossings, never stored places ([ADR 0002](docs/decisions/0002-results-from-crossings.md)). Target entities: Event, Race (wave), Category, Rider, Entry, Crossing, ResultOverride, AuditLog, Series, SeriesEvent; their key fields are in the [spec](docs/product-spec.md#data-model).
 
-- Crossings are append-only; an edit creates a new version.
+- Crossings are append-only. An edit appends a new version under the same crossing ID, and scoring uses only the latest version of each crossing. A deletion appends a version marked deleted, which removes the crossing from scoring (laps and placings) while keeping its history.
 - A crossing has a source (manual, cv, chip), a confidence, a device and operator, an optional media reference, and a state (proposed, accepted, rejected). Only accepted crossings count. Manual crossings from the primary timer are accepted when recorded. Proposed `cv` crossings are accepted only by an official through the review queue, or by the CV auto-accept rule (logged, and reviewed before sign-off); timers cannot accept them. The database enforces these role rules.
 - Timestamps are stored as UTC epoch ms and shown in the event's timezone.
 - Every change after results go Provisional is written to the audit log.
@@ -117,7 +117,7 @@ Store raw crossings, never stored places ([ADR 0002](docs/decisions/0002-results
 2. **Time a finish.** Given a live wave with a gun time, when the timer types a bib and presses Enter, then a crossing with timestamp, source and operator is stored and the public results page shows it within 3 s on a good connection.
 3. **Time without signal.** Given the console loses connection, when the timer records crossings, then they queue on the device and, on reconnect, sync with none lost and none duplicated.
 4. **Correct a finish.** Given recorded crossings, when the timer edits, deletes, inserts or reorders one, then results recalculate and the original crossing remains in history.
-5. **Publish official results.** Given provisional results, when an official signs off, then results lock, the provisional banner is removed, and any later change requires a reason and is logged.
+5. **Publish official results.** Given provisional results, when an official signs off, then results lock, the provisional banner is removed, and any later change requires a reason and is logged. At a [pilot](#launch-criteria) event, sign-off locks the results the same way, but they stay labelled Provisional because the paper backup is the official result.
 6. **Find a result.** Given an official event, when a rider opens the category URL on a phone, then they see place, time, gap and status, and the URL stays the same permanently.
 
 ## Quality requirements

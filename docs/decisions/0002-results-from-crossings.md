@@ -20,7 +20,7 @@ Timers correct finishes during and after a race, officials need an audit trail, 
 
 ## Decision
 
-Option B. Crossings are append-only (an edit creates a new version) and carry a source and a state (proposed, accepted, rejected). Only accepted crossings count. A crossing is accepted by a timer or official, or, in Phase 2, by the CV auto-accept rule for high-confidence reads ([product.md](../../product.md#phase-2-computer-vision-requirements-p2)); auto-accepted crossings are logged as such, results stay Provisional, and the official reviews them before sign-off. Manual place or time changes are result overrides with a reason.
+Option B. Crossings are append-only (an edit creates a new version) and carry a source and a state (proposed, accepted, rejected). Only accepted crossings count, and only the latest version of each; a deletion is a version marked deleted. Manual crossings from the primary timer are accepted when recorded. Proposed `cv` crossings are accepted only by an official through the review queue, or, in Phase 2, by the CV auto-accept rule for high-confidence reads ([product.md](../../product.md#phase-2-computer-vision-requirements-p2)); timers cannot accept them. Auto-accepted crossings are logged as such, results stay Provisional, and the official reviews them before sign-off. Manual place or time changes are result overrides with a reason.
 
 ## Consequences
 
