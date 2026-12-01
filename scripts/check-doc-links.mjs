@@ -50,14 +50,17 @@ for (const file of files) {
     ...text.matchAll(/\]\(<([^>\n]+)>(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g),
     // Bare destinations may contain balanced parentheses, such as results(final).md.
     ...text.matchAll(/\]\(((?:[^()\s<]|\([^()\s]*\))(?:[^()\s]|\([^()\s]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g),
-    ...text.matchAll(/^\[[^\]]+\]:\s*<([^>\n]+)>/gm),
-    ...text.matchAll(/^\[[^\]]+\]:\s*([^\s<]\S*)/gm),
+    ...text.matchAll(/^ {0,3}\[[^\]]+\]:\s*<([^>\n]+)>/gm),
+    ...text.matchAll(/^ {0,3}\[[^\]]+\]:\s*([^\s<]\S*)/gm),
   ].map((m) => m[1]);
   for (const link of targets) {
     if (/^(https?:|mailto:|tel:)/.test(link)) continue;
     const hash = link.indexOf('#');
     const path = hash === -1 ? link : link.slice(0, hash);
-    const fragment = hash === -1 ? '' : link.slice(hash + 1);
+    const rawFragment = hash === -1 ? '' : link.slice(hash + 1);
+    // Compare the decoded fragment with heading slugs, so #caf%C3%A9 matches a heading named Café.
+    let fragment = rawFragment;
+    try { fragment = decodeURIComponent(rawFragment); } catch {}
     const target = path ? normalize(join(dirname(file), decodeURI(path))) : file;
     if (!existsSync(target)) {
       problems.push(`${file}: ${link} (file not found)`);

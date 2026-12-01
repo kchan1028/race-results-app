@@ -33,7 +33,12 @@ jobs:
             exit 0
           fi
           [ -f package-lock.json ] || { echo "::error::package.json exists but package-lock.json is missing."; exit 1; }
-          ls playwright.config.* >/dev/null 2>&1 || { echo "::error::package.json exists but no playwright.config.* was found."; exit 1; }
+          config=""
+          for f in playwright.config.ts playwright.config.mts playwright.config.cts playwright.config.js playwright.config.mjs playwright.config.cjs; do
+            [ -f "$f" ] && { config="$f"; break; }
+          done
+          [ -n "$config" ] || { echo "::error::package.json exists but no playwright.config.{ts,mts,cts,js,mjs,cjs} was found."; exit 1; }
+          echo "config=$config" >> "$GITHUB_OUTPUT"
           echo "present=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         if: steps.app.outputs.present == 'true'
@@ -45,7 +50,7 @@ jobs:
       - if: steps.app.outputs.present == 'true'
         run: npx playwright install --with-deps
       - if: steps.app.outputs.present == 'true'
-        run: npx playwright test
+        run: npx playwright test --config "${{ steps.app.outputs.config }}"
       - uses: actions/upload-artifact@v4
         if: failure() && steps.app.outputs.present == 'true'
         with:
