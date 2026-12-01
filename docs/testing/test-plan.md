@@ -36,6 +36,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Flow or area | What could break | Tests to run |
 |---|---|---|
 | Documentation | Broken links or anchors | `node scripts/check-doc-links.mjs` |
+| Result inputs | Old crossing versions, cleared rulings or another wave affect scoring | Unit tests for latest-version selection and input order independence |
 | Results engine (Planned) | Wrong placings, times or gaps; non-deterministic output | Unit tests with fixture races per discipline |
 | Timing console offline sync (Planned) | Lost or duplicated crossings | Unit tests for the queue; Playwright with the network offline |
 | Crossing history | Rewritten history, duplicate retries or invalid placement references | Disposable Postgres test of version chains, retry IDs, append-only writes and unmeasured anchors |
