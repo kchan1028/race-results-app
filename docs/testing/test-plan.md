@@ -38,6 +38,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Documentation | Broken links or anchors | `node scripts/check-doc-links.mjs` |
 | Results engine (Planned) | Wrong placings, times or gaps; non-deterministic output | Unit tests with fixture races per discipline |
 | Timing console offline sync (Planned) | Lost or duplicated crossings | Unit tests for the queue; Playwright with the network offline |
+| Entry rulings | Same-lap pulls misordered, missing ruling details, or rewritten history | Disposable Postgres tests for pull order, version chains and append-only writes |
 | Race roster schema | Duplicate bibs on one day or entries linked to another event or wave | Disposable Postgres test with synthetic data |
 | Roles and row-level security (Planned) | Public or timer sees or changes what it should not | Policy tests per role |
 | Public results pages (Planned) | Private fields shown; stale live results | Playwright specs in `tests/e2e/` |

@@ -16,6 +16,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 |---|---|---|---|
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
 | Race roster schema | [Roster migration](../supabase/migrations/20261201130000_race_roster.sql) | [Data model](data-model.md) | [Database test](../supabase/tests/race_roster.sql) |
+| Entry rulings | [Ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) | [Data model](data-model.md#entry-rulings) | [Ruling tests](../supabase/tests/entry_rulings.sql) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |
 
