@@ -28,3 +28,9 @@ The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) 
 | `source`, `made_by`, `made_at_ms` | Source is timer, video or judge. The actor UUID and UTC epoch milliseconds record who entered the ruling and when. Actor authorization comes with the access policies. |
 
 The database rejects updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The [ruling tests](../supabase/tests/entry_rulings.sql) cover same-lap pulls, corrections, retry IDs and access defaults.
+
+## Crossing device sequence
+
+The [device-sequence migration](../supabase/migrations/20261201185000_crossing_device_sequence.sql) adds `device_seq` to the crossing record. This positive sequence is optional and belongs only on version 1 of manual captures. Each sequence value identifies one original capture per wave and device. Earlier rows and manual placements entered away from the timing device can leave it null.
+
+For end-of-wave evidence, count originals from the specified wave and phone with a sequence at or below the reported limit. Later corrections leave the original capture count intact. The planned sync writer will assign sequence numbers as it records device captures. The [sequence tests](../supabase/tests/crossing_device_sequence.sql) check the count boundary and scope.
