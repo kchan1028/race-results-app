@@ -1,6 +1,6 @@
 # Race Results App: Product and Technical Spec
 
-> Source spec, imported 2026-11-30. It is input to the project docs, not a second home for requirements: approved requirements move into product.md and delivery status into roadmap.md.
+> Source spec, imported 2026-11-30. It is input to the project docs, not a second home for requirements: approved requirements move into [product.md](../product.md) and delivery status into [roadmap.md](../roadmap.md).
 
 Nov 30, 2026 · @KC
 
@@ -229,7 +229,7 @@ The biggest risk is trust, not technology. One wrong podium posted publicly can 
 
 About 18 weeks to a trusted manual product, then computer vision. Each phase ends at a gate, and you don't move on until it passes.
 
-The roadmap diagram (5 phases, 3 gates) was not carried over from the original document. Phase detail and status live in [roadmap.md](roadmap.md) once the project docs are merged.
+The roadmap diagram (5 phases, 3 gates) was not carried over from the original document. Phase detail and status live in [roadmap.md](../roadmap.md).
 
 If the Berkeley Omnium falls before week 18, run it on the Timing MVP with a paper backup and push series and exports later.
 

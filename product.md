@@ -101,3 +101,5 @@ Unanswered questions that affect requirements. Each entry records:
 ## Research baseline
 
 Dated sources that support claims in this document. Competitor capabilities, fees, and external rules are unverified unless a dated source is listed here.
+
+- 2026-11-30: [Product and technical spec](docs/product-spec.md) (owner draft). Proposes answers to OD-1 to OD-3, the MVP scope, the data model and the stack; not yet approved.
