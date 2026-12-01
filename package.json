@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test tests/fixtures/*.test.mjs",
+    "test": "node --test tests/fixtures/*.test.mjs tests/unit/*.test.mjs",
     "check": "npm run typecheck && npm test && node scripts/check-doc-links.mjs"
   },
   "dependencies": {
