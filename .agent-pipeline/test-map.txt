@@ -4,3 +4,4 @@
 .github/workflows/**=tests/e2e/race-schema-ci.spec.ts
 scripts/test-race-schema.sh=tests/e2e/race-schema-ci.spec.ts
 src/app/**=tests/e2e/home.spec.ts
+src/client/outbox/**=tests/e2e/timing-sync.spec.ts
