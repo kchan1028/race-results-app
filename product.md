@@ -32,6 +32,8 @@ Design for the person running the timing tent on race day. If that person can't 
 
 ## Scope of the first release
 
+Use a [synthetic Playwright rehearsal](docs/testing/test-plan.md#automated-timing-rehearsal) to validate the timing and judge workflows during development. Carlos can provide workflow feedback when available. Race officials retain authority over actual results.
+
 Phase 1 is a private trial alongside OnTheDay, which supplies the official results for the Omnium. Signed-in club timing staff time one selected wave at a time. They seed each race day as a separate event, import riders and assign bibs, record and correct crossings with offline sync, and compute results for the road race and criterium. In the race wrap-up, they record manual rulings, freeze a results snapshot before entering or importing official results, and compare the two. The app publishes no results during the trial. See the [approved comparison criteria](docs/designs/club-mvp-shadow-mode.md#success-criteria).
 
 The requirements below describe the broader product. Phase 1.5 adds time trials, a second timer, live lap counts, public results, sign-off and its audit log, CSV export, printable start lists, event and series indexes, a setup wizard, a separate results view, a review queue and a drag finish-order editor.
@@ -232,8 +234,8 @@ Unanswered questions that affect requirements. Each entry records:
 - **Raised:** 2026-11-30, **Owner:** project owner
 - **Why it matters:** officials won't adopt a tool that doesn't match their paper workflow.
 - **Decision (2026-12-01):** The project owner named Carlos as the chief judge design partner.
-- **Can proceed / blocked:** Fixture, schema and engine work can proceed. The console gate still requires an agreed observation date.
-- **Revisit when:** by January 4, 2027, before console design.
+- **Can proceed / blocked:** The observation can inform the design when Carlos is available. The synthetic rehearsal provides the evidence to start console development.
+- **Revisit when:** When Carlos has a race available to observe.
 
 ### OD-8: Who builds the timing console
 
