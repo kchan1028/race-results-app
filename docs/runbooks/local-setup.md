@@ -21,6 +21,10 @@ Run `npm run typecheck` and `npm test` for the scaffold and fixture checks. For 
 | Setting | Purpose | Where the value comes from | Secret? |
 |---|---|---|---|
 
+## Generate database types
+
+With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.
+
 ## Common problems
 
 See [troubleshooting.md](troubleshooting.md).
