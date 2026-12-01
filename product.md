@@ -4,18 +4,18 @@ Status: Approved (2026-11-30, project owner). This is the only home for requirem
 
 ## Product decision
 
-Build a real-time bike race results platform: race and series listings, start lists, live results during the race, and permanent archives. Start with a timing-and-results MVP that a club can run at its own events, then add computer vision (CV) to cut manual timing work and catch errors.
+Build a real-time bike race results platform: race and series listings, start lists, live results during the race, and permanent archives. Start with a private timing trial for Berkeley Bicycle Club at the 2027 Berkeley Omnium. Use the trial to measure how closely manual timing matches the official results.
 
 - **First customer:** Berkeley Bicycle Club events, with the Berkeley Omnium as the proving ground.
 - **What wins:** accuracy and speed of the posted result. CV is a cost and accuracy lever, not the core product. Officials have to trust the numbers before any automation matters.
 
 ## Problem
 
-Most club and regional promoters time with a clipboard, a stopwatch app and a spreadsheet, then post a PDF hours later. Riders wait, errors are hard to trace, and corrections leave no audit trail. Evidence is the owner's experience running club events (see [research baseline](#research-baseline)); it has not been measured yet.
+OnTheDay meets the Berkeley Omnium’s current timing and results needs. The club trial tests whether a volunteer can produce comparable results with manual timing and how much work that takes. Timing delays and hard-to-trace corrections at other clubs remain hypotheses to test with their promoters.
 
 ## Intended outcome
 
-Live, correct results posted within minutes of the finish, signed off by an official, with every later change logged. Measured by the [success measures](#success-measures).
+For the club trial, measure agreement with OnTheDay and the volunteer effort needed. The longer-term goal is to post accurate results within minutes of the finish, obtain official sign-off and log later changes. Measured by the [success measures](#success-measures).
 
 ## Users and jobs
 
@@ -32,7 +32,9 @@ Design for the person running the timing tent on race day. If that person can't 
 
 ## Scope of the first release
 
-The first release times one event end to end: manual entry, live results, official sign-off.
+Phase 1 is a private trial alongside OnTheDay, which supplies the official results for the Omnium. Signed-in club timing staff time one selected wave at a time. They seed each race day as a separate event, import riders and assign bibs, record and correct crossings with offline sync, and compute results for the road race and criterium. In the race wrap-up, they record manual rulings, freeze a results snapshot before entering or importing official results, and compare the two. The app publishes no results during the trial. See the [approved comparison criteria](docs/designs/club-mvp-shadow-mode.md#success-criteria).
+
+The requirements below describe the broader product. Phase 1.5 adds time trials, a second timer, live lap counts, public results, sign-off and its audit log, CSV export, printable start lists, event and series indexes, a setup wizard, a separate results view, a review queue and a drag finish-order editor.
 
 ### Events (P0)
 
@@ -92,6 +94,8 @@ Each discipline sorts finishers differently; non-finishers always rank last, in 
 - **Non-finisher order:** finishers, then PULLED (by lap, then pull order), OTL, DNF, DNS, then DQ (shown, not placed).
 - **Gap:** shown against the category leader, as "+0:34" or "-2 laps".
 - **Determinism:** the same crossings and flags always produce the same results.
+
+**Omnium group gap decision (open, December 1, 2026).** The USA Cycling rulebook’s stage-race timing rule creates a new group at a gap of at least one second between wheels when electronic or photo timing is required. For other timing, the rule refers to the race technical guide and the chief judge or timer. Confirm the Omnium’s official grouping and how manual taps should approximate it before implementing the road engine. The project owner can proceed with the fixtures and schema in the meantime. [USA Cycling rule 3H4(b)](https://assets.usacycling.org/prod/documents/USACycling_RuleBook_8_2025.pdf#page=89).
 
 ## Keep the concepts separate
 
@@ -210,19 +214,15 @@ Unanswered questions that affect requirements. Each entry records:
 
 ### OD-5: Club tool or product
 
-- **Question:** Is this a tool for Berkeley Bicycle Club events only, or a product sold to other promoters?
-- **Raised:** 2026-11-30, **Owner:** project owner
-- **Why it matters:** decides single- or multi-tenant data, and the pricing model (per event, per rider, or subscription).
-- **Provisional assumption:** build for club events first, without blocking multi-tenancy later (provisional, not approved).
-- **Can proceed / blocked:** Phase 1 can proceed; pricing and tenancy work is blocked.
-- **Revisit when:** before the data model is implemented.
+- **Decision (2026-11-30):** Berkeley Bicycle Club is the sole customer for the Omnium trial. The schema keeps an organization ID on events. Pricing and multi-promoter features wait.
+- **Revisit when:** If no named outside promoter has agreed by February 1, 2027 to use the app at a dated 2027 event, keep it a club tool. [Approved club design](docs/designs/club-mvp-shadow-mode.md#the-assignment).
 
 ### OD-6: Federation export formats
 
 - **Question:** Which federation formats must the export match on day one (USA Cycling, NCNCA)?
 - **Raised:** 2026-11-30, **Owner:** project owner
 - **Why it matters:** decides the export work in Phase 1.5.
-- **Provisional assumption:** CSV only in Phase 1; USA Cycling format in Phase 1.5.
+- **Current scope:** Phase 1 accepts an official-results CSV for private comparison. Federation exports begin in Phase 1.5. USA Cycling provides a results upload workflow. The required file layout and any separate NCNCA format still need confirmation. [USA Cycling event organizer guide](https://usacycling.org/host-an-event).
 - **Can proceed / blocked:** can proceed.
 - **Revisit when:** before Phase 1.5.
 
@@ -232,8 +232,8 @@ Unanswered questions that affect requirements. Each entry records:
 - **Raised:** 2026-11-30, **Owner:** project owner
 - **Why it matters:** officials won't adopt a tool that doesn't match their paper workflow.
 - **Provisional assumption:** none.
-- **Can proceed / blocked:** blocks timing console UI design.
-- **Revisit when:** before the timing console screens are built.
+- **Can proceed / blocked:** fixture, schema and engine work can proceed. Console design waits on a named chief judge and an agreed date to observe their workflow.
+- **Revisit when:** by January 4, 2027, before console design.
 
 ### OD-8: Who builds the timing console
 
