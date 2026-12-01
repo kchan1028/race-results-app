@@ -40,6 +40,12 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Roles and row-level security (Planned) | Public or timer sees or changes what it should not | Policy tests per role |
 | Public results pages (Planned) | Private fields shown; stale live results | Playwright specs in `tests/e2e/` |
 
+### Synthetic race fixtures
+
+The [fixture module](../../tests/fixtures/synthetic-races.mjs) models the two Berkeley Omnium race days as separate events. The road race has 36 entries over three laps, with two categories sharing a start wave, a bunch finish and a withdrawal. The criterium has 40 entries over 24 laps, with a lapped rider, two riders pulled on the same lap, and a missed finish crossing reconstructed from video without a measured time. Both include a rider who did not start. The [road race schedule](https://usac-laravel-api-uploads-production.s3.amazonaws.com/3f28af4b-dc13-42ce-8904-cd536056a295.pdf#page=3) and [criterium course description](https://berkeleyomnium.com/berkeley-streets-criterium) informed the race shapes. All fixture riders, bib assignments, times and outcomes are invented.
+
+Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The road fixture includes a bunch well inside the example gap in the product brief. Test the exact boundary once the group gap rule is settled.
+
 ## 3. Independent verification
 
 The author of a change never verifies it alone.

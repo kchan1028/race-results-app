@@ -8,7 +8,7 @@ Club and regional bike race promoters still time with a clipboard and post a PDF
 
 ## What works today
 
-Only the documentation and working rules exist. The stack is chosen ([ADR 0001](docs/decisions/0001-stack.md)) but there is no application code yet, so the commands below are Planned and will not work until the app is scaffolded.
+The repository contains documentation, working rules and [synthetic race fixtures](docs/testing/test-plan.md#synthetic-race-fixtures). The stack is chosen ([ADR 0001](docs/decisions/0001-stack.md)) but there is no application code yet, so the commands below are Planned and will not work until the app is scaffolded.
 
 ### Try it locally
 

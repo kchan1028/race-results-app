@@ -1,6 +1,6 @@
 # Security policy
 
-Status: Nothing is built yet: the repository holds only documentation and working rules. Nothing handles sign-in, payments or personal data today. Keep this true; every change that makes it untrue updates it.
+Status: The repository has no running application. Race fixtures use fictional data. Nothing handles sign-in, payments or personal data today. Keep this true; every change that makes it untrue updates it.
 
 ## Supported versions
 
