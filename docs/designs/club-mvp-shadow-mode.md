@@ -772,7 +772,7 @@ Synthesized from this review's findings; CEO tasks T1-T12 above stay as written.
   - Verify: RLS integration tests on local Supabase
 - [ ] **T14 (P1, human: ~3h / agent: ~20min)** - tooling - Generate TS types from the schema; CI fails when stale
   - Surfaced by: E1
-  - Files: src/shared/types (to be determined), CI config (owner review: .github is a sensitive path)
+  - Files: src/shared/types (to be determined), CI config
   - Verify: CI fails on a deliberately stale types file
 - [ ] **T15 (P1, human: ~1d / agent: ~1h)** - engine - Uncertain-group rule; crit lap-exception confirmation input
   - Surfaced by: E4, E2
