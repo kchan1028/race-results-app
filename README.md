@@ -4,11 +4,11 @@ An app for publishing and browsing race results.
 
 ## Who it serves and the problem it solves
 
-Planned. The intended users, the races covered and the problem being solved are not decided yet; they are tracked as open decisions in [product.md](product.md#open-decisions).
+Club and regional bike race promoters still time with a clipboard and post a PDF hours later. This app lets a club time its own races and post live, correct results within minutes, signed off by an official. Detail is in [product.md](product.md#problem).
 
 ## What works today
 
-Only the documentation and working rules exist. There is no application code yet, so the commands below are Planned and will not work until the stack is chosen ([decision backlog](docs/decisions/README.md#decision-backlog)).
+Only the documentation and working rules exist. The stack is chosen ([ADR 0001](docs/decisions/0001-stack.md)) but there is no application code yet, so the commands below are Planned and will not work until the app is scaffolded.
 
 ### Try it locally
 
@@ -28,6 +28,7 @@ See [roadmap.md](roadmap.md#delivery-status). This section summarizes it and mus
 | Read this | For |
 |---|---|
 | [product.md](product.md) | Requirements, scope, rules, acceptance criteria |
+| [docs/product-spec.md](docs/product-spec.md) | The original product and technical spec |
 | [roadmap.md](roadmap.md) | Phases, priorities, status |
 | [feature.md](feature.md) | Feature overview |
 | [docs/architecture.md](docs/architecture.md) | System design |
