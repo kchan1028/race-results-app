@@ -338,7 +338,7 @@ Verification is deterministic: a fix counts when its `applied_text` is in the cu
 **Added by review decisions.**
 - Import stores only name, team, category, licence number, birth year and bib; every other BikeReg column is dropped before storage (D8).
 - Same-bib crossings within 2 s are flagged amber; the console status bar shows "N to fix" (Mark + invalid + duplicate); the diff report refuses a final verdict while N > 0 (D9).
-- `docs/runbooks/shadow-race-day.md`: pre-race checks, during-race responses, post-race clean-up; exercised at the rehearsal (D10).
+- [Shadow timing runbook](../runbooks/shadow-race-day.md): pre-race checks, race-day recovery and wrap-up. Verification waits for the rehearsal (D10).
 
 **Repairs within accepted requirements** (product.md "no loss or duplicates", UX spec acceptance criteria):
 - Sync never drops queued crossings: on an expired session it shows "Sign in to sync · N waiting" and retries after sign-in.
@@ -490,7 +490,7 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Verify: unit tests for each refusal and explained category
 - [ ] **T11 (P2, human: ~2h / agent: ~15min)** - runbook - docs/runbooks/shadow-race-day.md
   - Surfaced by: D10, #3
-  - Files: docs/runbooks/shadow-race-day.md
+  - Files: [shadow timing runbook](../runbooks/shadow-race-day.md)
   - Verify: exercised at the April 4 rehearsal
 - [ ] **T12 (P2, human: ~1h / agent: ~15min)** - design - Run /plan-design-review on the manual result entry and diff report screens
   - Surfaced by: Section 11
@@ -792,7 +792,7 @@ Synthesized from this review's findings; CEO tasks T1-T12 above stay as written.
   - Verify: unit tests for re-run, blank licence, bib swap after crossing
 - [ ] **T19 (P2, human: ~1h / agent: ~10min)** - runbook - Add starter role, device join and end-of-wave counts, sync-before-leaving, home-screen install
   - Surfaced by: E5, E6, Scope finding 2
-  - Files: docs/runbooks/shadow-race-day.md
+  - Files: [shadow timing runbook](../runbooks/shadow-race-day.md)
   - Verify: exercised at the staged-finish test and rehearsal
 - [x] **T20 (P1, human: ~30min / agent: ~5min)** - plan - Record the E7 stop point in roadmap.md with T1
   - Surfaced by: E7

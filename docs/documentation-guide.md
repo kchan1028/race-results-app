@@ -28,6 +28,7 @@ Each fact has one home. Other documents link to it instead of copying it.
 | Implemented database tables and constraints | [data-model.md](data-model.md) | |
 | Where code lives | [codebase-map.md](codebase-map.md) | Navigation only; the code wins |
 | Test scope, verification, release gates, evidence | [testing/test-plan.md](testing/test-plan.md) | |
+| Shadow timing operations | [Race-day runbook](runbooks/shadow-race-day.md) | Planned until the production rehearsal |
 | Setup and troubleshooting | [runbooks/](runbooks/local-setup.md) | |
 | Writing rules, status vocabulary, glossary | This file | |
 
