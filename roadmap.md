@@ -11,6 +11,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Stack decision | Accepted (2026-11-30) | [ADR 0001](docs/decisions/0001-stack.md) |
 | Phase 0 club scope and synthetic fixtures | Verified | [Scope PR](https://github.com/kchan1028/race-results-app/pull/7) and [fixture PR](https://github.com/kchan1028/race-results-app/pull/8) |
 | Automated console rehearsal | Planned | [Production Playwright scenario](docs/testing/test-plan.md#automated-timing-rehearsal) |
+| Local app scaffold | Implemented | [Setup runbook](docs/runbooks/local-setup.md) and [home smoke test](tests/e2e/home.spec.ts) |
 | Timing MVP (Phase 1) | Planned | |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
@@ -75,6 +76,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Scaffold the app and schema per [ADR 0001](docs/decisions/0001-stack.md). Update the verification settings and test map.
+1. Build and verify the local schema per [ADR 0001](docs/decisions/0001-stack.md).
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.

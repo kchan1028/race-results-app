@@ -4,7 +4,7 @@ Status: Proposed (2026-11-30). Set the direction with the `awesome-design` and `
 
 ## Overview
 
-Not set. No UI exists yet.
+The local home page uses a light background, high-contrast text and the system typeface. Console tokens and components are Planned.
 
 ## Approved constraints
 

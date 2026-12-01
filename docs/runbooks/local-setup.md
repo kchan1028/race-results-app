@@ -1,20 +1,20 @@
 # Local setup
 
-Last verified: never. No application exists yet; these steps are Planned.
+Last verified: December 1, 2026, with Node.js 24.
 
 ## What you need
 
-- Node.js (version set with the stack in ADR 0001)
+- Node.js 22 or later and npm
 - Git
 
 ## Steps
 
-1. Install dependencies: `npm ci`. Expected result: not yet known.
-2. Start the app: `npm run dev`. Expected result: not yet known.
+1. Run `npm ci` to install dependencies from the lockfile.
+2. Run `npm run dev` and open the local address printed in the terminal. The home page shows “Race Results App.”
 
 ## Check it worked
 
-`node scripts/check-doc-links.mjs` reports no broken links. This is the only runnable check today.
+Run `npm run typecheck` and `npm test` for the scaffold and fixture checks. For the browser smoke test, run `npx playwright install chromium` once, then `npx playwright test tests/e2e/home.spec.ts`.
 
 ## Configuration
 

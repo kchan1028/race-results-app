@@ -49,6 +49,10 @@ jobs:
       - if: steps.app.outputs.present == 'true'
         run: npm ci
       - if: steps.app.outputs.present == 'true'
+        run: npm run typecheck
+      - if: steps.app.outputs.present == 'true'
+        run: npm test
+      - if: steps.app.outputs.present == 'true'
         run: npx playwright install --with-deps
       - if: steps.app.outputs.present == 'true'
         run: npx playwright test --config "${{ steps.app.outputs.config }}"

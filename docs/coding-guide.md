@@ -4,7 +4,7 @@ Domain and code rules for Race Results App. Where code lives is in the [codebase
 
 ## Repository structure and commands
 
-No application code yet; the folder layout is in the [documentation guide](documentation-guide.md#repository-structure). Commands are listed once, in the [test plan](testing/test-plan.md#commands) and [local setup](runbooks/local-setup.md).
+The folder layout is in the [documentation guide](documentation-guide.md#repository-structure). Commands are listed once, in the [test plan](testing/test-plan.md#commands) and [local setup](runbooks/local-setup.md).
 
 ## Document maintenance rule (mandatory)
 

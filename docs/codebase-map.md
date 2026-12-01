@@ -8,12 +8,13 @@ When a change makes an entry untrue, fix it in the same pull request. If this ma
 
 ## How the pieces fit
 
-No application code yet. The repository contains planning documents, CI workflows, a documentation link checker and synthetic race fixtures.
+Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the browser smoke test run locally and in CI.
 
 ## By task area
 
 | Area | Start here | Shared rules | Tests |
 |---|---|---|---|
+| App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |
 
