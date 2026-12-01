@@ -1,0 +1,29 @@
+{
+  "projectName": "Race Results App",
+  "oneLine": "An app for publishing and browsing race results.",
+  "repoSlug": "kchan1028/race-results-app",
+  "ownerRole": "project owner",
+  "riskAreas": "published results (placings and times), personal data, or permissions",
+  "areaLabels": [
+    "area:results",
+    "area:ui",
+    "area:docs"
+  ],
+  "sharedDir": "src/shared/",
+  "commands": {
+    "install": "npm ci",
+    "dev": "npm run dev",
+    "typecheck": "npm run typecheck",
+    "testFile": "npx vitest run tests/<file>.test.ts",
+    "testAll": "npm test",
+    "check": "npm run check",
+    "e2eFile": "npx playwright test tests/e2e/<file>.spec.ts",
+    "e2e": "npx playwright test",
+    "docs": "node scripts/check-doc-links.mjs"
+  },
+  "features": [
+    "ui",
+    "agents"
+  ],
+  "date": "2026-11-30"
+}

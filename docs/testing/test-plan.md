@@ -1,0 +1,110 @@
+# Test plan
+
+Status: Implemented (adopted 2026-11-30). How changes to Race Results App are tested, who verifies them, and what evidence is kept. Requirements and acceptance criteria are in [product.md](../../product.md); priorities, phase gates, and what is Verified are in [roadmap.md](../../roadmap.md).
+
+## Commands
+
+| Purpose | Command |
+|---|---|
+| Install | `npm ci` |
+| Typecheck | `npm run typecheck` |
+| Tests for one file | `npx vitest run tests/<file>.test.ts` |
+| Full test suite | `npm test` |
+| Full check (predeployment) | `npm run check` |
+| Browser tests for one file | `npx playwright test tests/e2e/<file>.spec.ts` |
+| Full browser suite (predeployment) | `npx playwright test` |
+| Relative links and heading anchors in tracked Markdown | `node scripts/check-doc-links.mjs` |
+
+## 1. Pull request testing
+
+A pull request tests what it changes, not the whole application.
+
+- **Changed behavior.** Run the typecheck and the test files for the changed code, and the browser tests for any changed screen. New or changed behavior gets a new or updated test, including the failure case for published results (placings and times), personal data, or permissions.
+- **Affected integrations.** When the change touches shared code (`src/shared/`), sign-in or roles, data storage, dependencies, or a flow in the [risk table](#2-risk-based-coverage), also run the tests for every flow that uses what changed.
+- **Relevant regressions.** Add tests for behavior the change could plausibly break.
+- **Explain the scope.** The pull request says which tests ran, why that set covers the change, and what was left out.
+- **Not for a pull request:** the full check runs locally only at the [predeployment gate](#4-predeployment-testing). CI runs the full suite on every code pull request.
+- **Documentation-only changes** run no application tests; run `node scripts/check-doc-links.mjs`. CI's Documentation links job runs it on every change and is a required check.
+
+### Phase completion and requested full runs
+
+Reserve full local suite runs for phase completion, predeployment, or an explicit owner request. Before marking a phase complete, run `npm run check` and `npx playwright test` on its completion commit and record the commit, commands, results and gaps in the pull request or a linked test report. Passing automation does not replace the phase's manual or provider acceptance gates. Ordinary changes still run targeted checks, independent verification and required CI.
+
+## 2. Risk-based coverage
+
+| Flow or area | What could break | Tests to run |
+|---|---|---|
+| Documentation | Broken links or anchors | `node scripts/check-doc-links.mjs` |
+| Published results (Planned) | Wrong placings or times shown | Playwright specs in `tests/e2e/` once the flow exists |
+
+## 3. Independent verification
+
+The author of a change never verifies it alone.
+
+- **Who verifies:** a reviewer who did not write the change. The verifier does not edit, commit, push, or merge.
+- **The author still tests** under [section 1](#1-pull-request-testing) before handing off.
+- **The verifier thinks independently:** checks the change against the requirement, edge cases, and regressions, and writes its own scenarios where they matter.
+- **Findings** are fixed in the same pull request and retested, for at most three rounds. A finding deferred past the merge becomes a GitHub issue ([labels](../coding-guide.md#labels-and-milestones-on-issues)).
+- **Unavailable verifier:** record verification as **Pending**, never passed.
+
+Where findings from any testing are recorded:
+
+- **On an open pull request:** a pull request comment, fixed in that pull request.
+- **On `main` or outside the change's scope:** a GitHub issue plus a line under "Open questions". A defect touching published results (placings and times), personal data, or permissions is a `release-blocker`. Update [AUDIT.md](../../AUDIT.md) when it changes the launch picture.
+- **A security weakness or exposed private data:** reported privately ([SECURITY.md](../../SECURITY.md)), never in public.
+- **An observation, not a bug:** an issue labeled `usability`; the owner decides before anyone codes.
+
+Each pull request records, naming roles rather than tools:
+
+```text
+Author: <author>
+Verifier: <independent verifier> | Pending (reason)
+Tested commit: <full SHA>
+Author checks: <commands run> -> <results>
+Verifier checks: <commands and scenarios> -> <results>
+Remaining gaps: <untested areas, blocked checks, assumptions>
+```
+
+## 4. Predeployment testing
+
+Before any deployment, record evidence on the commit being deployed:
+
+1. **Full automated suite** passes locally and in CI.
+2. **Critical user journeys** from [product.md](../../product.md#core-flows-and-acceptance-criteria) checked against the running build with fake data.
+3. **Integration checks** against each provider's test or sandbox instance, not a stub.
+4. **Operational readiness:** health check, backups and a demonstrated restore, monitoring, a support owner, and a way back to the previous version.
+
+## 5. Manual checks
+
+| Check | Required when | How |
+|---|---|---|
+| Accessibility | Before calling a flow Verified | [ACCESSIBILITY.md](../../ACCESSIBILITY.md#how-accessibility-will-be-checked) |
+| Mobile and browser | When layout, navigation, or forms change | 375 px and desktop; a real phone before Verified |
+| Results against source data | Before publishing real results | Compare a sample of published placings and times with the source file |
+
+## 6. Release blockers
+
+A release does not go out while any of these is true:
+
+- A required CI check fails, or [predeployment](#4-predeployment-testing) evidence is incomplete.
+- An open issue labeled `release-blocker`.
+- Independent verification is Pending or Fail for a change in the release.
+- An unresolved launch dependency in [roadmap.md](../../roadmap.md).
+
+## 7. Evidence template
+
+| Requirement | Scenario | Expected result | Actual result | Environment | Commit | Verifier | Evidence | Status |
+|---|---|---|---|---|---|---|---|---|
+
+Status values: **Pass**, **Fail**, **Blocked** (say what blocks it), **Not Run**. Only Pass is evidence that a requirement works.
+
+## 8. Keeping this plan current
+
+Every change reviews this plan and updates it in the same pull request when it introduces or modifies:
+
+- User workflows or acceptance criteria.
+- Integration behavior, failure handling, or operational risks.
+- Test commands, environments, fixtures, or CI checks.
+- Required coverage, verification responsibilities, or release gates.
+
+Individual results stay in the pull request or a linked report. Every pull request's `Test plan` line says **Test plan updated:** what and why, or **No test plan update needed:** why.

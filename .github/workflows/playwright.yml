@@ -1,0 +1,43 @@
+# From the agent-pipeline template.
+# CI runs the FULL suite: it is the merge gate and catches cross-module breakage
+# that the fast local "affected tests" run can miss.
+# Until the app is scaffolded (no package-lock.json or Playwright config), the test steps
+# are skipped and the check passes, so documentation pull requests can merge.
+name: playwright
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: app
+        name: Detect app and Playwright config
+        run: |
+          if [ -f package-lock.json ] && ls playwright.config.* >/dev/null 2>&1; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No app or Playwright config yet; skipping tests."
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.app.outputs.present == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.app.outputs.present == 'true'
+        run: npm ci
+      - if: steps.app.outputs.present == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.app.outputs.present == 'true'
+        run: npx playwright test --project=chromium
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.app.outputs.present == 'true'
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
