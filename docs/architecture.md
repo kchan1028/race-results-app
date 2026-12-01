@@ -4,7 +4,7 @@ Status: Accepted in part (2026-11-30): the stack ([ADR 0001](decisions/0001-stac
 
 ## What exists today (implemented)
 
-The Next.js scaffold serves the local home route. CI runs typechecking, fixture integrity checks, a Playwright smoke test and documentation link checks. The [race roster schema](data-model.md) defines event days, waves and entries. Crossing history and the timing console are Planned.
+The Next.js scaffold serves the local home route. CI runs typechecking, fixture integrity checks, a Playwright smoke test and documentation link checks. The [race roster schema](data-model.md) defines event days, waves and entries. [Crossing history](data-model.md#crossing-history) stores versions and deletion markers. The timing console is Planned.
 
 ## Constraints from the product brief
 

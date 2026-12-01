@@ -13,6 +13,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Automated console rehearsal | Planned | [Production Playwright scenario](docs/testing/test-plan.md#automated-timing-rehearsal) |
 | Local app scaffold | Implemented | [Setup runbook](docs/runbooks/local-setup.md) and [home smoke test](tests/e2e/home.spec.ts) |
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
+| Append-only crossing history | Implemented | [Crossing migration and test](docs/data-model.md#crossing-history) |
 | Timing MVP (Phase 1) | Planned | |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
@@ -77,6 +78,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Add the append-only crossing and ruling schema on top of the [race roster](docs/data-model.md).
+1. Add the ruling schema on top of the [race roster](docs/data-model.md) and [crossing history](docs/data-model.md#crossing-history).
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.
