@@ -14,6 +14,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Local app scaffold | Implemented | [Setup runbook](docs/runbooks/local-setup.md) and [home smoke test](tests/e2e/home.spec.ts) |
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
 | Timing MVP (Phase 1) | Planned | |
+| Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
 
@@ -77,6 +78,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Add the append-only crossing and ruling schema on top of the [race roster](docs/data-model.md).
+1. Complete append-only crossing storage and add race start history on top of the [race roster](docs/data-model.md).
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.

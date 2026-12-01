@@ -8,7 +8,7 @@ Status: Implemented (adopted 2026-11-30). How changes to Race Results App are te
 |---|---|
 | Install | `npm ci` |
 | Typecheck | `npm run typecheck` |
-| Isolated race roster database test | `scripts/test-race-roster.sh` (Docker) |
+| Isolated race schema tests | `scripts/test-race-schema.sh` (Docker) |
 | Fixture integrity | `node --test tests/fixtures/synthetic-races.test.mjs` |
 | Full test suite | `npm test` |
 | Full check (predeployment) | `npm run check` |
@@ -43,7 +43,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Roles and row-level security (Planned) | Public or timer sees or changes what it should not | Policy tests per role |
 | Public results pages (Planned) | Private fields shown; stale live results | Playwright specs in `tests/e2e/` |
 
-The roster database test starts a disposable Postgres 17 container with no network or host database connection. It applies the migration and checks event-day bib reuse, cross-event and cross-wave references, and API-role grants.
+The schema tests start a disposable Postgres 17 container without network access or a host database connection. They apply the migrations in order and check bib rules, roster references, append-only history, retry IDs, and API-role grants.
 
 ### Synthetic race fixtures
 
