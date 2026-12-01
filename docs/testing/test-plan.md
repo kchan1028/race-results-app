@@ -47,6 +47,8 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 
 The schema tests start a disposable Postgres 17 container without network access or a host database connection. They apply the migrations in order and check bib rules, roster references, append-only history, retry IDs, and API-role grants.
 
+The database suite also loads the synthetic event seed twice and checks that the two event days and their categories appear once.
+
 ### Synthetic race fixtures
 
 The [fixture module](../../tests/fixtures/synthetic-races.mjs) models the two Berkeley Omnium race days as separate events. The road race has 36 entries over three laps, with two categories sharing a start wave, a bunch finish and a withdrawal. The criterium has 40 entries over 24 laps, with a lapped rider, two riders pulled on the same lap, and a missed finish crossing reconstructed from video without a measured time. Both include a rider who did not start. The [road race schedule](https://usac-laravel-api-uploads-production.s3.amazonaws.com/3f28af4b-dc13-42ce-8904-cd536056a295.pdf#page=3) and [criterium course description](https://berkeleyomnium.com/berkeley-streets-criterium) informed the race shapes. All fixture riders, bib assignments, times and outcomes are invented.
