@@ -214,7 +214,7 @@ Unanswered questions that affect requirements. Each entry records:
 
 ### OD-5: Club tool or product
 
-- **Decision (2026-11-30):** Berkeley Bicycle Club is the sole customer for the Omnium trial. The schema keeps an organization ID on events. Pricing and multi-promoter features wait.
+- **Decision (2026-11-30):** Berkeley Bicycle Club is the sole customer for the Omnium trial. The schema keeps an organization ID on events. Pricing and multi-promoter features wait. The project owner reaffirmed the club-first scope on December 1, 2026.
 - **Revisit when:** If no named outside promoter has agreed by February 1, 2027 to use the app at a dated 2027 event, keep it a club tool. [Approved club design](docs/designs/club-mvp-shadow-mode.md#the-assignment).
 
 ### OD-6: Federation export formats
@@ -228,28 +228,23 @@ Unanswered questions that affect requirements. Each entry records:
 
 ### OD-7: Chief judge design partner
 
-- **Question:** Which chief judge will the console be designed with, and can the owner shadow a race with them?
+- **Question:** When can the owner observe Carlos’s race workflow?
 - **Raised:** 2026-11-30, **Owner:** project owner
 - **Why it matters:** officials won't adopt a tool that doesn't match their paper workflow.
-- **Provisional assumption:** none.
-- **Can proceed / blocked:** fixture, schema and engine work can proceed. Console design waits on a named chief judge and an agreed date to observe their workflow.
+- **Decision (2026-12-01):** The project owner named Carlos as the chief judge design partner.
+- **Can proceed / blocked:** Fixture, schema and engine work can proceed. The console gate still requires an agreed observation date.
 - **Revisit when:** by January 4, 2027, before console design.
 
 ### OD-8: Who builds the timing console
 
-- **Question:** Build it with the agent pipeline alone, or bring in a co-founder or contractor?
-- **Raised:** 2026-11-30, **Owner:** project owner
-- **Why it matters:** sets Phase 1 capacity and timeline.
-- **Provisional assumption:** the owner builds with the agent pipeline (provisional, not approved).
-- **Can proceed / blocked:** can proceed.
-- **Revisit when:** at the end of Phase 0.
+- **Resolution (2026-12-01):** The project owner will lead development of the timing console.
 
 ### OD-9: Name and domain
 
-- **Question:** What is the product's name and domain?
+- **Question:** Which domain will host the public release?
 - **Raised:** 2026-11-30, **Owner:** project owner
 - **Why it matters:** public URLs must stay stable permanently.
-- **Provisional assumption:** "Race Results App" as a working name.
+- **Decision (2026-12-01):** Use “Race Results App” as the working name. Choose the domain during public launch planning.
 - **Can proceed / blocked:** blocks the first public deployment.
 - **Revisit when:** before any public URL is shared.
 
