@@ -18,6 +18,8 @@ Do not open a public issue, pull request, or discussion. Use GitHub's private vu
 
 The project owner acknowledges a report within 7 days, coordinates the fix privately, and credits the reporter if they want.
 
+The [race roster tables](docs/data-model.md) have row-level security enabled and API-role grants revoked. Access policies are Planned. Use synthetic data for local testing.
+
 ## Security requirements the product is held to (Planned)
 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).

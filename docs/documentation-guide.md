@@ -25,6 +25,7 @@ Each fact has one home. Other documents link to it instead of copying it.
 | Technical structure and constraints | [architecture.md](architecture.md) | Proposed until ADRs accept it |
 | Significant technical decisions | [decisions/](decisions/README.md) | One file per decision |
 | Domain rules for code | [coding-guide.md](coding-guide.md) | |
+| Implemented database tables and constraints | [data-model.md](data-model.md) | |
 | Where code lives | [codebase-map.md](codebase-map.md) | Navigation only; the code wins |
 | Test scope, verification, release gates, evidence | [testing/test-plan.md](testing/test-plan.md) | |
 | Setup and troubleshooting | [runbooks/](runbooks/local-setup.md) | |
@@ -38,6 +39,7 @@ Each fact has one home. Other documents link to it instead of copying it.
 docs/       guides, decisions, runbooks, test plan
 scripts/    repository scripts (documentation link check)
 src/app/    Next.js routes and root layout
+supabase/   database migrations and SQL tests
 tests/      synthetic fixtures, fixture integrity checks, browser specs
 ```
 
