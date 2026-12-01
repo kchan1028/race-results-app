@@ -1,0 +1,271 @@
+// @covers supabase/migrations/20261201180000_device_wave_events.sql
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { expect, test } from '@playwright/test';
+
+const repoRoot = process.cwd();
+const waveStartMs = 1_901_808_000_000;
+
+// Each psql call is its own session, so the catcher has to be created there.
+const rejectedFunction = `
+create function pg_temp.rejected(statement text) returns text
+language plpgsql
+as $$
+begin
+  execute statement;
+  return 'accepted';
+exception when others then
+  return sqlstate;
+end;
+$$;
+`;
+
+type CommandResult = {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+};
+
+let containerId = '';
+let waveId = '';
+let otherWaveId = '';
+let phoneId = '';
+let actorId = '';
+
+function docker(args: string[], input?: string): CommandResult {
+  const result = spawnSync('docker', args, { input, encoding: 'utf8' });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? '',
+    stderr: `${result.stderr ?? ''}${result.error ? result.error.message : ''}`,
+  };
+}
+
+function psql(sql: string) {
+  const result = docker(
+    ['exec', '-i', containerId, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '--tuples-only', '--no-align'],
+    sql,
+  );
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout.trim().split('\n').filter((line) => line.length > 0).at(-1) ?? '';
+}
+
+function waitUntilReady() {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const ready = docker(['exec', containerId, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '--quiet']);
+    if (ready.status === 0) return;
+    spawnSync('sleep', ['1']);
+  }
+  const logs = docker(['logs', '--tail', '30', containerId]);
+  throw new Error(`Postgres did not become ready.\n${logs.stderr}\n${logs.stdout}`);
+}
+
+test.describe('device finish evidence', () => {
+  test.describe.configure({ mode: 'serial', timeout: 120_000 });
+
+  test.beforeAll(() => {
+    const started = docker([
+      'run', '--detach', '--rm', '--network', 'none',
+      '--env', 'POSTGRES_HOST_AUTH_METHOD=trust',
+      'postgres:17-alpine',
+    ]);
+    expect(started.status, started.stderr).toBe(0);
+    containerId = started.stdout.trim();
+    waitUntilReady();
+
+    psql(`
+      create role anon;
+      create role authenticated;
+      create role service_role bypassrls;
+      alter default privileges in schema public
+        grant all on tables to anon, authenticated, service_role;
+    `);
+
+    const migrations = readdirSync(path.join(repoRoot, 'supabase/migrations'))
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    for (const migration of migrations) {
+      psql(readFileSync(path.join(repoRoot, 'supabase/migrations', migration), 'utf8'));
+    }
+
+    phoneId = randomUUID();
+    actorId = randomUUID();
+    const clubId = psql(`insert into public.organizations (name) values ('Fixture Club') returning id;`);
+    const eventId = psql(`
+      insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+      values ('${clubId}', 'Fixture Streets', '2030-04-07', 'Fixture Park', 'America/Los_Angeles', 'criterium')
+      returning id;
+    `);
+    waveId = psql(`
+      insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+      values ('${eventId}', 'Fixture wave', ${waveStartMs}, 24)
+      returning id;
+    `);
+    otherWaveId = psql(`
+      insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+      values ('${eventId}', 'Later wave', ${waveStartMs + 3_600_000}, 24)
+      returning id;
+    `);
+    psql(`
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${waveId}', '${phoneId}', 'primary', ${waveStartMs});
+    `);
+  });
+
+  test.afterAll(() => {
+    if (containerId) docker(['stop', containerId]);
+  });
+
+  test('a phone files device and paper counts once, and history stays append-only @smoke', () => {
+    const endReportId = randomUUID();
+    const resumeId = randomUUID();
+    const paperId = randomUUID();
+    const zeroId = randomUUID();
+    const laterEndId = randomUUID();
+    const report = (clientId: string, kind: string, count: string, sequence: string, capturedAtMs: number, source: string) =>
+      `('${clientId}', '${waveId}', '${phoneId}', '${kind}', ${count}, ${sequence}, ${capturedAtMs}, '${source}', '${actorId}')`;
+
+    const observed = JSON.parse(psql(`
+      ${rejectedFunction}
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values
+        ${report(endReportId, 'end', '4', '5', waveStartMs + 3000, 'device')},
+        ${report(resumeId, 'resume', 'null', 'null', waveStartMs + 4000, 'device')},
+        ${report(paperId, 'end', '3', 'null', waveStartMs + 5000, 'paper')},
+        ${report(zeroId, 'end', '0', '0', waveStartMs + 5500, 'device')},
+        ${report(laterEndId, 'end', '5', '7', waveStartMs + 6000, 'device')};
+
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values ${report(endReportId, 'end', '9', '9', waveStartMs + 3000, 'device')}
+      on conflict (client_id) do nothing;
+
+      create temporary table attempt (name text primary key, sqlstate text);
+      insert into attempt (name, sqlstate) values
+        ('duplicate', pg_temp.rejected($stmt$
+          insert into public.device_wave_events (
+            client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+          ) values ${report(endReportId, 'end', '9', '9', waveStartMs + 3000, 'device')}
+        $stmt$)),
+        ('update', pg_temp.rejected($stmt$
+          update public.device_wave_events set crossing_count = 0 where client_id = '${endReportId}'
+        $stmt$)),
+        ('delete', pg_temp.rejected($stmt$
+          delete from public.device_wave_events where client_id = '${endReportId}'
+        $stmt$)),
+        ('truncate', pg_temp.rejected($stmt$truncate public.device_wave_events$stmt$));
+
+      select json_build_object(
+        'reports', (
+          select coalesce(json_agg(json_build_object(
+            'clientId', client_id,
+            'kind', kind,
+            'source', source,
+            'crossingCount', crossing_count,
+            'lastSeq', last_seq
+          ) order by captured_at_ms), '[]'::json)
+          from public.device_wave_events
+        ),
+        'missingReceipts', (select count(*) from public.device_wave_events where received_at is null),
+        'receiptIsDatabaseClock', (
+          select bool_and(received_at >= clock_timestamp() - interval '5 minutes')
+          from public.device_wave_events
+        ),
+        'duplicate', (select sqlstate from attempt where name = 'duplicate'),
+        'update', (select sqlstate from attempt where name = 'update'),
+        'delete', (select sqlstate from attempt where name = 'delete'),
+        'truncate', (select sqlstate from attempt where name = 'truncate'),
+        'endCount', (
+          select crossing_count from public.device_wave_events where client_id = '${endReportId}'
+        )
+      )::text;
+    `));
+
+    expect(observed).toEqual({
+      reports: [
+        { clientId: endReportId, kind: 'end', source: 'device', crossingCount: 4, lastSeq: 5 },
+        { clientId: resumeId, kind: 'resume', source: 'device', crossingCount: null, lastSeq: null },
+        { clientId: paperId, kind: 'end', source: 'paper', crossingCount: 3, lastSeq: null },
+        { clientId: zeroId, kind: 'end', source: 'device', crossingCount: 0, lastSeq: 0 },
+        { clientId: laterEndId, kind: 'end', source: 'device', crossingCount: 5, lastSeq: 7 },
+      ],
+      missingReceipts: 0,
+      receiptIsDatabaseClock: true,
+      duplicate: '23505',
+      update: '55000',
+      delete: '55000',
+      truncate: '55000',
+      endCount: 4,
+    });
+  });
+
+  test('evidence from the wrong wave, a paper resume, or an API role is rejected', () => {
+    const attempt = (values: string) => `pg_temp.rejected($stmt$
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values ('${randomUUID()}', ${values})
+    $stmt$)`;
+    const at = waveStartMs + 7000;
+
+    const observed = JSON.parse(psql(`
+      ${rejectedFunction}
+      select json_build_object(
+        'otherWave', ${attempt(`'${otherWaveId}', '${phoneId}', 'end', 4, 5, ${at}, 'device', '${actorId}'`)},
+        'deviceEndWithoutSequence', ${attempt(`'${waveId}', '${phoneId}', 'end', 4, null, ${at}, 'device', '${actorId}'`)},
+        'paperResume', ${attempt(`'${waveId}', '${phoneId}', 'resume', null, null, ${at}, 'paper', '${actorId}'`)},
+        'resumeWithCount', ${attempt(`'${waveId}', '${phoneId}', 'resume', 1, null, ${at}, 'device', '${actorId}'`)},
+        'paperWithSequence', ${attempt(`'${waveId}', '${phoneId}', 'end', 3, 3, ${at}, 'paper', '${actorId}'`)},
+        'countAboveSequence', ${attempt(`'${waveId}', '${phoneId}', 'end', 6, 5, ${at}, 'device', '${actorId}'`)},
+        'negativeCount', ${attempt(`'${waveId}', '${phoneId}', 'end', -1, 0, ${at}, 'device', '${actorId}'`)},
+        'unknownKind', ${attempt(`'${waveId}', '${phoneId}', 'pause', 1, 1, ${at}, 'device', '${actorId}'`)},
+        'negativeCaptureTime', ${attempt(`'${waveId}', '${phoneId}', 'end', 1, 1, -1, 'device', '${actorId}'`)},
+        'rowSecurity', (
+          select relrowsecurity from pg_class where oid = 'public.device_wave_events'::regclass
+        ),
+        'apiTableGrants', (
+          select count(*)
+          from (values ('public'), ('anon'), ('authenticated'), ('service_role')) as roles(role_name)
+          cross join (values
+            ('select'), ('insert'), ('update'), ('delete'), ('truncate'), ('references'), ('trigger')
+          ) as privileges(privilege)
+          where has_table_privilege(role_name, 'public.device_wave_events', privilege)
+        ),
+        'apiFunctionExecute', (
+          select count(*)
+          from (values ('public'), ('anon'), ('authenticated'), ('service_role')) as roles(role_name)
+          where has_function_privilege(role_name, 'public.reject_device_wave_event_mutation()', 'execute')
+        ),
+        'receiptIndex', (
+          select indexdef from pg_indexes
+          where schemaname = 'public' and indexname = 'device_wave_events_receipt_idx'
+        ),
+        'appendTrigger', (
+          select pg_get_triggerdef(oid) from pg_trigger where tgname = 'device_wave_events_append_only'
+        )
+      )::text;
+    `));
+
+    expect(observed.otherWave).toBe('23503');
+    expect(observed.deviceEndWithoutSequence).toBe('23514');
+    expect(observed.paperResume).toBe('23514');
+    expect(observed.resumeWithCount).toBe('23514');
+    expect(observed.paperWithSequence).toBe('23514');
+    expect(observed.countAboveSequence).toBe('23514');
+    expect(observed.negativeCount).toBe('23514');
+    expect(observed.unknownKind).toBe('23514');
+    expect(observed.negativeCaptureTime).toBe('23514');
+    expect(observed.rowSecurity).toBe(true);
+    expect(observed.apiTableGrants).toBe(0);
+    expect(observed.apiFunctionExecute).toBe(0);
+    expect(observed.receiptIndex).toContain('(race_id, device_id, source, received_at DESC, client_id DESC)');
+    expect(observed.appendTrigger).toContain('BEFORE');
+    expect(observed.appendTrigger).toContain('UPDATE');
+    expect(observed.appendTrigger).toContain('DELETE');
+    expect(observed.appendTrigger).toContain('TRUNCATE');
+    expect(observed.appendTrigger).toContain('reject_device_wave_event_mutation');
+  });
+});
