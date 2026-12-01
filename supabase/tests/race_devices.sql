@@ -31,10 +31,30 @@ begin
   exception when exclusion_violation then null;
   end;
 
-  update public.race_devices set active_to_ms = swap_ms
-  where race_id = wave and device_id = primary_phone;
-  insert into public.race_devices (race_id, device_id, role, active_from_ms)
-  values (wave, replacement_phone, 'replacement', swap_ms);
+  begin
+    perform public.replace_race_device(wave, primary_phone, primary_phone, swap_ms);
+    raise exception 'Allowed the active registration to be inserted again';
+  exception when unique_violation then null;
+  end;
+
+  if (select active_to_ms from public.race_devices
+      where race_id = wave and device_id = primary_phone) is not null then
+    raise exception 'An unsuccessful handoff must leave the original phone active';
+  end if;
+
+  begin
+    perform public.replace_race_device(wave, primary_phone, replacement_phone, null);
+    raise exception 'Allowed a missing handoff time';
+  exception when not_null_violation then null;
+  end;
+
+  perform public.replace_race_device(wave, primary_phone, replacement_phone, swap_ms);
+
+  begin
+    perform public.replace_race_device(wave, primary_phone, gen_random_uuid(), swap_ms + 1);
+    raise exception 'Allowed a handoff from a stale registration';
+  exception when object_not_in_prerequisite_state then null;
+  end;
 
   if (select device_id from public.race_devices where race_id = wave
       and int8range(active_from_ms, active_to_ms, '[)') @> (swap_ms - 1))
@@ -57,6 +77,7 @@ begin
       select from (values ('anon'), ('authenticated'), ('service_role')) as roles(role_name)
       where has_table_privilege(role_name, 'public.race_devices',
                                 'select,insert,update,delete,truncate,references,trigger')
+        or has_function_privilege(role_name, 'public.replace_race_device(uuid,uuid,uuid,bigint)', 'execute')
     ) then
     raise exception 'Race devices must have row-level security and no API-role grants';
   end if;

@@ -25,9 +25,9 @@ The [device migration](../supabase/migrations/20261201170000_race_devices.sql) r
 | `role` | Primary or replacement. Each wave can have one primary registration. |
 | `active_from_ms`, `active_to_ms` | UTC epoch milliseconds. The start is included and the end is excluded. An open end means the device is still active. |
 
-A database exclusion constraint prevents device windows in the same wave from overlapping. It uses the bundled PostgreSQL `btree_gist` extension for the wave comparison. A replacement can start at the exact instant the previous device ends. The planned join operation will close the old window and open the replacement in one transaction. The table enables row-level security and revokes API-role grants.
+A database exclusion constraint prevents device windows in the same wave from overlapping. It uses the bundled PostgreSQL `btree_gist` extension for the wave comparison. A replacement can start at the exact instant the previous device ends. The private `replace_race_device` function closes the expected active window and opens the replacement in one transaction. It rejects a stale request and rolls back if the replacement cannot be inserted. The table enables row-level security. The migration revokes API-role access to the table and function while the sign-in policies are Planned.
 
-The [device tests](../supabase/tests/race_devices.sql) verify that adjacent windows succeed and overlapping windows fail.
+The [device tests](../supabase/tests/race_devices.sql) verify exact handoff timing, failed replacement rollback, stale request rejection, and overlap prevention.
 
 ## Crossing history
 
