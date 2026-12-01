@@ -9,7 +9,8 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Documentation and working rules | Implemented (2026-11-30) | This repository |
 | Product brief approved from the spec | Implemented (2026-11-30) | [product.md](product.md) |
 | Stack decision | Accepted (2026-11-30) | [ADR 0001](docs/decisions/0001-stack.md) |
-| Phase 0 decisions and fixtures | Planned | |
+| Phase 0 club scope and synthetic fixtures | Verified | [Scope PR](https://github.com/kchan1028/race-results-app/pull/7) and [fixture PR](https://github.com/kchan1028/race-results-app/pull/8) |
+| Phase 0 chief judge and workflow | Blocked | [OD-7](product.md#od-7-chief-judge-design-partner) and the [console gate](#phase-0-establish-the-case-to-build) |
 | Timing MVP (Phase 1) | Planned | |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
@@ -74,6 +75,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Commit and verify the synthetic fixture races.
-2. Name the chief judge and arrange the workflow observation. Confirm the club job and volunteer budget.
-3. After the schema gate, scaffold the app per [ADR 0001](docs/decisions/0001-stack.md) and update the verification settings and test map.
+1. Name the chief judge and arrange the workflow observation. Confirm the club job and volunteer budget.
+2. Scaffold the app and schema per [ADR 0001](docs/decisions/0001-stack.md). Update the verification settings and test map.
+3. Confirm the Omnium group gap rule before building the road engine.

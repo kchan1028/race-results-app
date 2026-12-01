@@ -4,7 +4,7 @@ An app for publishing and browsing race results.
 
 ## Who it serves and the problem it solves
 
-Club and regional bike race promoters still time with a clipboard and post a PDF hours later. This app lets a club time its own races and post live, correct results within minutes, signed off by an official. Detail is in [product.md](product.md#problem).
+The first release is a private timing trial for Berkeley Bicycle Club at the 2027 Berkeley Omnium. Club staff will compare their manual timing with the official OnTheDay results. [Product scope](product.md#scope-of-the-first-release).
 
 ## What works today
 

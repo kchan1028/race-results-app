@@ -37,9 +37,10 @@ Each fact has one home. Other documents link to it instead of copying it.
 .agent-pipeline/  generated test map for the agent pipeline
 docs/       guides, decisions, runbooks, test plan
 scripts/    repository scripts (documentation link check)
+tests/      synthetic race fixtures and fixture integrity checks
 ```
 
-No application code or tests exist yet. Playwright specs are Planned for `tests/e2e/`. Update this tree when a top-level folder is added, moved or removed.
+The repository includes synthetic race fixtures and fixture integrity tests. Application code is Planned. Playwright specs are Planned for `tests/e2e/`. Update this tree when a top-level folder is added, moved or removed.
 
 ### Naming conventions
 

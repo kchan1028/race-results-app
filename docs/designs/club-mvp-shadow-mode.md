@@ -446,11 +446,11 @@ docs/product-spec.md Mermaid architecture shows public pages and Realtime; accur
 ## Implementation Tasks
 Synthesized from this review's findings. Each task derives from a specific finding above. Checkbox as you ship.
 
-- [ ] **T1 (P1, human: ~3h / agent: ~20min)** - docs - Fold the decisions into product.md, roadmap.md, feature.md (Phase 1.5 list, gate split, clipboard fix, OD-5 answer)
+- [x] **T1 (P1, human: ~3h / agent: ~20min)** - docs - Fold the decisions into product.md, roadmap.md, feature.md (Phase 1.5 list, gate split, clipboard fix, OD-5 answer)
   - Surfaced by: reality row binding-decisions; OV-7
   - Files: product.md, roadmap.md, feature.md
   - Verify: node scripts/check-doc-links.mjs; product-roadmap-sync
-- [ ] **T2 (P1, human: ~1d / agent: ~1h)** - fixtures - Commit synthetic fixture races (two-day Omnium shape, same-lap pulls, DNS, missed wheel)
+- [x] **T2 (P1, human: ~1d / agent: ~1h)** - fixtures - Commit synthetic fixture races (two-day Omnium shape, same-lap pulls, DNS, missed wheel)
   - Surfaced by: OV-7, #4, #6
   - Files: to be determined
   - Verify: fixtures load in engine tests
@@ -792,7 +792,7 @@ Synthesized from this review's findings; CEO tasks T1-T12 above stay as written.
   - Surfaced by: E5, E6, Scope finding 2
   - Files: docs/runbooks/shadow-race-day.md
   - Verify: exercised at the staged-finish test and rehearsal
-- [ ] **T20 (P1, human: ~30min / agent: ~5min)** - plan - Record the E7 stop point in roadmap.md with T1
+- [x] **T20 (P1, human: ~30min / agent: ~5min)** - plan - Record the E7 stop point in roadmap.md with T1
   - Surfaced by: E7
   - Files: roadmap.md
   - Verify: node scripts/check-doc-links.mjs
