@@ -19,21 +19,22 @@ Design for the worst moment first: a bunch sprint of 10+ riders in about 3 secon
 | Screen | Route (suggested) | Primary user | Device | Phase |
 |---|---|---|---|---|
 | Event and series index | `/`, `/events/[year]`, `/series/[id]` | Everyone | Any | 1.5 |
-| Public live results | `/e/[eventSlug]/[raceSlug]?cat=` | Riders, spectators | Phone | 1.5 (MVP: private results view for timing staff) |
+| Public live results | `/e/[eventSlug]/[raceSlug]?cat=` | Riders, spectators | Phone | 1.5 (MVP: no results view; staff compare in the diff report on the race wrap-up page) |
 | Start lists (screen + print) | `/e/[eventSlug]/start-list` | Promoter, riders | Any + paper | 1.5 |
-| Event setup wizard | `/admin/events/new`, `/admin/events/[id]` | Promoter | Laptop | 1.5 (MVP: minimal event and race form) |
+| Event setup wizard | `/admin/events/new`, `/admin/events/[id]` | Promoter | Laptop | 1.5 (MVP: events come from a SQL seed file; no form) |
 | Rider import | `/admin/events/[id]/import` | Promoter | Laptop | MVP |
 | Timing console | `/time/[raceId]` | Timer | Phone/tablet | MVP |
 | Lap counter (crits) | `/time/[raceId]/laps` | Timer, official | Tablet | 1.5 (MVP: manual result entry after finish) |
-| Finish order editor | `/official/[raceId]/order` | Official | Tablet/laptop | MVP |
-| Review queue | `/official/[raceId]/review` | Official | Tablet/laptop | MVP |
+| Finish order editor | `/official/[raceId]/order` | Official | Tablet/laptop | 1.5 (MVP: insert-before and time edits in the console list) |
+| Review queue | `/official/[raceId]/review` | Official | Tablet/laptop | 1.5 (MVP: fix rows from the console list; "N to fix" chip) |
+| Race wrap-up (incl. manual results and diff report) | `/official/[raceId]/wrapup` | Official | Phone/tablet | MVP |
 | Results sign-off | `/official/[raceId]/signoff` | Official | Any | 1.5 |
 
 Phases follow the club MVP scope decided on 2026-11-30 in the [shadow-mode design](designs/club-mvp-shadow-mode.md): at the Berkeley Omnium the app runs alongside the official timing service and nothing it produces is public. Screens marked 1.5 are designed now and built after.
 | Rider history | `/riders/[id]` | Riders | Phone | 1.5 |
 | Series standings | `/series/[id]/standings` | Riders, series admin | Any | 1.5 |
 
-The review queue is built in the MVP for manual "unknown rider" crossings. In Phase 2 it also shows computer vision reads (state = proposed). Design it once for both.
+The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fixed from the console list and counted by the "N to fix" chip. When built, it covers manual "unknown rider" crossings and, in Phase 2, computer vision reads (state = proposed). Design it once for both. The race wrap-up page, its manual result entry and the diff report are specified in the [club MVP design](designs/club-mvp-shadow-mode.md) (design review Issues 1-7).
 
 ## Timing console (most important screen)
 
@@ -119,7 +120,7 @@ Progress saved at each step; can leave and come back.
 
 - First screen on a phone: event name, race status chip (Live / Provisional / Official), category picker, results table. A rider finds their place within 2 s of load.
 - Columns: Place, Bib, Name, Team, Time or Laps, Gap. Status (DNF, OTL…) replaces the time for non-finishers.
-- Tap a row for detail: lap times, points, official notes.
+- Tap a row for detail: lap times and points. Public detail shows only name, team and category plus results data ([OD-3](../product.md#od-3-participant-personal-data)); official notes stay staff-only.
 - Live updates via realtime subscription; new rows animate in gently; no full refresh. Respect `prefers-reduced-motion`.
 - "Provisional: results may change" banner until sign-off.
 - Search by name or team across all categories. Each category has its own shareable URL (`?cat=`).
