@@ -6,12 +6,13 @@ Paths verified against `main` on 2026-11-30. When a change makes an entry untrue
 
 ## How the pieces fit
 
-No application code yet. Only documentation, CI workflows and `scripts/check-doc-links.mjs` exist.
+No application code yet. The repository contains planning documents, CI workflows, a documentation link checker and synthetic race fixtures.
 
 ## By task area
 
 | Area | Start here | Shared rules | Tests |
 |---|---|---|---|
+| Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |
 
 ## Constraints that are easy to miss
