@@ -23,7 +23,7 @@ A pull request tests what it changes, not the whole application.
 - **Affected integrations.** When the change touches shared code (`src/shared/`), sign-in or roles, data storage, dependencies, or a flow in the [risk table](#2-risk-based-coverage), also run the tests for every flow that uses what changed.
 - **Relevant regressions.** Add tests for behavior the change could plausibly break.
 - **Explain the scope.** The pull request says which tests ran, why that set covers the change, and what was left out.
-- **Not for a pull request:** the full check runs locally only at the [predeployment gate](#4-predeployment-testing). CI runs the full suite on every code pull request.
+- **Not for a pull request:** the full check runs locally only at the [predeployment gate](#4-predeployment-testing). CI runs the full suite on every code pull request. Today CI runs only the documentation link check and the Playwright check (which skips until the app exists); a unit-test CI check is Planned and is added in the same pull request that scaffolds the app ([roadmap Phase 1](../../roadmap.md#phase-1-first-usable-slice)).
 - **Documentation-only changes** run no application tests; run `node scripts/check-doc-links.mjs`. CI's Documentation links job runs it on every change and is a required check.
 
 ### Phase completion and requested full runs

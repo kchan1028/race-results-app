@@ -29,7 +29,18 @@ function anchorsOf(path) {
     const anchors = new Set();
     const seen = new Map();
     const text = readFileSync(path, 'utf8').replace(/```[\s\S]*?```/g, '');
-    for (const [, heading] of text.matchAll(/^#{1,6}\s+(.*?)\s*#*\s*$/gm)) {
+    // ATX headings (# Title) and Setext headings (Title underlined with === or ---), in document order.
+    const headings = [];
+    const lines = text.split('\n');
+    lines.forEach((line, i) => {
+      const atx = line.match(/^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/);
+      if (atx) return headings.push(atx[1]);
+      const prev = lines[i - 1];
+      if (i > 0 && /^ {0,3}(=+|-+)\s*$/.test(line) && prev.trim() && !/^\s*([#>|*+-]|\d+[.)]\s)/.test(prev)) {
+        headings.push(prev.trim());
+      }
+    });
+    for (const heading of headings) {
       const s = slug(heading);
       const n = seen.get(s) ?? 0;
       seen.set(s, n + 1);
@@ -61,7 +72,13 @@ for (const file of files) {
     // Compare the decoded fragment with heading slugs, so #caf%C3%A9 matches a heading named Café.
     let fragment = rawFragment;
     try { fragment = decodeURIComponent(rawFragment); } catch {}
-    const target = path ? normalize(join(dirname(file), decodeURI(path))) : file;
+    // Decode each path segment fully, so race%23results.md finds race#results.md.
+    let decoded;
+    try { decoded = path.split('/').map(decodeURIComponent).join('/'); } catch {
+      problems.push(`${file}: ${link} (malformed percent-encoding)`);
+      continue;
+    }
+    const target = path ? normalize(join(dirname(file), decoded)) : file;
     if (!existsSync(target)) {
       problems.push(`${file}: ${link} (file not found)`);
       continue;
