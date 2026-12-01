@@ -107,7 +107,7 @@ Each discipline sorts finishers differently; non-finishers always rank last, in 
 Store raw crossings, never stored places ([ADR 0002](docs/decisions/0002-results-from-crossings.md)). Target entities: Event, Race (wave), Category, Rider, Entry, Crossing, ResultOverride, AuditLog, Series, SeriesEvent; their key fields are in the [spec](docs/product-spec.md#data-model).
 
 - Crossings are append-only; an edit creates a new version.
-- A crossing has a source (manual, cv, chip), a confidence, a device and operator, an optional media reference, and a state (proposed, accepted, rejected). Only accepted crossings count.
+- A crossing has a source (manual, cv, chip), a confidence, a device and operator, an optional media reference, and a state (proposed, accepted, rejected). Only accepted crossings count: accepted by a timer or official, or by the CV auto-accept rule in Phase 2 (logged, and reviewed before sign-off).
 - Timestamps are stored as UTC epoch ms and shown in the event's timezone.
 - Every change after results go Provisional is written to the audit log.
 
@@ -157,7 +157,7 @@ CV proposes; an official decides. The target is to cut the timer's workload by 8
 1. **Virtual photo finish (slit-scan)** from a fixed finish-line camera at 120-240 fps; clicking a wheel gives its time.
 2. **Bib recognition:** detect riders, read number panels, check against valid bibs; each read is a `cv` crossing with a confidence and a frame link.
 3. **Rider tracking and lap counting** for criteriums.
-4. **Review loop:** confidence of 0.95 or more that matches the expected rider is auto-accepted (still logged); 0.70-0.95, or a conflict with the manual timer, goes to the review queue; below 0.70 becomes an unknown-rider crossing. Every official correction is saved as labelled training data.
+4. **Review loop:** confidence of 0.95 or more that matches the expected rider is auto-accepted and logged as such; 0.70-0.95, or a conflict with the manual timer, goes to the review queue; below 0.70 becomes an unknown-rider crossing. Auto-accepted crossings count toward live results, which stay Provisional: the official reviews every CV-accepted crossing before sign-off and can reject it. Every official correction is saved as labelled training data.
 5. **Media:** video kept 30 days; no face recognition.
 
 CV is trusted only when: bib reads accepted without correction for at least 95% of finishers, missed riders under 1%, official results under 10 minutes after the last finisher, and zero finish-order disagreements with the human timer after review.
@@ -167,9 +167,9 @@ CV is trusted only when: bib reads accepted without correction for at least 95% 
 Before real results are published:
 
 - The results rules are checked against the current USA Cycling rulebook.
-- The results engine passes determinism tests on fixture races from 2-3 past club events.
+- The results engine passes determinism tests on fixture races built from 2-3 past club events, anonymized (real names, licence numbers and birth years replaced with fake values).
 - The privacy rules are Verified on public pages.
-- The first five events run with a paper backup, and published results match it.
+- **Pilot:** the first five events are a pilot. The paper backup is the official result; the app publishes its results labelled Provisional, and they must match the paper. The app becomes the official record only after all five match.
 
 ## Open decisions
 

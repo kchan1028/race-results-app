@@ -64,7 +64,7 @@ Not set; they are written down with the app scaffold ([ADR 0001](decisions/0001-
 
 - **Never store places.** Results are computed from crossings and status flags ([ADR 0002](decisions/0002-results-from-crossings.md)), so a correction recalculates everything.
 - **Crossings are append-only.** An edit creates a new version; nothing is hard-deleted after Provisional, so the audit trail holds.
-- **Only accepted crossings count.** A proposed `cv` crossing waits for an official, so automation never publishes a result alone.
+- **Only accepted crossings count.** A proposed `cv` crossing counts once an official accepts it or the logged auto-accept rule does; results stay Provisional until an official signs off, so automation never makes a result official alone.
 - **The results engine is deterministic and pure.** Same input, same output, on client and server ([results rules](../product.md#results-rules)).
 - **Time is UTC epoch ms.** Convert to the event's timezone only for display.
 - **Sync is idempotent.** Crossings carry client-generated IDs so retries never duplicate.
@@ -72,7 +72,7 @@ Not set; they are written down with the app scaffold ([ADR 0001](decisions/0001-
 ## Roles, privacy, secrets, and audit history
 
 - **Secrets** come from the environment, never from the repository. `.env` files are never committed.
-- **Privacy:** collect only what a requirement needs; fixtures use clearly fake data.
+- **Privacy:** collect only what a requirement needs; fixtures use clearly fake data. Fixtures built from past races replace real names, licence numbers and birth years with fake values; real rider data is never committed.
 - **Roles:** owner, organizer, timer and official sign in; the public reads without signing in. Enforce roles with row-level security, not only in the UI.
 - **Audit history:** every change after Provisional writes an audit log entry with actor, before and after; result overrides need a reason.
 - **Public data:** only name, team and category ([privacy](../product.md#quality-requirements)).

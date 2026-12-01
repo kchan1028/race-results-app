@@ -21,14 +21,14 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 ## Phase 0: Establish the case to build
 
 - **Goal:** settle the questions that shape the build and collect test data.
-- **Work:** answer [OD-5 to OD-9](product.md#open-decisions); pull results from 2-3 past club races as fixture data for results engine tests; shadow a chief judge's workflow.
-- **Exit gate:** OD-5 and OD-7 answered and fixture data committed (fake or consented data only).
+- **Work:** answer [OD-5 to OD-9](product.md#open-decisions); pull results from 2-3 past club races and anonymize them (fake names, licence numbers and birth years) as fixture data for results engine tests; shadow a chief judge's workflow.
+- **Exit gate:** OD-5 and OD-7 answered and anonymized fixture data committed. Real rider data is never committed.
 
 ## Phase 1: Timing MVP
 
 - **Goal:** time one event end to end with manual entry, live results and official sign-off ([first-release scope](product.md#scope-of-the-first-release)).
 - **Work (P0):** app scaffold with unit and Playwright tests in CI; events, races and categories; BikeReg CSV import and start lists; results engine with determinism tests; timing console with offline queue and two-timer mode; live public results; official sign-off and audit log; CSV export.
-- **Exit gate:** the core flows' acceptance criteria Verified, and one club event timed with a paper backup where published results match the paper.
+- **Exit gate:** the core flows' acceptance criteria Verified, and the first pilot event timed with the paper backup as the official result and the app's Provisional results matching it ([launch criteria](product.md#launch-criteria)).
 
 ## Phase 1.5: Series and federation exports
 
@@ -76,6 +76,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 ## Next actions
 
 1. Answer OD-5 to OD-9 in [product.md](product.md#open-decisions).
-2. Pull results from 2-3 past club races as fixture data.
+2. Pull results from 2-3 past club races and anonymize them as fixture data.
 3. Book time with a chief judge and shadow their workflow.
 4. Scaffold the app per [ADR 0001](docs/decisions/0001-stack.md), then update the agent-pipeline settings and test map.

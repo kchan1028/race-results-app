@@ -24,7 +24,7 @@ flowchart LR
   A[Admin: events, riders, start lists] --> DB
 ```
 
-The timing console and the CV service both write crossings to one table. CV crossings arrive as proposed and count only after an official accepts them. The results engine computes places from accepted crossings and status flags, and Supabase Realtime pushes changes to the public pages.
+The timing console and the CV service both write crossings to one table. CV crossings arrive as proposed and count once accepted, by an official or by the logged high-confidence auto-accept rule; results stay Provisional until an official reviews them and signs off. The results engine computes places from accepted crossings and status flags, and Supabase Realtime pushes changes to the public pages.
 
 - **Timing console:** records crossings, queues them offline, syncs idempotently using client-generated IDs.
 - **Admin:** events, waves, categories, rider import, bibs, start lists.
