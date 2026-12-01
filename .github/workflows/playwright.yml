@@ -1,8 +1,9 @@
 # From the agent-pipeline template.
 # CI runs the FULL suite: it is the merge gate and catches cross-module breakage
 # that the fast local "affected tests" run can miss.
-# Until the app is scaffolded (no package-lock.json or Playwright config), the test steps
-# are skipped and the check passes, so documentation pull requests can merge.
+# Until the app is scaffolded (no package.json), the test steps are skipped and the check
+# passes, so documentation pull requests can merge. Once package.json exists, a missing
+# lockfile or Playwright config fails the check instead of passing with zero tests run.
 name: playwright
 on:
   pull_request:
@@ -16,14 +17,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: app
-        name: Detect app and Playwright config
+        name: Detect app and check test prerequisites
         run: |
-          if [ -f package-lock.json ] && ls playwright.config.* >/dev/null 2>&1; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ ! -f package.json ]; then
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "No app or Playwright config yet; skipping tests."
+            echo "No app yet (no package.json); skipping tests."
+            exit 0
           fi
+          [ -f package-lock.json ] || { echo "::error::package.json exists but package-lock.json is missing."; exit 1; }
+          ls playwright.config.* >/dev/null 2>&1 || { echo "::error::package.json exists but no playwright.config.* was found."; exit 1; }
+          echo "present=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         if: steps.app.outputs.present == 'true'
         with:

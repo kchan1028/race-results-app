@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   delete:
@@ -19,15 +20,32 @@ jobs:
       github.event.pull_request.head.ref != github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
-      # Only a branch that is already gone (GitHub answers "Reference does not exist") counts as done;
-      # any other failure fails the job so it shows up and can be rerun.
+      # Deletes the branch only while it still points at the closed pull request's head commit
+      # (so commits pushed after closure, or a recreated branch, survive) and no other open pull
+      # request uses it. Only a branch that is already gone counts as done; any other failure
+      # fails the job so it shows up and can be rerun.
       - env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         # Each path segment is URL-encoded, so names like fix/issue#123 or fix/100% reach the right ref.
         run: |
           ref=$(jq -rn --arg b "$BRANCH" '$b | split("/") | map(@uri) | join("/")')
-          if out=$(gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$ref" 2>&1); then
+          if ! current=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>&1); then
+            if grep -q "Not Found" <<< "$current"; then echo "Branch $BRANCH was already deleted."; exit 0; fi
+            echo "$current" >&2; exit 1
+          fi
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "Branch $BRANCH moved to $current after the pull request closed at $HEAD_SHA; keeping it."
+            exit 0
+          fi
+          open=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq length)
+          if [ "$open" != "0" ]; then
+            echo "Branch $BRANCH is used by $open open pull request(s); keeping it."
+            exit 0
+          fi
+          if out=$(gh api -X DELETE "repos/$REPO/git/refs/heads/$ref" 2>&1); then
             echo "Deleted $BRANCH."
           elif grep -q "Reference does not exist" <<< "$out"; then
             echo "Branch $BRANCH was already deleted."

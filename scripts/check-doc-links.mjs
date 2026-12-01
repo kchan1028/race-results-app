@@ -43,7 +43,13 @@ function anchorsOf(path) {
 const problems = [];
 for (const file of files) {
   const text = withoutCode(readFileSync(file, 'utf8'));
-  const targets = [...text.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g), ...text.matchAll(/^\[[^\]]+\]:\s*(\S+)/gm)].map((m) => m[1]);
+  // Destinations may be bare or wrapped in angle brackets (CommonMark), which allows spaces.
+  const targets = [
+    ...text.matchAll(/\]\(<([^>\n]+)>(?:\s+"[^"]*")?\)/g),
+    ...text.matchAll(/\]\(([^)\s<][^)\s]*)(?:\s+"[^"]*")?\)/g),
+    ...text.matchAll(/^\[[^\]]+\]:\s*<([^>\n]+)>/gm),
+    ...text.matchAll(/^\[[^\]]+\]:\s*([^\s<]\S*)/gm),
+  ].map((m) => m[1]);
   for (const link of targets) {
     if (/^(https?:|mailto:|tel:)/.test(link)) continue;
     const hash = link.indexOf('#');
