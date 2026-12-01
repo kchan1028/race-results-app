@@ -45,3 +45,15 @@ The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) 
 | `source`, `made_by`, `made_at_ms` | Source is timer, video or judge. The actor UUID and UTC epoch milliseconds record who entered the ruling and when. Actor authorization comes with the access policies. |
 
 The database rejects updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The [ruling tests](../supabase/tests/entry_rulings.sql) cover same-lap pulls, corrections, retry IDs and access defaults.
+
+## Race start history
+
+The [race start migration](../supabase/migrations/20261201160000_race_start_history.sql) stores the actual start separately from the scheduled start.
+
+| Fields in `race_starts` | Meaning |
+|---|---|
+| `race_id`, `version`, `previous_version` | The wave and a positive version identify a start record. A correction appends the next version in that wave. |
+| `gun_ms` | Actual start in UTC epoch milliseconds. |
+| `source`, `entered_by` | Evidence came from the starter's phone or a radio call. The actor is recorded as a UUID. Actor authorization comes with the access policies. |
+
+The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The planned snapshot will reference the version it used. The [SQL tests](../supabase/tests/race_start_history.sql) check start corrections and the evidence source.
