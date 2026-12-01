@@ -40,10 +40,11 @@ Status: Proposed | Accepted | Rejected | Superseded by NNNN (<date>, <deciding r
 
 | ADR | Title | Status |
 |---|---|---|
-| | None yet | |
+| [0001](0001-stack.md) | Technology stack | Accepted (2026-11-30) |
+| [0002](0002-results-from-crossings.md) | Compute results from stored crossings | Accepted (2026-11-30) |
 
 ## Decision backlog
 
 Decisions that need an ADR before the work that depends on them:
 
-- 0001: technology stack (framework, hosting, data storage), after [OD-1](../../product.md#od-1-users-problem-and-first-release-scope).
+- Tenancy model (single club or multi-tenant), after [OD-5](../../product.md#od-5-club-tool-or-product).

@@ -140,6 +140,10 @@ If a definition here conflicts with `product.md`, `product.md` wins.
 |---|---|
 | ADR | Architecture decision record: one significant decision and its tradeoffs |
 | Idempotency | Processing a repeated request only once, so retries cannot create duplicates |
+| Crossing | One record that a bib passed the line at a timestamp; raw input, never a place |
+| Wave | One race start with one gun time; several categories can share it |
+| Provisional / Official | Results public but unsigned / locked by an official's sign-off |
+| DNS, DNF, DQ, OTL, PULLED | Did not start, did not finish, disqualified, over the time limit, pulled from the race |
 
 ## Review checklist for documentation changes
 

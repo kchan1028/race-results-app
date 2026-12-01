@@ -1,6 +1,6 @@
 # Architecture
 
-Status: Proposed (2026-11-30) until accepted decision records cover it. Requirements are in [product.md](../product.md); decisions are in [decisions/](decisions/README.md).
+Status: Accepted in part (2026-11-30): the stack ([ADR 0001](decisions/0001-stack.md)) and results from crossings ([ADR 0002](decisions/0002-results-from-crossings.md)) are accepted; the rest is Proposed. Requirements are in [product.md](../product.md); decisions are in [decisions/](decisions/README.md).
 
 ## What exists today (implemented)
 
@@ -8,15 +8,36 @@ Documentation, CI workflows and the documentation link check. No application cod
 
 ## Constraints from the product brief
 
-None yet; see [product.md open decisions](../product.md#open-decisions).
+- Live results in under 3 s, 2,000 concurrent spectators per event page ([quality requirements](../product.md#quality-requirements)).
+- Offline recording for 2+ hours without loss or duplicates ([quality requirements](../product.md#quality-requirements)).
+- Append-only crossings and an audit log after Provisional ([data model requirements](../product.md#data-model-requirements)).
 
 ## Proposed logical components
 
-Not proposed yet; it waits for the first-release scope (OD-1) and ADR 0001.
+```mermaid
+flowchart LR
+  T[Timing console PWA<br/>offline queue] -->|manual crossings| DB[(Supabase Postgres)]
+  CV[CV service, Python<br/>Phase 2] -->|proposed crossings only| DB
+  O[Official review queue] -->|accept or reject| DB
+  DB --> E[Results engine<br/>shared TypeScript]
+  E --> P[Public results pages<br/>Realtime updates]
+  A[Admin: events, riders, start lists] --> DB
+```
+
+The timing console and the CV service both write crossings to one table. CV crossings arrive as proposed and count only after an official accepts them. The results engine computes places from accepted crossings and status flags, and Supabase Realtime pushes changes to the public pages.
+
+- **Timing console:** records crossings, queues them offline, syncs idempotently using client-generated IDs.
+- **Admin:** events, waves, categories, rider import, bibs, start lists.
+- **Results engine:** pure, deterministic functions shared by client and server.
+- **Public pages:** live results by category, event and series indexes, permanent archive URLs.
+- **CV service (Phase 2):** slit-scan, bib recognition and tracking; writes proposed crossings only.
 
 ## Data boundaries
 
-Not defined. Participant data handling waits on [OD-3](../product.md#od-3-participant-personal-data).
+- **Postgres (Supabase):** events, riders, entries, crossings, overrides, audit log, series. Licence numbers and birth years are private columns, never exposed to public pages ([privacy](../product.md#quality-requirements)).
+- **Device (IndexedDB):** queued crossings until synced.
+- **Object storage (Phase 2):** finish-line video and frames, kept 30 days.
+- **Secrets:** environment variables only.
 
 ## Open technical questions
 

@@ -1,54 +1,175 @@
 # Product brief: Race Results App
 
-Status: Proposed (2026-11-30). This is the only home for requirements, scope, business rules, and acceptance criteria. Priorities and delivery status live in [roadmap.md](roadmap.md).
+Status: Approved (2026-11-30, project owner). This is the only home for requirements, scope, business rules, and acceptance criteria. Priorities and delivery status live in [roadmap.md](roadmap.md). The source draft is the [product and technical spec](docs/product-spec.md).
 
 ## Product decision
 
-An app for publishing and browsing race results. Who it is for and why it is worth building are not decided yet (OD-1).
+Build a real-time bike race results platform: race and series listings, start lists, live results during the race, and permanent archives. Start with a timing-and-results MVP that a club can run at its own events, then add computer vision (CV) to cut manual timing work and catch errors.
+
+- **First customer:** Berkeley Bicycle Club events, with the Berkeley Omnium as the proving ground.
+- **What wins:** accuracy and speed of the posted result. CV is a cost and accuracy lever, not the core product. Officials have to trust the numbers before any automation matters.
 
 ## Problem
 
-Not yet stated. No evidence has been collected (OD-1).
+Most club and regional promoters time with a clipboard, a stopwatch app and a spreadsheet, then post a PDF hours later. Riders wait, errors are hard to trace, and corrections leave no audit trail. Evidence is the owner's experience running club events (see [research baseline](#research-baseline)); it has not been measured yet.
 
 ## Intended outcome
 
-Not yet stated (OD-1).
+Live, correct results posted within minutes of the finish, signed off by an official, with every later change logged. Measured by the [success measures](#success-measures).
 
 ## Users and jobs
 
-| User | Job to be done | Must be true |
-|---|---|---|
-| Not yet decided (OD-1) | | |
+Design for the person running the timing tent on race day. If that person can't trust the tool in the rain, nobody else matters.
+
+| User | Job to be done | Must be true | Priority |
+|---|---|---|---|
+| Chief timer / official | Record finishes, settle protests, publish official results | No missed riders, an audit trail on every change, works with a weak signal | P0 |
+| Promoter / race director | Set up the event, categories and schedule, import registrations | Event set up in under 30 minutes; start lists print cleanly | P0 |
+| Rider | Find a result, check placing and time, see series points | Results on a phone within minutes of finishing, one permanent URL | P0 (read only) |
+| Spectator / team | Follow a race live | A live board that updates without a refresh | P0 (read only) |
+| Series admin | Run points across several events | Points worked out automatically, tie-breaks per the series rules | P1 (Phase 1.5) |
+| Federation (USA Cycling) | Get results for upgrades and rankings | Export in the expected format | P1 (Phase 1.5) |
 
 ## Scope of the first release
 
-Not yet defined. Results publishing and results browsing are the working assumption from the project name, not approved scope (OD-1, OD-4).
+The first release times one event end to end: manual entry, live results, official sign-off.
+
+### Events (P0)
+
+1. An event has a name, date, venue, discipline, timezone and promoter.
+2. An event has races (start waves), each with a scheduled start, laps or distance, and the categories riding in it. Several categories can share one wave.
+3. Event states: Draft, Published, Live, Provisional, Official, Archived. The state drives public visibility and locking.
+4. A public event index by year, and a series index.
+
+### Riders and start lists (P0)
+
+1. CSV import (BikeReg export format first) with column mapping, duplicate detection on licence number, and a preview before commit. Manual add and edit.
+2. Bib ranges per category, auto-assignment, and manual override. A bib is unique within an event.
+3. Printable start list per race, sorted by bib or by name.
+4. Day-of changes (late adds, bib swaps, category moves) are each logged.
+
+### Timing console (P0)
+
+1. Start the race clock per wave with one tap, or enter a corrected gun time afterwards.
+2. Record a crossing by typing a bib and pressing Enter. Each crossing stores the device timestamp in ms, the bib, the source (manual, CV, chip) and the operator.
+3. An "unknown rider" button logs a crossing with no bib, to fix later, so a timer never stops to search.
+4. Edit, delete or insert a crossing; reorder the finish when a sprint is called in a different order.
+5. Lap counter view for criteriums: laps done per rider, laps to go, and who has been lapped.
+6. Works offline: crossings queue on the device and sync on reconnect, with no duplicates.
+7. Two-timer mode: a second device records the same finish independently, and the app flags mismatches.
+
+### Results (P0)
+
+1. Results are computed live from crossings and status flags, by the [results rules](#results-rules).
+2. Columns: Place, Bib, Name, Team, Category, Laps, Time, Gap, Status, Points.
+3. Filter by category, search by name or team, one shareable URL per category.
+4. A provisional banner shows until an official signs off. A protest window timer is optional (P2).
+5. Official sign-off locks the results; every later change is logged.
+6. Exports: CSV and print (P0); USA Cycling upload format (P1, Phase 1.5).
+
+### Series (P1, Phase 1.5)
+
+1. A series groups events and has a points table (for example 1st = 20, 2nd = 17).
+2. Standings per category update when an event goes Official.
+3. Tie-break rules are set per series (for example most wins, then best last result).
+4. An event in a series can carry a points multiplier (for example double points at the final).
+
+### Roles (P0)
+
+Owner, organizer, timer and official roles sign in. Everyone else reads public pages without signing in.
+
+## Results rules
+
+Each discipline sorts finishers differently; non-finishers always rank last, in status order. These rules must be checked against the current USA Cycling rulebook before launch ([launch criteria](#launch-criteria)).
+
+| Discipline | Rider's time | Sort order | Edge cases |
+|---|---|---|---|
+| Criterium | Last accepted crossing minus the wave gun time | Laps completed (descending), then finish crossing order | Lapped riders keep their order on the lead lap count; pulled riders are placed by pull order with lap credit; free laps for mechanicals |
+| Road race | Finish crossing minus gun time | Finish crossing order | Riders in the same group share a time (group gap rule, for example under 1 s = same time); time limit = winner's time + X% |
+| Time trial | Finish crossing minus the rider's own start time (gun + start offset) | Elapsed time (ascending) | Late starters keep their scheduled start time; ties broken to 1/100 s, then shared |
+
+- **Rider status:** OK, DNS, DNF, DQ, OTL (over the time limit), PULLED (with lap credit).
+- **Non-finisher order:** finishers, then PULLED (by lap, then pull order), OTL, DNF, DNS, then DQ (shown, not placed).
+- **Gap:** shown against the category leader, as "+0:34" or "-2 laps".
+- **Determinism:** the same crossings and flags always produce the same results.
 
 ## Keep the concepts separate
 
-Not yet defined. Add them once the first-release scope is approved.
+- **Crossing:** one record that a bib (or an unknown rider) passed the line at a timestamp. Raw input; never a place.
+- **Result:** a rider's place, time and gap, always computed from crossings and status flags, never stored as the source of truth.
+- **Result override:** a manual place or time adjustment by an official, always with a reason.
+- **Race (wave):** one start with one gun time. **Category:** a group of riders scored together; several categories can share a wave.
+- **Rider:** a person, reused across events. **Entry:** a rider's participation in one event, with a bib, category and status.
+- **Provisional vs Official:** provisional results are public but unsigned; official results are locked by an official's sign-off.
+
+## Data model requirements
+
+Store raw crossings, never stored places ([ADR 0002](docs/decisions/0002-results-from-crossings.md)). Target entities: Event, Race (wave), Category, Rider, Entry, Crossing, ResultOverride, AuditLog, Series, SeriesEvent; their key fields are in the [spec](docs/product-spec.md#data-model).
+
+- Crossings are append-only; an edit creates a new version.
+- A crossing has a source (manual, cv, chip), a confidence, a device and operator, an optional media reference, and a state (proposed, accepted, rejected). Only accepted crossings count.
+- Timestamps are stored as UTC epoch ms and shown in the event's timezone.
+- Every change after results go Provisional is written to the audit log.
 
 ## Core flows and acceptance criteria
 
-Not yet defined.
+1. **Set up an event.** Given a promoter with a BikeReg CSV, when they create the event, map the columns and confirm the preview, then entries exist with unique bibs and a start list prints per race.
+2. **Time a finish.** Given a live wave with a gun time, when the timer types a bib and presses Enter, then a crossing with timestamp, source and operator is stored and the public results page shows it within 3 s on a good connection.
+3. **Time without signal.** Given the console loses connection, when the timer records crossings, then they queue on the device and, on reconnect, sync with none lost and none duplicated.
+4. **Correct a finish.** Given recorded crossings, when the timer edits, deletes, inserts or reorders one, then results recalculate and the original crossing remains in history.
+5. **Publish official results.** Given provisional results, when an official signs off, then results lock, the provisional banner is removed, and any later change requires a reason and is logged.
+6. **Find a result.** Given an official event, when a rider opens the category URL on a phone, then they see place, time, gap and status, and the URL stays the same permanently.
 
 ## Quality requirements
 
-- **Accessibility:** WCAG 2.2 AA ([ACCESSIBILITY.md](ACCESSIBILITY.md)).
-- **Privacy:** collect and publish only the participant data a requirement needs (OD-3).
-- **Security, performance, reliability and support:** not yet defined.
+| Area | Requirement |
+|---|---|
+| Latency | A crossing appears on the public results page in under 3 s on a good connection |
+| Offline | The timing console records with no signal for a full race (2+ hours) and syncs without loss or duplicates |
+| Clock | Device clock offset measured against the server at race start and stored with each crossing; warn if drift exceeds 200 ms |
+| Load | 2,000 concurrent spectators on one event page |
+| Data integrity | Crossings are append-only; nothing is hard-deleted after an event goes Provisional |
+| Security | Role-based access (owner, organizer, timer, official, public); timers sign in, the public does not |
+| Privacy | Public pages show only name, team and category; licence numbers and birth years stay private; a rider can ask to be hidden |
+| Accessibility | WCAG 2.2 AA on every screen ([ACCESSIBILITY.md](ACCESSIBILITY.md)); the timing console is readable in direct sun (high contrast, large tap targets) |
+| Retention | Results archived permanently with stable URLs |
+
+The spec asked for WCAG 2.1 AA; this brief keeps the repository's 2.2 AA target, which includes 2.1 AA.
 
 ## Success measures
 
-Not yet defined (OD-1).
+- Time to official results after the last finisher: under 10 minutes.
+- Missed riders (finished, no crossing): none at the first five events, checked against the paper backup.
+- Event setup time for a promoter: under 30 minutes.
 
 ## Out of scope initially
 
-Not yet defined.
+- Online registration and payments (BikeReg does this; import from it).
+- Transponder or chip timing hardware integration.
+- Omnium, points race and other track scoring beyond a simple points table.
+- Native mobile apps (a responsive, installable web app first).
+- Computer vision (Phase 2; the data model leaves room for it from the start).
+
+## Phase 2: computer vision requirements (P2)
+
+CV proposes; an official decides. The target is to cut the timer's workload by 80% and catch misses in a bunch sprint. Fully hands-off results are not the goal. Detail is in the [spec](docs/product-spec.md#computer-vision-phase).
+
+1. **Virtual photo finish (slit-scan)** from a fixed finish-line camera at 120-240 fps; clicking a wheel gives its time.
+2. **Bib recognition:** detect riders, read number panels, check against valid bibs; each read is a `cv` crossing with a confidence and a frame link.
+3. **Rider tracking and lap counting** for criteriums.
+4. **Review loop:** confidence of 0.95 or more that matches the expected rider is auto-accepted (still logged); 0.70-0.95, or a conflict with the manual timer, goes to the review queue; below 0.70 becomes an unknown-rider crossing. Every official correction is saved as labelled training data.
+5. **Media:** video kept 30 days; no face recognition.
+
+CV is trusted only when: bib reads accepted without correction for at least 95% of finishers, missed riders under 1%, official results under 10 minutes after the last finisher, and zero finish-order disagreements with the human timer after review.
 
 ## Launch criteria
 
-Not yet defined. At minimum, published results must be checked against the source data, and the privacy rules (OD-3) must be Verified before real participant data is loaded.
+Before real results are published:
+
+- The results rules are checked against the current USA Cycling rulebook.
+- The results engine passes determinism tests on fixture races from 2-3 past club events.
+- The privacy rules are Verified on public pages.
+- The first five events run with a paper backup, and published results match it.
 
 ## Open decisions
 
@@ -64,42 +185,73 @@ Unanswered questions that affect requirements. Each entry records:
 
 ### OD-1: Users, problem and first-release scope
 
-- **Question:** Who publishes and who reads results (organizers, timers, athletes, spectators), which races are covered, and what problem does the first release solve?
-- **Raised:** 2026-11-30, **Owner:** project owner
-- **Why it matters:** every requirement, flow and success measure depends on it.
-- **Provisional assumption:** organizers publish results; athletes and spectators browse them (provisional, not approved).
-- **Can proceed / blocked:** documentation can proceed; feature work is blocked.
-- **Revisit when:** before Phase 1 starts.
+- **Resolution:** 2026-11-30, project owner: as in [users and jobs](#users-and-jobs) and [scope](#scope-of-the-first-release), from the [spec](docs/product-spec.md).
 
 ### OD-2: Where results come from
 
-- **Question:** How results get into the app: manual entry, file import (for example CSV from a timing system), or an integration.
-- **Raised:** 2026-11-30, **Owner:** project owner
-- **Why it matters:** decides the data model, validation rules and the first flow to build.
-- **Provisional assumption:** none.
-- **Can proceed / blocked:** blocked until OD-1 is answered.
-- **Revisit when:** once OD-1 is answered.
+- **Resolution:** 2026-11-30, project owner: riders import from BikeReg CSV; finishes come from the manual timing console. CV (Phase 2) adds proposed crossings; chip timing is out of scope.
 
 ### OD-3: Participant personal data
 
-- **Question:** Which participant details are published (name, age group, team, location), whether anyone can opt out or be removed, and how long data is kept.
-- **Raised:** 2026-11-30, **Owner:** project owner
-- **Why it matters:** results pages are public; publishing more personal data than needed is a privacy risk.
-- **Provisional assumption:** publish the minimum needed to identify a result (provisional, not approved).
-- **Can proceed / blocked:** blocks loading real data.
-- **Revisit when:** before any real results are imported.
+- **Resolution:** 2026-11-30, project owner: public pages show only name, team and category; licence numbers and birth years stay private; a rider can ask to be hidden.
 
 ### OD-4: License
 
 - **Question:** Which license, if any, the code is published under.
 - **Raised:** 2026-11-30, **Owner:** project owner
-- **Why it matters:** decides whether outside contributions can be accepted.
-- **Provisional assumption:** none; the repository is private.
+- **Why it matters:** the repository is public; without a license nobody else may reuse the code, and outside contributions cannot be accepted.
+- **Provisional assumption:** none.
 - **Can proceed / blocked:** can proceed.
-- **Revisit when:** before the repository is made public or takes outside contributions.
+- **Revisit when:** before accepting outside contributions.
+
+### OD-5: Club tool or product
+
+- **Question:** Is this a tool for Berkeley Bicycle Club events only, or a product sold to other promoters?
+- **Raised:** 2026-11-30, **Owner:** project owner
+- **Why it matters:** decides single- or multi-tenant data, and the pricing model (per event, per rider, or subscription).
+- **Provisional assumption:** build for club events first, without blocking multi-tenancy later (provisional, not approved).
+- **Can proceed / blocked:** Phase 1 can proceed; pricing and tenancy work is blocked.
+- **Revisit when:** before the data model is implemented.
+
+### OD-6: Federation export formats
+
+- **Question:** Which federation formats must the export match on day one (USA Cycling, NCNCA)?
+- **Raised:** 2026-11-30, **Owner:** project owner
+- **Why it matters:** decides the export work in Phase 1.5.
+- **Provisional assumption:** CSV only in Phase 1; USA Cycling format in Phase 1.5.
+- **Can proceed / blocked:** can proceed.
+- **Revisit when:** before Phase 1.5.
+
+### OD-7: Chief judge design partner
+
+- **Question:** Which chief judge will the console be designed with, and can the owner shadow a race with them?
+- **Raised:** 2026-11-30, **Owner:** project owner
+- **Why it matters:** officials won't adopt a tool that doesn't match their paper workflow.
+- **Provisional assumption:** none.
+- **Can proceed / blocked:** blocks timing console UI design.
+- **Revisit when:** before the timing console screens are built.
+
+### OD-8: Who builds the timing console
+
+- **Question:** Build it with the agent pipeline alone, or bring in a co-founder or contractor?
+- **Raised:** 2026-11-30, **Owner:** project owner
+- **Why it matters:** sets Phase 1 capacity and timeline.
+- **Provisional assumption:** the owner builds with the agent pipeline (provisional, not approved).
+- **Can proceed / blocked:** can proceed.
+- **Revisit when:** at the end of Phase 0.
+
+### OD-9: Name and domain
+
+- **Question:** What is the product's name and domain?
+- **Raised:** 2026-11-30, **Owner:** project owner
+- **Why it matters:** public URLs must stay stable permanently.
+- **Provisional assumption:** "Race Results App" as a working name.
+- **Can proceed / blocked:** blocks the first public deployment.
+- **Revisit when:** before any public URL is shared.
 
 ## Research baseline
 
 Dated sources that support claims in this document. Competitor capabilities, fees, and external rules are unverified unless a dated source is listed here.
 
-- 2026-11-30: [Product and technical spec](docs/product-spec.md) (owner draft). Proposes answers to OD-1 to OD-3, the MVP scope, the data model and the stack; not yet approved.
+- 2026-11-30: [Product and technical spec](docs/product-spec.md) (owner draft). Approved as the basis of this brief on 2026-11-30.
+- Reference product: [OnTheDay.net](https://ontheday.net) (race listings, live results, archives). Capabilities not yet reviewed in detail.
