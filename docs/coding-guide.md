@@ -103,7 +103,7 @@ Milestones only group issues. Scope, priority, and status stay in `roadmap.md`; 
 
 ### Branches after a pull request
 
-- GitHub deletes a merged pull request's branch (repository setting "Automatically delete head branches") and a closed one's ([delete-closed-branch.yml](../.github/workflows/delete-closed-branch.yml)).
+- GitHub deletes a merged pull request's branch (repository setting "Automatically delete head branches"). The branch of a pull request closed without merging is deleted by hand.
 - Locally, remove the worktree (only when it has no uncommitted work) and branch as soon as the pull request merges or closes. Set `git config fetch.prune true` once per clone.
 
 ## Architecture decision records

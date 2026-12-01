@@ -1,11 +1,12 @@
 // Checks every relative link and heading anchor in the repository's tracked Markdown files.
-// Run with `npm run check:docs`; CI runs it on every pull request, including documentation-only ones.
+// Run with `node scripts/check-doc-links.mjs`; CI runs it on every pull request, including documentation-only ones.
 // External links (http, mailto, tel) are not checked. Exits 1 and lists each broken link.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 
-const files = execFileSync('git', ['ls-files', '*.md'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+// -z: unquoted paths, so names with non-ASCII or special characters are read as written.
 
 /** Code blocks and inline code can hold link-like text that is not a link. */
 const withoutCode = (text) => text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
@@ -44,10 +45,11 @@ const problems = [];
 for (const file of files) {
   const text = withoutCode(readFileSync(file, 'utf8'));
   // Destinations may be bare or wrapped in angle brackets (CommonMark), which allows spaces.
+  // Titles may use double quotes, single quotes or parentheses.
   const targets = [
-    ...text.matchAll(/\]\(<([^>\n]+)>(?:\s+"[^"]*")?\)/g),
+    ...text.matchAll(/\]\(<([^>\n]+)>(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g),
     // Bare destinations may contain balanced parentheses, such as results(final).md.
-    ...text.matchAll(/\]\(((?:[^()\s<]|\([^()\s]*\))(?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)/g),
+    ...text.matchAll(/\]\(((?:[^()\s<]|\([^()\s]*\))(?:[^()\s]|\([^()\s]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g),
     ...text.matchAll(/^\[[^\]]+\]:\s*<([^>\n]+)>/gm),
     ...text.matchAll(/^\[[^\]]+\]:\s*([^\s<]\S*)/gm),
   ].map((m) => m[1]);
