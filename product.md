@@ -56,7 +56,7 @@ The first release times one event end to end: manual entry, live results, offici
 4. Edit, delete or insert a crossing; reorder the finish when a sprint is called in a different order.
 5. Lap counter view for criteriums: laps done per rider, laps to go, and who has been lapped.
 6. Works offline: crossings queue on the device and sync on reconnect, with no duplicates.
-7. Two-timer mode: a second device records the same finish independently, and the app flags mismatches.
+7. Two-timer mode: a second device records the same finish independently as the backup timer. Only the primary device's crossings count toward results; backup crossings are stored for comparison, and the app flags any mismatch for the official, who fixes the primary record. Tested with both devices syncing the same finish: it counts once.
 
 ### Results (P0)
 
@@ -107,7 +107,7 @@ Each discipline sorts finishers differently; non-finishers always rank last, in 
 Store raw crossings, never stored places ([ADR 0002](docs/decisions/0002-results-from-crossings.md)). Target entities: Event, Race (wave), Category, Rider, Entry, Crossing, ResultOverride, AuditLog, Series, SeriesEvent; their key fields are in the [spec](docs/product-spec.md#data-model).
 
 - Crossings are append-only; an edit creates a new version.
-- A crossing has a source (manual, cv, chip), a confidence, a device and operator, an optional media reference, and a state (proposed, accepted, rejected). Only accepted crossings count: accepted by a timer or official, or by the CV auto-accept rule in Phase 2 (logged, and reviewed before sign-off).
+- A crossing has a source (manual, cv, chip), a confidence, a device and operator, an optional media reference, and a state (proposed, accepted, rejected). Only accepted crossings count. Manual crossings from the primary timer are accepted when recorded. Proposed `cv` crossings are accepted only by an official through the review queue, or by the CV auto-accept rule (logged, and reviewed before sign-off); timers cannot accept them. The database enforces these role rules.
 - Timestamps are stored as UTC epoch ms and shown in the event's timezone.
 - Every change after results go Provisional is written to the audit log.
 
