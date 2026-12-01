@@ -164,12 +164,14 @@ CV is trusted only when: bib reads accepted without correction for at least 95% 
 
 ## Launch criteria
 
-Before real results are published:
+**Before the first public pilot event:**
 
 - The results rules are checked against the current USA Cycling rulebook.
-- The results engine passes determinism tests on fixture races built from 2-3 past club events, anonymized (real names, licence numbers and birth years replaced with fake values).
+- The results engine passes determinism tests on fixture races: synthetic races modeled on 2-3 past club events (field sizes, lap counts, statuses and edge cases), with invented riders, teams and times; no real result is copied.
 - The privacy rules are Verified on public pages.
-- **Pilot:** the first five events are a pilot. The paper backup is the official result; the app publishes its results labelled Provisional, and they must match the paper. The app becomes the official record only after all five match.
+- The pilot is authorized by the promoter of each pilot event.
+
+**Before the app is the official record:** the first five events are a pilot. At each, the paper backup is the official result and the app publishes its results labelled Provisional. The app becomes the official record only after its results match the paper at all five.
 
 ## Open decisions
 

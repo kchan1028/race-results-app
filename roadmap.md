@@ -21,8 +21,8 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 ## Phase 0: Establish the case to build
 
 - **Goal:** settle the questions that shape the build and collect test data.
-- **Work:** answer [OD-5 to OD-9](product.md#open-decisions); pull results from 2-3 past club races and anonymize them (fake names, licence numbers and birth years) as fixture data for results engine tests; shadow a chief judge's workflow.
-- **Exit gate:** OD-5 and OD-7 answered and anonymized fixture data committed. Real rider data is never committed.
+- **Work:** answer [OD-5 to OD-9](product.md#open-decisions); build fixture data for results engine tests: synthetic races modeled on 2-3 past club events (field sizes, lap counts, statuses and edge cases), with invented riders, teams and times; no real result is copied; shadow a chief judge's workflow.
+- **Exit gate:** OD-5 and OD-7 answered and synthetic fixture data committed. Real rider data and real results are never committed.
 
 ## Phase 1: Timing MVP
 
@@ -76,6 +76,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 ## Next actions
 
 1. Answer OD-5 to OD-9 in [product.md](product.md#open-decisions).
-2. Pull results from 2-3 past club races and anonymize them as fixture data.
+2. Build synthetic fixture races modeled on 2-3 past club races.
 3. Book time with a chief judge and shadow their workflow.
 4. Scaffold the app per [ADR 0001](docs/decisions/0001-stack.md), then update the agent-pipeline settings and test map.

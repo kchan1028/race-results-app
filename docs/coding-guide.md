@@ -72,7 +72,7 @@ Not set; they are written down with the app scaffold ([ADR 0001](decisions/0001-
 ## Roles, privacy, secrets, and audit history
 
 - **Secrets** come from the environment, never from the repository. `.env` files are never committed.
-- **Privacy:** collect only what a requirement needs; fixtures use clearly fake data. Fixtures built from past races replace real names, licence numbers and birth years with fake values; real rider data is never committed.
+- **Privacy:** collect only what a requirement needs; fixtures use clearly fake data. Fixtures modeled on past races are synthetic (invented riders, teams and times); real rider data and real results are never committed, because placings and times can identify riders even without names.
 - **Roles:** owner, organizer, timer and official sign in; the public reads without signing in. Enforce roles with row-level security, not only in the UI.
 - **Audit history:** every change after Provisional writes an audit log entry with actor, before and after; result overrides need a reason.
 - **Public data:** only name, team and category ([privacy](../product.md#quality-requirements)).
