@@ -11,7 +11,7 @@ The first migration defines the roster for a private road race or criterium. Eac
 | `riders` | UUID `id` and nonblank `name`. Rider IDs can be reused across events. |
 | `entries` | UUID `id`, `event_id`, `race_id`, `category_id`, `rider_id`, positive integer `bib`, and optional `team`. The wave must belong to the event, and the category must belong to the wave. Bibs are unique per event, and riders can enter each wave once. Indexed by wave and category, and by rider. |
 
-IDs default to generated UUIDs. Foreign keys prevent deleting a referenced parent. The roster migration enables row-level security and removes API-role grants on all six tables. Access policies, imports, and ruling history are Planned. Use only synthetic riders until role access and privacy are verified.
+IDs default to generated UUIDs. Foreign keys prevent deleting a referenced parent. The roster migration enables row-level security and removes API-role grants on all six tables. Access policies and imports are Planned. Use only synthetic riders until role access and privacy are verified.
 
 The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) and [database test](../supabase/tests/race_roster.sql) are the source for these constraints.
 
@@ -31,3 +31,17 @@ The [crossing migration](../supabase/migrations/20261201140000_crossing_history.
 | `insert_before_crossing_id`, `insert_before_version`, `has_measured_time`, `anchor_is_measured` | A live row with no measured time needs a different crossing's measured version in the same wave as its placement reference. The two generated flags let the database enforce the measured reference. |
 
 The planned results engine will select the latest version of each crossing and include it only if accepted and active. The database stores placement references for unmeasured crossings and leaves placing calculation to the engine.
+
+## Entry rulings
+
+The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) stores corrections and lap exceptions in `entry_rulings`. Each ruling belongs to a roster entry, including riders who did not start. Writes are append-only. The results engine will use the latest version per entry.
+
+| Fields | Meaning |
+|---|---|
+| `entry_id`, `version`, `previous_version` | Entry UUID and positive version identify a ruling. Each version after the first references its predecessor for that entry. |
+| `client_id` | Unique UUID for a write. A retry uses the same ID. |
+| `kind` | Laps down, pulled, DNS, DNF, DQ, OTL, free lap, or clear. A clear version restores the default while preserving prior rulings. |
+| `laps_down`, `pull_lap`, `pull_order`, `free_lap_reason` | Laps down needs a positive count. A pull needs a completed lap count and positive order. A free lap needs a nonblank reason. |
+| `source`, `made_by`, `made_at_ms` | Source is timer, video or judge. The actor UUID and UTC epoch milliseconds record who entered the ruling and when. Actor authorization comes with the access policies. |
+
+The database rejects updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The [ruling tests](../supabase/tests/entry_rulings.sql) cover same-lap pulls, corrections, retry IDs and access defaults.

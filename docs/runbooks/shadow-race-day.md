@@ -1,0 +1,33 @@
+# Shadow timing race-day runbook
+
+Status: Planned. Exercise this checklist on the production console with synthetic data before the Omnium rehearsal.
+
+Club timing staff use the app to record and compare a private set of results. OnTheDay supplies the official results. The chief judge handles race decisions and questions about official results. Use the [rehearsal scenario](../testing/test-plan.md#automated-timing-rehearsal) to check the console before trying these steps in the field.
+
+## Before the first selected wave
+
+1. Confirm the selected wave, categories, finish window, and who will start, time and judge the wave. Check the event day before checking bibs.
+2. Charge the timing phone and the replacement phone. Bring a battery pack. Open the timing app from the home screen and sign in while connected.
+3. Join the wave online on the primary phone. Check that the console reports enough storage, records the phone’s clock offset, and shows the correct wave.
+4. Have the starter record the actual gun time by phone or radio. The finish timer records crossings. Save the actual start time and its source before freezing the results.
+5. If storing crossings fails or nobody can confirm the actual start, record the issue in the rehearsal notes. Continue the official timing workflow.
+
+## During the finish
+
+| Situation | What to do |
+|---|---|
+| The connection drops | Keep recording on the same phone. Watch for confirmation that each crossing is saved on the device. The queue syncs after the connection returns. |
+| A bib is unclear | Use Mark to record the wheel. Correct the bib when the evidence is available. |
+| A finish crossing was missed | Use the evidence to insert it in order. Mark its time unmeasured if the evidence only establishes order. |
+| The primary phone must be replaced | Join the wave online with the replacement phone and verify it is active before using it. Keep the old phone and its queue available for sync. |
+| The device cannot save another crossing | Stop using that device to capture crossings. Keep any existing queue and note the affected interval for the comparison. |
+
+## Before leaving the finish
+
+1. End the wave on each timing phone. Keep each device available until it reports that all its crossings are synced. Record the phone’s count on paper if it cannot report. Each phone’s count covers its own crossings.
+2. Check the wrap-up page for outstanding fixes and missing device counts. A missing or mismatched count makes the comparison unverified. Keep the affected phone and investigate the difference.
+3. Enter any rider rulings with their source. For a criterium, confirm lap exceptions and record who observed them.
+4. Confirm the start time and freeze the shadow results. Then enter or import the official results and run the comparison. Keep real results files out of the repository.
+5. Record the verdict and any explained differences under the [comparison criteria](../designs/club-mvp-shadow-mode.md#success-criteria). Keep the shadow comparison private.
+
+At rehearsal, exercise a lost connection, a missed wheel, and a phone replacement. Record the tested build, device counts, any recovery steps, and what still needs another run.
