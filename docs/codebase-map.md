@@ -16,6 +16,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 |---|---|---|---|
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
 | Race roster schema | [Roster migration](../supabase/migrations/20261201130000_race_roster.sql) | [Data model](data-model.md) | [Database test](../supabase/tests/race_roster.sql) |
+| Timing device windows | [Device migration](../supabase/migrations/20261201170000_race_devices.sql) | [Data model](data-model.md#timing-device-windows) | [Device tests](../supabase/tests/race_devices.sql) |
 | Crossing history | [Crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) | [Data model](data-model.md#crossing-history) | [Crossing database test](../supabase/tests/crossing_history.sql) |
 | Entry rulings | [Ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) | [Data model](data-model.md#entry-rulings) | [Ruling tests](../supabase/tests/entry_rulings.sql) |
 | Race start history | [Race start migration](../supabase/migrations/20261201160000_race_start_history.sql) | [Data model](data-model.md#race-start-history) | [Race start tests](../supabase/tests/race_start_history.sql) |
