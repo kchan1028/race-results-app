@@ -30,9 +30,10 @@ Design for the worst moment first: a bunch sprint of 10+ riders in about 3 secon
 | Race wrap-up (incl. manual results and diff report) | `/official/[raceId]/wrapup` | Official | Phone/tablet | MVP |
 | Results sign-off | `/official/[raceId]/signoff` | Official | Any | 1.5 |
 
-Phases follow the club MVP scope decided on 2026-11-30 in the [shadow-mode design](designs/club-mvp-shadow-mode.md): at the Berkeley Omnium the app runs alongside the official timing service and nothing it produces is public. Screens marked 1.5 are designed now and built after.
 | Rider history | `/riders/[id]` | Riders | Phone | 1.5 |
 | Series standings | `/series/[id]/standings` | Riders, series admin | Any | 1.5 |
+
+Phases follow the club MVP scope decided on 2026-11-30 in the [shadow-mode design](designs/club-mvp-shadow-mode.md): at the Berkeley Omnium the app runs alongside the official timing service and nothing it produces is public. Screens marked 1.5 are designed now and built after.
 
 The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fixed from the console list and counted by the "N to fix" chip. When built, it covers manual "unknown rider" crossings and, in Phase 2, computer vision reads (state = proposed). Design it once for both. The race wrap-up page, its manual result entry and the diff report are specified in the [club MVP design](designs/club-mvp-shadow-mode.md) (design review Issues 1-7).
 
@@ -41,7 +42,7 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 ### Layout (portrait phone)
 
 - **Status bar** (top, always visible): race name · wave clock (time since gun) · connection pill (Online / Offline · 12 waiting) · clock offset (e.g. +40 ms, amber above 200 ms).
-- **Wave tabs** under the status bar when more than one wave is on course.
+- **Wave tabs** under the status bar when more than one wave is on course (Phase 1.5; the club MVP times one wave at a time).
 - **Recent crossings list** (middle): last 8, newest on top. Each row: bib, rider name, category, lap, time. Tap a row to edit, insert before or delete.
 - **Bib display:** the digits being typed, 48px or larger.
 - **Keypad** (bottom half): 0-9, backspace, large Enter. Full-width Mark button (record a time with no bib). Undo button.
@@ -50,9 +51,9 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 
 - Timestamp is taken on Enter (or Mark) press, not when typing starts. Store epoch ms.
 - Every crossing gets a client-generated ID and is written to the local queue first (IndexedDB), then synced. The UI never waits for the server.
-- Mark creates a crossing with bib = null; it appears in the list as Unknown and in the review queue. The timer can tap it later to fill in the bib.
+- Mark creates a crossing with bib = null; it appears in the list as Unknown (and in the review queue from Phase 1.5). The timer can tap it later to fill in the bib.
 - Invalid bib (not in this race/event): record it anyway, flag the row amber. Never reject.
-- A crossing goes to the wave the bib belongs to, whatever tab is open.
+- A crossing goes to the wave the bib belongs to, whatever tab is open (Phase 1.5, with wave tabs).
 - Undo removes the last crossing for 10 s. After that, edit from the list. Undo and deletes are soft (logged).
 - Feedback on every entry: short vibration (`navigator.vibrate`), a click sound, a brief row highlight. Respect a mute toggle.
 - Keep the screen awake during a race (Wake Lock API). Back gesture/navigation away asks first.
