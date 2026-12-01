@@ -64,6 +64,7 @@ Commit messages, pull request text, comments, issues, and milestones never name 
 
 - Every change gets a reviewer who did not write it. While the team is one person, the author reviews their own change a day later against this list and says so.
 - Changes touching published results (placings and times), personal data, or permissions need a reviewer who understands that area and a test for the failure case.
+- A pull request can merge once independent review clears it and all required checks pass.
 - Reviewers check:
   - [ ] Impact on product, roadmap, feature, security, and audit documents is stated and correct
   - [ ] The `Test plan` line is present and true
