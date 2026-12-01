@@ -4,7 +4,7 @@ Status: Accepted in part (2026-11-30): the stack ([ADR 0001](decisions/0001-stac
 
 ## What exists today (implemented)
 
-Documentation, CI workflows and the documentation link check. No application code.
+Documentation, CI workflows, a documentation link checker and [synthetic race fixtures](testing/test-plan.md#synthetic-race-fixtures). Application code is Planned.
 
 ## Constraints from the product brief
 
