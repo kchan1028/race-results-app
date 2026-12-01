@@ -18,6 +18,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Race roster schema | [Roster migration](../supabase/migrations/20261201130000_race_roster.sql) | [Data model](data-model.md) | [Database test](../supabase/tests/race_roster.sql) |
 | Crossing history | [Crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) | [Data model](data-model.md#crossing-history) | [Crossing database test](../supabase/tests/crossing_history.sql) |
 | Entry rulings | [Ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) | [Data model](data-model.md#entry-rulings) | [Ruling tests](../supabase/tests/entry_rulings.sql) |
+| Race start history | [Race start migration](../supabase/migrations/20261201160000_race_start_history.sql) | [Data model](data-model.md#race-start-history) | [Race start tests](../supabase/tests/race_start_history.sql) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |

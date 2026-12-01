@@ -24,7 +24,7 @@ A pull request tests what it changes, not the whole application.
 - **Affected integrations.** When the change touches shared code (`src/shared/`), sign-in or roles, data storage, dependencies, or a flow in the [risk table](#2-risk-based-coverage), also run the tests for every flow that uses what changed.
 - **Relevant regressions.** Add tests for behavior the change could plausibly break.
 - **Explain the scope.** The pull request says which tests ran, why that set covers the change, and what was left out.
-- **Not for a pull request:** the full check runs locally only at the [predeployment gate](#4-predeployment-testing). CI runs the full suite on every code pull request. CI runs typechecking, fixture integrity checks and Playwright in the app workflow. The documentation link check runs separately.
+- **Not for a pull request:** the full check runs locally only at the [predeployment gate](#4-predeployment-testing). CI runs the full suite on every code pull request. CI runs typechecking, fixture integrity checks, the disposable schema tests and Playwright in the app workflow. The documentation link check runs separately.
 - **Documentation-only changes** run no application tests; run `node scripts/check-doc-links.mjs`. CI's Documentation links job runs it on every change and is a required check.
 
 ### Phase completion and requested full runs
@@ -40,6 +40,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Timing console offline sync (Planned) | Lost or duplicated crossings | Unit tests for the queue; Playwright with the network offline |
 | Crossing history | Rewritten history, duplicate retries or invalid placement references | Disposable Postgres test of version chains, retry IDs, append-only writes and unmeasured anchors |
 | Entry rulings | Same-lap pulls misordered, missing ruling details, or rewritten history | Disposable Postgres tests for pull order, version chains and append-only writes |
+| Race start history | Scheduled start treated as actual or gun time overwritten | Disposable Postgres tests for source, version chain and append-only writes |
 | Race roster schema | Duplicate bibs on one day or entries linked to another event or wave | Disposable Postgres test with synthetic data |
 | Roles and row-level security (Planned) | Public or timer sees or changes what it should not | Policy tests per role |
 | Public results pages (Planned) | Private fields shown; stale live results | Playwright specs in `tests/e2e/` |
