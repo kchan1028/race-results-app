@@ -19,6 +19,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
+| Offline timing storage | Implemented | [Browser storage tests](tests/e2e/timing-outbox.spec.ts) |
 
 ## Delivery approach
 
