@@ -1,0 +1,60 @@
+# From the agent-pipeline template.
+# CI runs the FULL suite: it is the merge gate and catches cross-module breakage
+# that the fast local "affected tests" run can miss.
+# Until the app is scaffolded (no package.json on the base branch or in the pull request), the
+# test steps are skipped and the check passes, so documentation pull requests can merge.
+# Once the app exists, a missing package.json, lockfile or Playwright config fails the check
+# instead of passing with zero tests run. Every configured Playwright project runs.
+name: playwright
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Keeps the read-only token (permissions: contents: read) so the base-commit fetch below works.
+      - uses: actions/checkout@v4
+      - id: app
+        name: Detect app and check test prerequisites
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          if [ ! -f package.json ]; then
+            if git cat-file -e "$BASE_SHA:package.json" 2>/dev/null; then
+              echo "::error::The base branch has package.json but this pull request removes it."
+              exit 1
+            fi
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No app yet (no package.json); skipping tests."
+            exit 0
+          fi
+          [ -f package-lock.json ] || { echo "::error::package.json exists but package-lock.json is missing."; exit 1; }
+          config=""
+          for f in playwright.config.ts playwright.config.mts playwright.config.cts playwright.config.js playwright.config.mjs playwright.config.cjs; do
+            [ -f "$f" ] && { config="$f"; break; }
+          done
+          [ -n "$config" ] || { echo "::error::package.json exists but no playwright.config.{ts,mts,cts,js,mjs,cjs} was found."; exit 1; }
+          echo "config=$config" >> "$GITHUB_OUTPUT"
+          echo "present=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.app.outputs.present == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.app.outputs.present == 'true'
+        run: npm ci
+      - if: steps.app.outputs.present == 'true'
+        run: npx playwright install --with-deps
+      - if: steps.app.outputs.present == 'true'
+        run: npx playwright test --config "${{ steps.app.outputs.config }}"
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.app.outputs.present == 'true'
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

@@ -1,0 +1,4 @@
+# From the agent-pipeline template. With "Require review from Code Owners" on main,
+# pull requests touching these paths need the owner's approval even when every check passes.
+# Add tests/, auth, payments and migrations paths once they exist.
+/.github/                 @kchan1028

@@ -1,0 +1,52 @@
+name: Bug
+description: Something does not work as product.md or the documentation says it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leave out real personal data; describe it instead. A security weakness or exposed private data is never a public issue: report it privately as SECURITY.md describes. A failed acceptance criterion in product.md is a bug.
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: Screen and route, or file and function, and the commit or date if you know it.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Numbered steps with fake data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - "High: wrong result in a risk area with no workaround"
+        - "Medium: wrong behavior with a workaround"
+        - "Low: minor or cosmetic"
+        - "Not sure"
+    validations:
+      required: true
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Before you submit
+      options:
+        - label: This contains no real personal data and is not a security weakness.
+          required: true
