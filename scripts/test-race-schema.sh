@@ -29,5 +29,10 @@ alter default privileges in schema public
   grant all on tables to anon, authenticated, service_role;
 SQL
 
-run_sql --single-transaction < supabase/migrations/20261201130000_race_roster.sql
-run_sql < supabase/tests/race_roster.sql
+for migration in supabase/migrations/*.sql; do
+  run_sql --single-transaction < "$migration"
+done
+
+for test in supabase/tests/*.sql; do
+  run_sql < "$test"
+done
