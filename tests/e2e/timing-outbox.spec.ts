@@ -176,3 +176,72 @@ test('acknowledging one client id leaves the writes ahead of and behind it', asy
   expect(pending[0].payload).toEqual({ bib: 101, version: 1 });
   expect(pending[1].payload).toEqual({ kind: 'end', crossingCount: 2 });
 });
+
+test('original captures keep their device sequence across concurrent saves and acknowledgments', async ({ page }) => {
+  const capture = {
+    clientId: 'original', raceId: 'wave', kind: 'crossing' as const,
+    payload: { deviceId: 'phone', source: 'manual' as const, version: 1 as const, bib: 101 },
+  };
+  const before = await page.evaluate(async (write) => {
+    const outbox = await window.openTimingOutbox();
+    const otherConnection = await window.openTimingOutbox();
+    await Promise.all([
+      outbox.appendCapture(write),
+      otherConnection.appendCapture({ ...write, payload: { ...write.payload, bib: 999 } }),
+    ]);
+    await outbox.append({
+      ...write, clientId: 'correction', payload: { ...write.payload, version: 2 },
+    });
+    await otherConnection.appendCapture({ ...write, clientId: 'later' });
+    const pending = await outbox.pending();
+    await outbox.removeAcknowledged(write.clientId);
+    outbox.close();
+    otherConnection.close();
+    return pending;
+  }, capture);
+
+  await page.reload();
+  await page.waitForFunction(() => typeof window.openTimingOutbox === 'function');
+  const after = await page.evaluate(async (write) => {
+    const outbox = await window.openTimingOutbox();
+    await outbox.appendCapture(write);
+    const pending = await outbox.pending();
+    outbox.close();
+    return pending;
+  }, capture);
+
+  expect(before.map(({ clientId, payload }) => [clientId, payload.deviceSeq])).toEqual([
+    ['original', 1], ['correction', undefined], ['later', 2],
+  ]);
+  expect(before[0].payload.bib).toBe(101);
+  expect(after).toEqual(before.slice(1));
+});
+
+test('opening the upgraded outbox preserves version-one writes', async ({ page }) => {
+  const pending = await page.evaluate(async () => {
+    const legacy = { clientId: 'legacy', raceId: 'wave', kind: 'crossing', payload: { bib: 101 } };
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('race-results-timing-outbox', 1);
+      request.onupgradeneeded = () => {
+        const writes = request.result.createObjectStore('writes', { keyPath: 'sequence', autoIncrement: true });
+        writes.createIndex('by-client-id', 'clientId', { unique: true });
+        writes.add(legacy);
+      };
+      request.onsuccess = () => { request.result.close(); resolve(); };
+      request.onerror = () => reject(request.error);
+    });
+    const outbox = await window.openTimingOutbox();
+    await outbox.appendCapture({
+      clientId: 'first-capture', raceId: 'wave', kind: 'crossing',
+      payload: { deviceId: 'phone', source: 'manual', version: 1 },
+    });
+    const writes = await outbox.pending();
+    outbox.close();
+    return writes;
+  });
+
+  expect(pending[0]).toEqual({
+    sequence: 1, clientId: 'legacy', raceId: 'wave', kind: 'crossing', payload: { bib: 101 },
+  });
+  expect(pending[1]).toMatchObject({ sequence: 2, clientId: 'first-capture', payload: { deviceSeq: 1 } });
+});

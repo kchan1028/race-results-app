@@ -65,7 +65,7 @@ The planned results engine will select the latest version of each crossing and i
 
 The [device-sequence migration](../supabase/migrations/20261201185000_crossing_device_sequence.sql) adds an optional `device_seq` to manual crossing records. Only the original version can carry a sequence. Each positive sequence identifies one original capture per device and wave. Existing records and manual placements entered away from the timing device can leave it blank.
 
-A finish report covers that device's original captures in that wave through the reported sequence. Corrections leave that count intact. The [SQL tests](../supabase/tests/crossing_device_sequence.sql) check the sequence limit and scope. Assigning sequences during sync is Planned.
+A finish report covers that device's original captures in that wave through the reported sequence. Corrections leave that count intact. The [browser outbox](../src/client/outbox/index.ts) assigns `deviceSeq` when it saves an original manual capture. A retry carries the saved value. Writing it to `device_seq` on the server is Planned. The [SQL tests](../supabase/tests/crossing_device_sequence.sql) check the sequence limit and scope.
 
 ## Entry rulings
 
