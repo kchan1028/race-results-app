@@ -89,6 +89,59 @@ test('a device that recorded no crossings can queue a zero finish report', async
   expect(pending[0].payload).toMatchObject({ crossingCount: 0, lastSeq: 0, capturedAtMs: 0 });
 });
 
+test('a finish report without a device, operator or epoch time is refused', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const outbox = await window.openTimingOutbox();
+    await outbox.appendCapture({
+      clientId: 'kept', raceId: 'wave', kind: 'crossing',
+      payload: { deviceId: 'phone', source: 'manual', version: 1 },
+    });
+    const finish = {
+      clientId: 'finish', raceId: 'wave', deviceId: 'phone', enteredBy: 'timer', capturedAtMs: 1_000,
+    };
+    const refuse = async (report: typeof finish) => {
+      try {
+        await outbox.appendDeviceFinishReport(report);
+        return 'accepted';
+      } catch (error) {
+        return error instanceof TypeError ? error.message : 'other';
+      }
+    };
+    const blankDevice = await refuse({ ...finish, clientId: 'blank-device', deviceId: '  ' });
+    const blankOperator = await refuse({ ...finish, clientId: 'blank-operator', enteredBy: '' });
+    const negativeTime = await refuse({ ...finish, clientId: 'negative-time', capturedAtMs: -1 });
+    const fractionalTime = await refuse({ ...finish, clientId: 'fractional-time', capturedAtMs: 1.5 });
+    const unsafeTime = await refuse({
+      ...finish, clientId: 'unsafe-time', capturedAtMs: Number.MAX_SAFE_INTEGER + 1,
+    });
+    const blankClient = await refuse({ ...finish, clientId: '   ' });
+    const blankRace = await refuse({ ...finish, clientId: 'blank-race', raceId: ' ' });
+    await outbox.appendDeviceFinishReport(finish);
+    const pending = await outbox.pending();
+    outbox.close();
+    return {
+      blankDevice, blankOperator, negativeTime, fractionalTime, unsafeTime, blankClient, blankRace, pending,
+    };
+  });
+
+  const refused = 'A device finish report needs a device ID, an operator ID and an epoch time in milliseconds';
+  expect(results.blankDevice).toBe(refused);
+  expect(results.blankOperator).toBe(refused);
+  expect(results.negativeTime).toBe(refused);
+  expect(results.fractionalTime).toBe(refused);
+  expect(results.unsafeTime).toBe(refused);
+  expect(results.blankClient).toBe('An outbox write needs a client ID and a race ID');
+  expect(results.blankRace).toBe('An outbox write needs a client ID and a race ID');
+  expect(results.pending.map(({ clientId }) => clientId)).toEqual(['kept', 'finish']);
+  expect(results.pending[1]).toMatchObject({
+    raceId: 'wave', kind: 'device_wave_event',
+    payload: {
+      deviceId: 'phone', enteredBy: 'timer', capturedAtMs: 1_000, source: 'device', kind: 'end',
+      crossingCount: 1, lastSeq: 1,
+    },
+  });
+});
+
 test('offline writes survive reload and keep the correction behind its original @smoke', async ({
   context,
   page,
