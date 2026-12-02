@@ -1,4 +1,5 @@
 // @covers supabase/migrations/20261201185000_crossing_device_sequence.sql
+// @covers supabase/migrations/20261202140000_compare_device_finish_reports.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { expect, test } from '@playwright/test';
 
 const repoRoot = process.cwd();
 const sequenceMigration = '20261201185000_crossing_device_sequence.sql';
+const comparisonMigration = '20261202140000_compare_device_finish_reports.sql';
 const waveStartMs = 1_901_808_000_000;
 
 // Each psql call is its own session, so the catcher has to be created there.
@@ -113,7 +115,7 @@ test.describe('crossing device sequence', () => {
     `);
 
     const migrations = readdirSync(path.join(repoRoot, 'supabase/migrations'))
-      .filter((name) => name.endsWith('.sql') && name !== sequenceMigration)
+      .filter((name) => name.endsWith('.sql') && name < sequenceMigration)
       .sort();
     for (const migration of migrations) {
       psql(readFileSync(path.join(repoRoot, 'supabase/migrations', migration), 'utf8'));
@@ -155,6 +157,7 @@ test.describe('crossing device sequence', () => {
       );
     `);
     psql(readFileSync(path.join(repoRoot, 'supabase/migrations', sequenceMigration), 'utf8'));
+    psql(readFileSync(path.join(repoRoot, 'supabase/migrations', comparisonMigration), 'utf8'));
   });
 
   test.afterAll(() => {
@@ -168,6 +171,7 @@ test.describe('crossing device sequence', () => {
     const cameraId = randomUUID();
     const otherDeviceId = randomUUID();
     const otherWaveCrossingId = randomUUID();
+    const reportId = randomUUID();
 
     const observed = JSON.parse(psql(`
       ${crossingInsert({
@@ -198,6 +202,11 @@ test.describe('crossing device sequence', () => {
         crossingId: originalId, version: 2, raceId: waveId, deviceId: phoneId, bib: 104,
         capturedAtMs: waveStartMs + 4000, crossedAtMs: waveStartMs + 1000, source: 'manual', deviceSeq: 'null',
       })};
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${waveId}', '${phoneId}', 'primary', ${waveStartMs});
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values ('${reportId}', '${waveId}', '${phoneId}', 'end', 2, 2, ${waveStartMs + 5000}, 'device', '${actorId}');
 
       select json_build_object(
         'column', (
@@ -232,6 +241,9 @@ test.describe('crossing device sequence', () => {
           select count(*) from public.crossings
           where race_id = '${waveId}' and device_id = '${phoneId}' and device_seq <= 2
         ),
+        'reportComparison', (
+          select row_to_json(comparison) from public.compare_device_finish_report('${reportId}') as comparison
+        ),
         'coveredThroughLaterSequence', (
           select count(*) from public.crossings
           where race_id = '${waveId}' and device_id = '${phoneId}' and device_seq <= 3
@@ -259,6 +271,7 @@ test.describe('crossing device sequence', () => {
       blankManualOriginals: 2,
       cameraWithoutSequence: 1,
       coveredThroughReportedSequence: 1,
+      reportComparison: { reported_count: 2, stored_count: 1, counts_match: false },
       coveredThroughLaterSequence: 2,
       otherDeviceCovered: 1,
       otherWaveCovered: 1,
