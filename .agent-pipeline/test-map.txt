@@ -10,4 +10,5 @@ src/app/**=tests/e2e/home.spec.ts
 src/client/outbox/**=tests/e2e/timing-outbox.spec.ts
 src/client/outbox/**=tests/e2e/timing-sync.spec.ts
 supabase/migrations/20261201180000_device_wave_events.sql=tests/e2e/device-wave-events.spec.ts
+supabase/migrations/20261201185000_crossing_device_sequence.sql=tests/e2e/crossing-device-sequence.spec.ts
 supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts

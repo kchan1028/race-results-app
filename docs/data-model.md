@@ -40,7 +40,7 @@ The [device evidence migration](../supabase/migrations/20261201180000_device_wav
 | `crossing_count`, `last_seq` | An end report includes the count, which may be zero. Device end reports include the last local sequence number. Paper reports need only the count. Resume reports carry neither. |
 | `captured_at_ms`, `received_at`, `entered_by` | Capture time is UTC epoch milliseconds and receipt time defaults to the database clock. The actor UUID identifies who entered the report. |
 
-The table keeps device and paper reports so the [planned comparison](designs/club-mvp-shadow-mode.md#success-criteria) can detect disagreement. Comparing a device report against its original crossings also requires capturing each original crossing's device sequence. The comparison and role policies are Planned. Row-level security is enabled and API-role grants are revoked.
+The table keeps device and paper reports so the [planned comparison](designs/club-mvp-shadow-mode.md#success-criteria) can detect disagreement. The [crossing device sequence](#crossing-device-sequence) supports counting the original captures covered by a report. The comparison and role policies are Planned. Row-level security is enabled and API-role grants are revoked.
 
 The [SQL tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs, and rejected writes.
 
@@ -60,6 +60,12 @@ The [crossing migration](../supabase/migrations/20261201140000_crossing_history.
 | `insert_before_crossing_id`, `insert_before_version`, `has_measured_time`, `anchor_is_measured` | A live row with no measured time needs a different crossing's measured version in the same wave as its placement reference. The two generated flags let the database enforce the measured reference. |
 
 The planned results engine will select the latest version of each crossing and include it only if accepted and active. The database stores placement references for unmeasured crossings and leaves placing calculation to the engine.
+
+### Crossing device sequence
+
+The [device-sequence migration](../supabase/migrations/20261201185000_crossing_device_sequence.sql) adds an optional `device_seq` to manual crossing records. Only the original version can carry a sequence. Each positive sequence identifies one original capture per device and wave. Existing records and manual placements entered away from the timing device can leave it blank.
+
+A finish report covers that device's original captures in that wave through the reported sequence. Corrections leave that count intact. The [SQL tests](../supabase/tests/crossing_device_sequence.sql) check the sequence limit and scope. Assigning sequences during sync is Planned.
 
 ## Entry rulings
 
