@@ -43,6 +43,7 @@ let phoneId = '';
 let otherPhoneId = '';
 let actorId = '';
 let legacyCrossingId = '';
+let finishReportId = '';
 
 function docker(args: string[], input?: string): CommandResult {
   const result = spawnSync('docker', args, { input, encoding: 'utf8' });
@@ -172,6 +173,7 @@ test.describe('crossing device sequence', () => {
     const otherDeviceId = randomUUID();
     const otherWaveCrossingId = randomUUID();
     const reportId = randomUUID();
+    finishReportId = reportId;
 
     const observed = JSON.parse(psql(`
       ${crossingInsert({
@@ -277,6 +279,65 @@ test.describe('crossing device sequence', () => {
       otherWaveCovered: 1,
       correctionsWithSequence: 0,
     });
+  });
+
+  test('a synced capture matches the device finish report, and other reports stay out @smoke', () => {
+    const lateId = randomUUID();
+    const zeroReportId = randomUUID();
+    const paperId = randomUUID();
+    const resumeId = randomUUID();
+    const unknownId = randomUUID();
+
+    const observed = JSON.parse(psql(`
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${waveId}', '${phoneId}', 'primary', ${waveStartMs})
+      on conflict (race_id, device_id) do nothing;
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values
+        ('${zeroReportId}', '${waveId}', '${phoneId}', 'end', 0, 0, ${waveStartMs + 9100}, 'device', '${actorId}'),
+        ('${paperId}', '${waveId}', '${phoneId}', 'end', 2, null, ${waveStartMs + 9200}, 'paper', '${actorId}'),
+        ('${resumeId}', '${waveId}', '${phoneId}', 'resume', null, null, ${waveStartMs + 9300}, 'device', '${actorId}');
+      ${crossingInsert({
+        crossingId: lateId, version: 1, raceId: waveId, deviceId: phoneId, bib: 114,
+        capturedAtMs: waveStartMs + 1500, crossedAtMs: waveStartMs + 1500, source: 'manual', deviceSeq: '2',
+      })};
+
+      select json_build_object(
+        'afterLateCapture', (
+          select row_to_json(comparison)
+          from public.compare_device_finish_report('${finishReportId}') as comparison
+        ),
+        'zeroReport', (
+          select row_to_json(comparison)
+          from public.compare_device_finish_report('${zeroReportId}') as comparison
+        ),
+        'paperReport', (
+          select row_to_json(comparison)
+          from public.compare_device_finish_report('${paperId}') as comparison
+        ),
+        'resumeReport', (
+          select row_to_json(comparison)
+          from public.compare_device_finish_report('${resumeId}') as comparison
+        ),
+        'unknownReport', (
+          select row_to_json(comparison)
+          from public.compare_device_finish_report('${unknownId}') as comparison
+        ),
+        'apiExecute', (
+          select count(*)
+          from (values ('public'), ('anon'), ('authenticated'), ('service_role')) as roles(role_name)
+          where has_function_privilege(role_name, 'public.compare_device_finish_report(uuid)', 'execute')
+        )
+      )::text;
+    `));
+
+    expect(observed.afterLateCapture).toEqual({ reported_count: 2, stored_count: 2, counts_match: true });
+    expect(observed.zeroReport).toEqual({ reported_count: 0, stored_count: 0, counts_match: true });
+    expect(observed.paperReport).toBeNull();
+    expect(observed.resumeReport).toBeNull();
+    expect(observed.unknownReport).toBeNull();
+    expect(observed.apiExecute).toBe(0);
   });
 
   test('duplicate, corrected, non-positive, and non-manual sequences are rejected', () => {
