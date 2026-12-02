@@ -17,7 +17,7 @@ The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) an
 
 ## Event staff assignments
 
-The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in, device binding and timing-write policies are Planned.
+The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in and timing-write policies are Planned.
 
 The [database tests](../supabase/tests/event_staff_assignments.sql) use synthetic account IDs and verify the event and account references, allowed roles, account removal and API grants.
 
@@ -34,6 +34,10 @@ The [device migration](../supabase/migrations/20261201170000_race_devices.sql) r
 A database exclusion constraint prevents device windows in the same wave from overlapping. It uses the bundled PostgreSQL `btree_gist` extension for the wave comparison. A replacement can start at the exact instant the previous device ends. The private `replace_race_device` function closes the expected active window and opens the replacement in one transaction. It rejects a stale request and rolls back if the replacement cannot be inserted. The table enables row-level security. The migration revokes API-role access to the table and function while the sign-in policies are Planned.
 
 The [device tests](../supabase/tests/race_devices.sql) verify exact handoff timing, failed replacement rollback, stale request rejection, and overlap prevention.
+
+### Timing device bindings
+
+The [device binding migration](../supabase/migrations/20261202160000_race_device_timers.sql) adds `race_device_timers`. A privileged database caller can link a registered device in a wave to one timer. The event must match the wave, and the account must hold the timer assignment for that event. Removing the assignment or device registration removes the binding. Crossings and their recorded operator IDs stay in history. API roles have no access to the binding table. The [assignment and binding tests](../supabase/tests/event_staff_assignments.sql) verify those rules.
 
 ## Device finish evidence
 
