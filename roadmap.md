@@ -23,6 +23,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Crossing device sequence storage | Implemented | [Device sequence schema and browser outbox](docs/data-model.md#crossing-device-sequence) |
 | Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
 | Timing device binding storage | Implemented | [Binding migration and tests](docs/data-model.md#timing-device-bindings) |
+| Timing operator identity check | Implemented | [Private check and tests](docs/data-model.md#timing-device-bindings) |
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Series and federation exports (Phase 1.5) | Planned | |
@@ -89,6 +90,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Add timing-write access policies that check device bindings and connect the signed-in sync client. Use device and paper reports in the wave readiness and snapshot checks.
+1. Use the operator check in timing-write access policies and connect the signed-in sync client. Use device and paper reports in the wave readiness and snapshot checks.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.

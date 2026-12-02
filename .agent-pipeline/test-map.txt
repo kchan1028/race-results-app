@@ -16,5 +16,6 @@ supabase/migrations/20261201185000_crossing_device_sequence.sql=tests/e2e/crossi
 supabase/migrations/20261202140000_compare_device_finish_reports.sql=tests/e2e/crossing-device-sequence.spec.ts
 supabase/migrations/20261202153000_event_staff_assignments.sql=tests/e2e/device-wave-events.spec.ts
 supabase/migrations/20261202160000_race_device_timers.sql=tests/e2e/device-wave-events.spec.ts
+supabase/migrations/20261202163000_timing_operator_identity.sql=tests/e2e/device-wave-events.spec.ts
 supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts
 supabase/tests/fixtures/schema-bootstrap.sql=tests/e2e/device-wave-events.spec.ts

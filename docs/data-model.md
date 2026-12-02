@@ -39,6 +39,8 @@ The [device tests](../supabase/tests/race_devices.sql) verify exact handoff timi
 
 The [device binding migration](../supabase/migrations/20261202160000_race_device_timers.sql) adds `race_device_timers`. A privileged database caller can link a registered device in a wave to one timer. The event must match the wave, and the account must hold the timer assignment for that event. Removing the assignment or device registration removes the binding. Crossings and their recorded operator IDs stay in history. API roles have no access to the binding table. The [assignment and binding tests](../supabase/tests/event_staff_assignments.sql) verify those rules.
 
+The [operator check](../supabase/migrations/20261202163000_timing_operator_identity.sql) requires the signed-in account ID and the operator ID on a write to match the timer bound to that wave and device. A session without an account or a write without a matching binding fails the check. The function uses the caller’s database privileges and API roles cannot execute it. Timing-write policies and capture-window checks are Planned.
+
 ## Device finish evidence
 
 The [device evidence migration](../supabase/migrations/20261201180000_device_wave_events.sql) stores append-only reports in `device_wave_events`. Each report belongs to a phone registered for that wave.
