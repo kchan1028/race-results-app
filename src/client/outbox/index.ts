@@ -2,6 +2,7 @@ const databaseName = 'race-results-timing-outbox';
 const storeName = 'writes';
 const captureStoreName = 'captures';
 const clientIndex = 'by-client-id';
+const captureSequenceIndex = 'by-wave-device-sequence';
 
 export type TimingWrite = {
   clientId: string;
@@ -49,11 +50,8 @@ export async function openTimingOutbox() {
       });
       store.createIndex(clientIndex, 'clientId', { unique: true });
     }
-    const captures = request.result.createObjectStore(captureStoreName, {
-      keyPath: 'sequence',
-      autoIncrement: true,
-    });
-    captures.createIndex(clientIndex, 'clientId', { unique: true });
+    const captures = request.result.createObjectStore(captureStoreName, { keyPath: 'clientId' });
+    captures.createIndex(captureSequenceIndex, ['raceId', 'deviceId', 'sequence'], { unique: true });
   };
 
   const database = await requestResult(request);
@@ -83,19 +81,25 @@ export async function openTimingOutbox() {
         throw new TypeError('A timing capture needs a device ID and must be an original manual crossing');
       }
       const { clientId, raceId, kind, payload } = structuredClone(write);
+      const { deviceId } = payload;
       const transaction = database.transaction([storeName, captureStoreName], 'readwrite', { durability: 'strict' });
       const queue = transaction.objectStore(storeName);
       const captures = transaction.objectStore(captureStoreName);
+      const saved = captures.getKey(clientId);
       const queued = queue.index(clientIndex).getKey(clientId);
       queued.onsuccess = () => {
-        if (queued.result !== undefined) return;
-        const capture = captures.add({ clientId, raceId, deviceId: payload.deviceId });
-        capture.onerror = (event) => {
-          // Remember the original client ID after its queued write is acknowledged.
-          if (capture.error?.name === 'ConstraintError') event.preventDefault();
-        };
-        capture.onsuccess = () => {
-          queue.add({ clientId, raceId, kind, payload: { ...payload, deviceSeq: capture.result } });
+        // Requests run in order. Check saved captures as well as older queued writes.
+        if (saved.result !== undefined || queued.result !== undefined) return;
+        const scope = IDBKeyRange.bound([raceId, deviceId, 0], [raceId, deviceId, Number.MAX_SAFE_INTEGER]);
+        const latest = captures.index(captureSequenceIndex).openCursor(scope, 'prev');
+        latest.onsuccess = () => {
+          const sequence = (latest.result?.value.sequence ?? 0) + 1;
+          if (!Number.isSafeInteger(sequence)) {
+            transaction.abort();
+            return;
+          }
+          captures.add({ clientId, raceId, deviceId, sequence });
+          queue.add({ clientId, raceId, kind, payload: { ...payload, deviceSeq: sequence } });
         };
       };
       await committed(transaction);

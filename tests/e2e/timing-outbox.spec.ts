@@ -192,6 +192,10 @@ test('original captures keep their device sequence across concurrent saves and a
     await outbox.append({
       ...write, clientId: 'correction', payload: { ...write.payload, version: 2 },
     });
+    await outbox.appendCapture({ ...write, clientId: 'other-wave', raceId: 'other-wave' });
+    await outbox.appendCapture({
+      ...write, clientId: 'other-phone', payload: { ...write.payload, deviceId: 'other-phone' },
+    });
     await otherConnection.appendCapture({ ...write, clientId: 'later' });
     const pending = await outbox.pending();
     await outbox.removeAcknowledged(write.clientId);
@@ -211,7 +215,7 @@ test('original captures keep their device sequence across concurrent saves and a
   }, capture);
 
   expect(before.map(({ clientId, payload }) => [clientId, payload.deviceSeq])).toEqual([
-    ['original', 1], ['correction', undefined], ['later', 2],
+    ['original', 1], ['correction', undefined], ['other-wave', 1], ['other-phone', 1], ['later', 2],
   ]);
   expect(before[0].payload.bib).toBe(101);
   expect(after).toEqual(before.slice(1));
