@@ -8,7 +8,11 @@ The first release is a private timing trial for Berkeley Bicycle Club at the 202
 
 ## What works today
 
-The local app serves a home page. The timing console and results engine are Planned. [Stack decision](docs/decisions/0001-stack.md).
+The home page introduces the Berkeley Omnium timing trial. The timing console is planned. [Feature overview](feature.md).
+
+| Desktop | Phone |
+| --- | --- |
+| ![Race Results App home page on desktop](docs/screenshots/home-desktop.png) | ![Race Results App home page on a phone](docs/screenshots/home-mobile.png) |
 
 ### Try it locally
 
