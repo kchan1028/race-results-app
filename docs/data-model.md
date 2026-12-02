@@ -40,9 +40,9 @@ The [device evidence migration](../supabase/migrations/20261201180000_device_wav
 | `crossing_count`, `last_seq` | An end report includes the count, which may be zero. Device end reports include the last local sequence number. Paper reports need only the count. Resume reports carry neither. |
 | `captured_at_ms`, `received_at`, `entered_by` | Capture time is UTC epoch milliseconds and receipt time defaults to the database clock. The actor UUID identifies who entered the report. |
 
-The table keeps device and paper reports so the [planned comparison](designs/club-mvp-shadow-mode.md#success-criteria) can detect disagreement. The [crossing device sequence](#crossing-device-sequence) supports counting the original captures covered by a report. The comparison and role policies are Planned. Row-level security is enabled and API-role grants are revoked.
+The [report comparison](../supabase/migrations/20261202140000_compare_device_finish_reports.sql) returns the reported count, stored count and whether they match for one device finish report. It counts original captures for the same device and wave through the report’s [last sequence](#crossing-device-sequence). The comparison reads the crossings currently stored and returns no row for paper reports, resume events or unknown IDs. API roles have no permission to run it. Selecting the latest report, comparing paper counts and checking against a frozen snapshot are Planned.
 
-The [SQL tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs, and rejected writes.
+The [evidence tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs and rejected writes. The [comparison tests](../supabase/tests/compare_device_finish_reports.sql) cover missing captures, late arrivals, zero counts, unrelated crossings and API-role permissions.
 
 The [timing outbox](../src/client/outbox/index.ts) queues a device finish report after the sequenced captures it covers. It saves the count and last sequence for that device and wave in the same transaction. Acknowledged captures still count, and a device with zero captures reports zero for both values. A retry of a queued report keeps the first payload.
 
