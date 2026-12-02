@@ -249,3 +249,174 @@ test('opening the upgraded outbox preserves version-one writes', async ({ page }
   });
   expect(pending[1]).toMatchObject({ sequence: 2, clientId: 'first-capture', payload: { deviceSeq: 1 } });
 });
+
+test('a capture without a device or an original manual version is refused', async ({ page }) => {
+  const capture = {
+    clientId: 'original', raceId: 'wave', kind: 'crossing' as const,
+    payload: { deviceId: 'phone', source: 'manual' as const, version: 1 as const, bib: 101 },
+  };
+  const results = await page.evaluate(async (write) => {
+    const outbox = await window.openTimingOutbox();
+    const appendCapture = outbox.appendCapture as (candidate: {
+      clientId: string;
+      raceId: string;
+      kind: 'crossing';
+      payload: { deviceId: string; source: string; version: number; bib: number };
+    }) => Promise<void>;
+    const refuse = async (candidate: Parameters<typeof appendCapture>[0]) => {
+      try {
+        await appendCapture(candidate);
+        return 'accepted';
+      } catch (error) {
+        return error instanceof TypeError ? error.message : 'other';
+      }
+    };
+    const blankDevice = await refuse({
+      ...write, clientId: 'blank-device', payload: { ...write.payload, deviceId: '   ' },
+    });
+    const imported = await refuse({
+      ...write, clientId: 'imported', payload: { ...write.payload, source: 'chip' },
+    });
+    const correction = await refuse({
+      ...write, clientId: 'correction', payload: { ...write.payload, version: 2 },
+    });
+    const blankClient = await refuse({ ...write, clientId: '   ' });
+    const blankRace = await refuse({ ...write, clientId: 'blank-race', raceId: ' ' });
+    await outbox.appendCapture(write);
+    const pending = await outbox.pending();
+    outbox.close();
+    return { blankDevice, imported, correction, blankClient, blankRace, pending };
+  }, capture);
+
+  expect(results.blankDevice).toBe('A timing capture needs a device ID and must be an original manual crossing');
+  expect(results.imported).toBe('A timing capture needs a device ID and must be an original manual crossing');
+  expect(results.correction).toBe('A timing capture needs a device ID and must be an original manual crossing');
+  expect(results.blankClient).toBe('An outbox write needs a client ID and a race ID');
+  expect(results.blankRace).toBe('An outbox write needs a client ID and a race ID');
+  expect(results.pending).toHaveLength(1);
+  expect(results.pending[0].clientId).toBe('original');
+  expect(results.pending[0].payload).toEqual({
+    deviceId: 'phone', source: 'manual', version: 1, bib: 101, deviceSeq: 1,
+  });
+});
+
+test('a second save keeps the first device sequence and payload @smoke', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const outbox = await window.openTimingOutbox();
+    const payload: { deviceId: string; source: 'manual'; version: 1; bib: number } = {
+      deviceId: 'phone', source: 'manual', version: 1, bib: 101,
+    };
+    const original = {
+      clientId: 'original', raceId: 'wave', kind: 'crossing' as const, payload,
+    };
+    const saving = outbox.appendCapture(original);
+    original.payload.bib = 999;
+    await saving;
+    await outbox.appendCapture({
+      ...original, payload: { ...original.payload, bib: 5 },
+    });
+    const queuedFirst = {
+      clientId: 'queued-first', raceId: 'wave', kind: 'crossing' as const,
+      payload: { deviceId: 'phone', source: 'manual' as const, version: 1 as const, bib: 7 },
+    };
+    await outbox.append(queuedFirst);
+    await outbox.appendCapture(queuedFirst);
+    await outbox.appendCapture({
+      clientId: 'next', raceId: 'wave', kind: 'crossing',
+      payload: { deviceId: 'phone', source: 'manual', version: 1, bib: 8 },
+    });
+    const pending = await outbox.pending();
+    outbox.close();
+    return {
+      callerBib: original.payload.bib,
+      callerHasSequence: Object.hasOwn(original.payload, 'deviceSeq'),
+      pending,
+    };
+  });
+
+  expect(results.callerBib).toBe(999);
+  expect(results.callerHasSequence).toBe(false);
+  expect(results.pending.map(({ clientId, payload }) => [clientId, payload.bib, payload.deviceSeq])).toEqual([
+    ['original', 101, 1],
+    ['queued-first', 7, undefined],
+    ['next', 8, 2],
+  ]);
+});
+
+test('acknowledged captures keep their sequence so the next original continues it @smoke', async ({ page }) => {
+  const capture = {
+    clientId: 'original', raceId: 'wave', kind: 'crossing' as const,
+    payload: { deviceId: 'phone', source: 'manual' as const, version: 1 as const, bib: 101 },
+  };
+  const beforeReload = await page.evaluate(async (write) => {
+    const outbox = await window.openTimingOutbox();
+    await outbox.appendCapture(write);
+    await outbox.appendCapture({ ...write, clientId: 'second', payload: { ...write.payload, bib: 102 } });
+    await outbox.removeAcknowledged(write.clientId);
+    await outbox.removeAcknowledged('second');
+    await outbox.appendCapture(write);
+    await outbox.appendCapture({ ...write, clientId: 'third', payload: { ...write.payload, bib: 103 } });
+    const pending = await outbox.pending();
+    outbox.close();
+    return pending;
+  }, capture);
+
+  await page.reload();
+  await page.waitForFunction(() => typeof window.openTimingOutbox === 'function');
+  const afterReload = await page.evaluate(async () => {
+    const outbox = await window.openTimingOutbox();
+    const pending = await outbox.pending();
+    outbox.close();
+    return pending;
+  });
+
+  expect(beforeReload.map(({ clientId, payload }) => [clientId, payload.bib, payload.deviceSeq])).toEqual([
+    ['third', 103, 3],
+  ]);
+  expect(afterReload).toEqual(beforeReload);
+});
+
+test('a capture past the safe sequence limit is aborted and leaves the queue unchanged', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const outbox = await window.openTimingOutbox();
+    await outbox.appendCapture({
+      clientId: 'kept', raceId: 'other-wave', kind: 'crossing',
+      payload: { deviceId: 'phone', source: 'manual', version: 1, bib: 1 },
+    });
+    outbox.close();
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('race-results-timing-outbox', 2);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const database = request.result;
+        const transaction = database.transaction('captures', 'readwrite');
+        transaction.oncomplete = () => {
+          database.close();
+          resolve();
+        };
+        transaction.onerror = () => reject(transaction.error);
+        transaction.objectStore('captures').add({
+          clientId: 'full', raceId: 'wave', deviceId: 'phone', sequence: Number.MAX_SAFE_INTEGER,
+        });
+      };
+    });
+    const reopened = await window.openTimingOutbox();
+    const aborted = await reopened.appendCapture({
+      clientId: 'overflow', raceId: 'wave', kind: 'crossing',
+      payload: { deviceId: 'phone', source: 'manual', version: 1, bib: 2 },
+    }).then(() => 'accepted', (error: DOMException) => error.name);
+    await reopened.appendCapture({
+      clientId: 'other-device', raceId: 'wave', kind: 'crossing',
+      payload: { deviceId: 'other-phone', source: 'manual', version: 1, bib: 3 },
+    });
+    const pending = await reopened.pending();
+    reopened.close();
+    return { aborted, pending };
+  });
+
+  expect(results.aborted).toBe('AbortError');
+  expect(results.pending.map(({ clientId, payload }) => [clientId, payload.deviceSeq, payload.bib])).toEqual([
+    ['kept', 1, 1],
+    ['other-device', 1, 3],
+  ]);
+});
