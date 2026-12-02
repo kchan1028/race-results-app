@@ -8,6 +8,7 @@ Status: Implemented (adopted 2026-11-30). How changes to Race Results App are te
 |---|---|
 | Install | `npm ci` |
 | Typecheck | `npm run typecheck` |
+| Generate TypeScript from migrations | `scripts/test-race-schema.sh --types` (Docker and Supabase CLI) |
 | Isolated race schema tests | `scripts/test-race-schema.sh` (Docker) |
 | Fixture integrity | `node --test tests/fixtures/synthetic-races.test.mjs` |
 | Timing sync unit tests | `node --test tests/unit/timing-sync.test.mjs` |

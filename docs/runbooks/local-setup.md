@@ -25,6 +25,10 @@ Run `scripts/test-race-schema.sh` with Docker to apply the migrations and load t
 | Setting | Purpose | Where the value comes from | Secret? |
 |---|---|---|---|
 
+## Generate database types
+
+With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.
+
 ## Common problems
 
 See [troubleshooting.md](troubleshooting.md).
