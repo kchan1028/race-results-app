@@ -33,6 +33,10 @@ for migration in supabase/migrations/*.sql; do
   run_sql --single-transaction < "$migration"
 done
 
+# Run twice to verify that the local event seed can be reapplied.
+run_sql --single-transaction < supabase/seed.sql
+run_sql --single-transaction < supabase/seed.sql
+
 for test in supabase/tests/*.sql; do
   run_sql < "$test"
 done

@@ -2,5 +2,9 @@
 # To add a pair: put "// @covers <source glob>" at the top of the spec,
 # or add it under test_map in AGENTS.md.
 .github/workflows/**=tests/e2e/race-schema-ci.spec.ts
+playwright.config.ts=tests/e2e/race-schema-ci.spec.ts
 scripts/test-race-schema.sh=tests/e2e/race-schema-ci.spec.ts
+scripts/test-race-schema.sh=tests/e2e/synthetic-seed.spec.ts
 src/app/**=tests/e2e/home.spec.ts
+supabase/migrations/20261201180000_device_wave_events.sql=tests/e2e/device-wave-events.spec.ts
+supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts
