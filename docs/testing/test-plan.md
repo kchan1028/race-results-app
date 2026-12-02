@@ -37,6 +37,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 |---|---|---|
 | Documentation | Broken links or anchors | `node scripts/check-doc-links.mjs` |
 | Result inputs | Old crossing versions, cleared rulings or another wave affect scoring | Unit tests for latest-version selection and input order independence |
+| Criterium finisher ranking | An earlier crossing outranks a rider who completed more laps, or categories share places | Unit checks for lap priority, finish order, category places and unmeasured time |
 | Results engine (Planned) | Wrong placings, times or gaps; non-deterministic output | Unit tests with fixture races per discipline |
 | Timing outbox storage | Crossings lost on reload, or corrections sent before originals | Chromium tests for persistence, FIFO order, duplicate client IDs and local write failure |
 | Device finish evidence | A count can be rewritten, duplicated or attached to the wrong wave | Disposable Postgres tests for app and paper reports, resume, and append-only writes |

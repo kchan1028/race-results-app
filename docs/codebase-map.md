@@ -16,6 +16,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 |---|---|---|---|
 | Timing outbox | [Browser storage](../src/client/outbox/index.ts) | [Offline and sync requirements](../product.md#quality-requirements) | [Storage browser tests](../tests/e2e/timing-outbox.spec.ts) |
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
+| Criterium finisher ranking | [Ranking](../src/shared/engine/criterium-finishers.ts) | [Results rules](../product.md#results-rules) | [Ranking tests](../tests/unit/criterium-finishers.test.mjs) |
 | Race roster schema | [Roster migration](../supabase/migrations/20261201130000_race_roster.sql) | [Data model](data-model.md) | [Database test](../supabase/tests/race_roster.sql) |
 | Device finish evidence | [Evidence migration](../supabase/migrations/20261201180000_device_wave_events.sql) | [Data model](data-model.md#device-finish-evidence) | [Evidence tests](../supabase/tests/device_wave_events.sql) |
 | Timing device windows | [Device migration](../supabase/migrations/20261201170000_race_devices.sql) | [Data model](data-model.md#timing-device-windows) | [Device tests](../supabase/tests/race_devices.sql) |
