@@ -1,6 +1,7 @@
 // @covers supabase/migrations/20261201180000_device_wave_events.sql
 // @covers supabase/migrations/20261202153000_event_staff_assignments.sql
 // @covers supabase/migrations/20261202160000_race_device_timers.sql
+// @covers supabase/migrations/20261202163000_timing_operator_identity.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -266,7 +267,7 @@ test.describe('device finish evidence', () => {
     expect(observed.appendTrigger).toContain('reject_device_wave_event_mutation');
   });
 
-  test('timer bindings require event assignments and registered devices', () => {
+  test('timer bindings and signed-in operator checks stay private', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/event_staff_assignments.sql'), 'utf8'));
   });
 

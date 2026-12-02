@@ -60,6 +60,24 @@ begin
   insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
   values (wave, phone, road_day, staff_user);
 
+  perform set_config('request.jwt.claims', '{}', true);
+  if timing_private.is_bound_timing_operator(wave, phone, staff_user) then
+    raise exception 'An unsigned session must not match a device binding';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', other_user)::text, true);
+  if timing_private.is_bound_timing_operator(wave, phone, staff_user) then
+    raise exception 'A different account must not match the bound operator';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', staff_user)::text, true);
+  if not timing_private.is_bound_timing_operator(wave, phone, staff_user)
+    or timing_private.is_bound_timing_operator(wave, phone, other_user)
+    or timing_private.is_bound_timing_operator(wave, replacement_phone, staff_user)
+    or timing_private.is_bound_timing_operator(gen_random_uuid(), phone, staff_user) then
+    raise exception 'The account, operator, device and wave must match the same binding';
+  end if;
+
   begin
     insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
     values (wave, phone, road_day, staff_user);
@@ -97,6 +115,7 @@ begin
   delete from public.event_staff_assignments
   where event_id = road_day and user_id = staff_user and role = 'timer';
   if exists (select from public.race_device_timers where race_id = wave and device_id = phone)
+    or timing_private.is_bound_timing_operator(wave, phone, staff_user)
     or not exists (select from public.crossings where crossing_id = crossing and operator_id = staff_user) then
     raise exception 'Revoking the assignment must remove the binding and preserve crossing history';
   end if;
@@ -130,8 +149,10 @@ begin
                                 'select,insert,update,delete,truncate,references,trigger')
         or has_table_privilege(role_name, 'public.race_device_timers',
                                'select,insert,update,delete,truncate,references,trigger')
+        or has_schema_privilege(role_name, 'timing_private', 'usage,create')
+        or has_function_privilege(role_name, 'timing_private.is_bound_timing_operator(uuid, uuid, uuid)', 'execute')
     ) then
-    raise exception 'Staff assignments and device bindings must have row-level security and no API-role grants';
+    raise exception 'API roles must not access private assignments, device bindings or the operator check';
   end if;
 end
 $$;
