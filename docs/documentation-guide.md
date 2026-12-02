@@ -40,6 +40,7 @@ Each fact has one home. Other documents link to it instead of copying it.
 docs/       guides, decisions, runbooks, test plan
 scripts/    repository scripts (documentation link check)
 src/app/    Next.js routes and root layout
+src/client/ browser-side timing storage
 supabase/   database migrations and SQL tests
 tests/      synthetic fixtures, fixture integrity checks, browser specs
 ```
