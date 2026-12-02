@@ -30,6 +30,65 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => typeof window.openTimingOutbox === 'function');
 });
 
+test('a finish report queues the count and last sequence for its device and wave @smoke', async ({ page }) => {
+  const pending = await page.evaluate(async () => {
+    const outbox = await window.openTimingOutbox();
+    const otherConnection = await window.openTimingOutbox();
+    const original = {
+      clientId: 'first', raceId: 'wave', kind: 'crossing' as const,
+      payload: { deviceId: 'phone', source: 'manual' as const, version: 1 as const },
+    };
+    const finish = {
+      clientId: 'finish', raceId: 'wave', deviceId: 'phone', enteredBy: 'timer', capturedAtMs: 1_000,
+    };
+    await outbox.appendCapture(original);
+    await outbox.removeAcknowledged(original.clientId);
+    await outbox.appendCapture({ ...original, clientId: 'other-wave', raceId: 'other-wave' });
+    await outbox.appendCapture({
+      ...original, clientId: 'other-device', payload: { ...original.payload, deviceId: 'other-device' },
+    });
+    await outbox.append({ ...original, clientId: 'correction', payload: { ...original.payload, version: 2 } });
+    await Promise.all([
+      otherConnection.appendCapture({ ...original, clientId: 'before-finish' }),
+      outbox.appendDeviceFinishReport(finish),
+      otherConnection.appendCapture({ ...original, clientId: 'after-finish' }),
+    ]);
+    await outbox.appendDeviceFinishReport({ ...finish, capturedAtMs: 2_000 });
+    await outbox.appendDeviceFinishReport({ ...finish, clientId: 'second-finish', capturedAtMs: 3_000 });
+    const writes = await outbox.pending();
+    outbox.close();
+    otherConnection.close();
+    return writes;
+  });
+
+  expect(pending.map(({ clientId }) => clientId)).toEqual([
+    'other-wave', 'other-device', 'correction', 'before-finish', 'finish', 'after-finish', 'second-finish',
+  ]);
+  expect(pending[4]).toMatchObject({
+    raceId: 'wave', kind: 'device_wave_event',
+    payload: {
+      deviceId: 'phone', enteredBy: 'timer', capturedAtMs: 1_000, source: 'device', kind: 'end',
+      crossingCount: 2, lastSeq: 2,
+    },
+  });
+  expect(pending[6].payload).toMatchObject({ crossingCount: 3, lastSeq: 3 });
+});
+
+test('a device that recorded no crossings can queue a zero finish report', async ({ page }) => {
+  const pending = await page.evaluate(async () => {
+    const outbox = await window.openTimingOutbox();
+    await outbox.appendDeviceFinishReport({
+      clientId: 'empty-finish', raceId: 'wave', deviceId: 'phone', enteredBy: 'timer', capturedAtMs: 0,
+    });
+    const writes = await outbox.pending();
+    outbox.close();
+    return writes;
+  });
+
+  expect(pending).toHaveLength(1);
+  expect(pending[0].payload).toMatchObject({ crossingCount: 0, lastSeq: 0, capturedAtMs: 0 });
+});
+
 test('offline writes survive reload and keep the correction behind its original @smoke', async ({
   context,
   page,

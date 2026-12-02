@@ -44,6 +44,8 @@ The table keeps device and paper reports so the [planned comparison](designs/clu
 
 The [SQL tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs, and rejected writes.
 
+The [timing outbox](../src/client/outbox/index.ts) queues a device finish report after the sequenced captures it covers. It saves the count and last sequence for that device and wave in the same transaction. Acknowledged captures still count, and a device with zero captures reports zero for both values. A retry of a queued report keeps the first payload.
+
 ## Crossing history
 
 The [crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) stores one row per version in `crossings`. Each version belongs to a wave through `race_id`. The database rejects updates, deletes and truncation. Corrections and deletions append versions. The browser and sync API are Planned.

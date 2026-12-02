@@ -18,10 +18,28 @@ type TimingCapture = TimingWrite & {
   payload: { deviceId: string; source: 'manual'; version: 1 };
 };
 
-function requireWriteIds(write: TimingWrite): void {
+type DeviceFinishReport = Pick<TimingWrite, 'clientId' | 'raceId'> & {
+  deviceId: string;
+  enteredBy: string;
+  capturedAtMs: number;
+};
+
+function requireWriteIds(write: Pick<TimingWrite, 'clientId' | 'raceId'>): void {
   if (!write.clientId.trim() || !write.raceId.trim()) {
     throw new TypeError('An outbox write needs a client ID and a race ID');
   }
+}
+
+function captureRange(raceId: string, deviceId: string): IDBKeyRange {
+  return IDBKeyRange.bound([raceId, deviceId, 0], [raceId, deviceId, Number.MAX_SAFE_INTEGER]);
+}
+
+function enqueueFirstWrite(store: IDBObjectStore, { clientId, raceId, kind, payload }: TimingWrite): void {
+  const insert = store.add({ clientId, raceId, kind, payload });
+  insert.onerror = (event) => {
+    // A retry keeps the first durable payload and its order in the queue.
+    if (insert.error?.name === 'ConstraintError') event.preventDefault();
+  };
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -61,17 +79,7 @@ export async function openTimingOutbox() {
     async append(write: TimingWrite): Promise<void> {
       requireWriteIds(write);
       const transaction = database.transaction(storeName, 'readwrite', { durability: 'strict' });
-      const store = transaction.objectStore(storeName);
-      const insert = store.add({
-        clientId: write.clientId,
-        raceId: write.raceId,
-        kind: write.kind,
-        payload: write.payload,
-      });
-      insert.onerror = (event) => {
-        // A retry keeps the first durable payload and its order in the queue.
-        if (insert.error?.name === 'ConstraintError') event.preventDefault();
-      };
+      enqueueFirstWrite(transaction.objectStore(storeName), write);
       await committed(transaction);
     },
 
@@ -90,7 +98,7 @@ export async function openTimingOutbox() {
       queued.onsuccess = () => {
         // Requests run in order. Check saved captures as well as older queued writes.
         if (saved.result !== undefined || queued.result !== undefined) return;
-        const scope = IDBKeyRange.bound([raceId, deviceId, 0], [raceId, deviceId, Number.MAX_SAFE_INTEGER]);
+        const scope = captureRange(raceId, deviceId);
         const latest = captures.index(captureSequenceIndex).openCursor(scope, 'prev');
         latest.onsuccess = () => {
           const sequence = (latest.result?.value.sequence ?? 0) + 1;
@@ -101,6 +109,35 @@ export async function openTimingOutbox() {
           captures.add({ clientId, raceId, deviceId, sequence });
           queue.add({ clientId, raceId, kind, payload: { ...payload, deviceSeq: sequence } });
         };
+      };
+      await committed(transaction);
+    },
+
+    async appendDeviceFinishReport(report: DeviceFinishReport): Promise<void> {
+      requireWriteIds(report);
+      const { clientId, raceId, deviceId, capturedAtMs, enteredBy } = report;
+      if (!deviceId.trim() || !enteredBy.trim() || !Number.isSafeInteger(capturedAtMs) || capturedAtMs < 0) {
+        throw new TypeError('A device finish report needs a device ID, an operator ID and an epoch time in milliseconds');
+      }
+
+      // Share the capture transaction's stores so the count and queue order agree.
+      const transaction = database.transaction([storeName, captureStoreName], 'readwrite', { durability: 'strict' });
+      const queue = transaction.objectStore(storeName);
+      const captures = transaction.objectStore(captureStoreName).index(captureSequenceIndex);
+      const scope = captureRange(raceId, deviceId);
+      const count = captures.count(scope);
+      const latest = captures.openCursor(scope, 'prev');
+      latest.onsuccess = () => {
+        enqueueFirstWrite(queue, {
+          clientId,
+          raceId,
+          kind: 'device_wave_event',
+          payload: {
+            deviceId, enteredBy, capturedAtMs, source: 'device', kind: 'end',
+            crossingCount: count.result,
+            lastSeq: latest.result?.value.sequence ?? 0,
+          },
+        });
       };
       await committed(transaction);
     },

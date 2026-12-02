@@ -16,6 +16,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Append-only crossing history | Implemented | [Crossing migration and test](docs/data-model.md#crossing-history) |
 | Timing MVP (Phase 1) | Planned | |
 | Device finish evidence | Implemented | [Evidence migration and tests](docs/data-model.md#device-finish-evidence) |
+| Device finish report queuing | Implemented | [Browser outbox tests](tests/e2e/timing-outbox.spec.ts) |
 | Crossing device sequence storage | Implemented | [Device sequence schema and browser outbox](docs/data-model.md#crossing-device-sequence) |
 | Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
@@ -84,6 +85,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Queue device finish reports from the saved captures, write sequences during sync, and compare the reports with the original crossings they cover.
+1. Sync crossing sequences and device finish reports, then compare each report with the original crossings it covers.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.
