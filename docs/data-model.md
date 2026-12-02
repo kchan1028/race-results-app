@@ -1,4 +1,4 @@
-# Race roster data model
+# Race data model
 
 The first migration defines the roster for a private road race or criterium. Each Omnium day is its own event. A bib can repeat across event days. A race wave is one group that starts together and can contain several scoring categories.
 
@@ -15,6 +15,58 @@ IDs default to generated UUIDs. Foreign keys prevent deleting a referenced paren
 
 The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) and [database test](../supabase/tests/race_roster.sql) are the source for these constraints.
 
+## Timing device windows
+
+The [device migration](../supabase/migrations/20261201170000_race_devices.sql) records when a phone can supply crossings for a wave.
+
+| Fields in `race_devices` | Meaning |
+|---|---|
+| `race_id`, `device_id` | UUIDs identify one phone registration within a wave. A phone may join multiple waves. |
+| `role` | Primary or replacement. Each wave can have one primary registration. |
+| `active_from_ms`, `active_to_ms` | UTC epoch milliseconds. The start is included and the end is excluded. An open end means the device is still active. |
+
+A database exclusion constraint prevents device windows in the same wave from overlapping. It uses the bundled PostgreSQL `btree_gist` extension for the wave comparison. A replacement can start at the exact instant the previous device ends. The private `replace_race_device` function closes the expected active window and opens the replacement in one transaction. It rejects a stale request and rolls back if the replacement cannot be inserted. The table enables row-level security. The migration revokes API-role access to the table and function while the sign-in policies are Planned.
+
+The [device tests](../supabase/tests/race_devices.sql) verify exact handoff timing, failed replacement rollback, stale request rejection, and overlap prevention.
+
+## Device finish evidence
+
+The [device evidence migration](../supabase/migrations/20261201180000_device_wave_events.sql) stores append-only reports in `device_wave_events`. Each report belongs to a phone registered for that wave.
+
+| Fields | Meaning |
+|---|---|
+| `client_id`, `race_id`, `device_id` | The write UUID deduplicates retries. The wave and device identify a registration. |
+| `kind`, `source` | A device may end or resume recording. A paper report is always an end count. |
+| `crossing_count`, `last_seq` | An end report includes the count, which may be zero. Device end reports include the last local sequence number. Paper reports need only the count. Resume reports carry neither. |
+| `captured_at_ms`, `received_at`, `entered_by` | Capture time is UTC epoch milliseconds and receipt time defaults to the database clock. The actor UUID identifies who entered the report. |
+
+The table keeps device and paper reports so the [planned comparison](designs/club-mvp-shadow-mode.md#success-criteria) can detect disagreement. The [crossing device sequence](#crossing-device-sequence) supports counting the original captures covered by a report. The comparison and role policies are Planned. Row-level security is enabled and API-role grants are revoked.
+
+The [SQL tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs, and rejected writes.
+
+## Crossing history
+
+The [crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) stores one row per version in `crossings`. Each version belongs to a wave through `race_id`. The database rejects updates, deletes and truncation. Corrections and deletions append versions. The browser and sync API are Planned.
+
+| Fields | Meaning |
+|---|---|
+| `crossing_id`, `version`, `previous_version` | UUID and positive integer identify a version. Version 1 starts a record. Each later row references the preceding version in the same wave. |
+| `client_id` | Unique UUID assigned to the write. A retry can use the same ID with an insert that ignores conflicts on this key. |
+| `bib` | Optional positive integer. An unknown bib can be left blank or recorded as entered so it can be corrected later. |
+| `captured_at_ms`, `crossed_at_ms`, `clock_offset_ms`, `received_at` | Action and crossing times are UTC epoch milliseconds. Capture time records when the version was made. The row also carries the device clock offset and defaults receipt time to the database clock. |
+| `source`, `state`, `confidence`, `media_reference` | Source is manual, CV or chip. State is proposed, accepted or rejected. Confidence and the media reference are optional. |
+| `device_id`, `operator_id` | Required UUIDs that identify the device and actor. Identity checks come with the access policies. |
+| `deleted` | Defaults to false. A later version can mark the crossing deleted and preserve its history. |
+| `insert_before_crossing_id`, `insert_before_version`, `has_measured_time`, `anchor_is_measured` | A live row with no measured time needs a different crossing's measured version in the same wave as its placement reference. The two generated flags let the database enforce the measured reference. |
+
+The planned results engine will select the latest version of each crossing and include it only if accepted and active. The database stores placement references for unmeasured crossings and leaves placing calculation to the engine.
+
+### Crossing device sequence
+
+The [device-sequence migration](../supabase/migrations/20261201185000_crossing_device_sequence.sql) adds an optional `device_seq` to manual crossing records. Only the original version can carry a sequence. Each positive sequence identifies one original capture per device and wave. Existing records and manual placements entered away from the timing device can leave it blank.
+
+A finish report covers that device's original captures in that wave through the reported sequence. Corrections leave that count intact. The [SQL tests](../supabase/tests/crossing_device_sequence.sql) check the sequence limit and scope. Assigning sequences during sync is Planned.
+
 ## Entry rulings
 
 The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) stores corrections and lap exceptions in `entry_rulings`. Each ruling belongs to a roster entry, including riders who did not start. Writes are append-only. The results engine will use the latest version per entry.
@@ -29,8 +81,14 @@ The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) 
 
 The database rejects updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The [ruling tests](../supabase/tests/entry_rulings.sql) cover same-lap pulls, corrections, retry IDs and access defaults.
 
-## Crossing device sequence
+## Race start history
 
-The [device-sequence migration](../supabase/migrations/20261201185000_crossing_device_sequence.sql) adds `device_seq` to the crossing record. This positive sequence is optional and belongs only on version 1 of manual captures. Each sequence value identifies one original capture per wave and device. Earlier rows and manual placements entered away from the timing device can leave it null.
+The [race start migration](../supabase/migrations/20261201160000_race_start_history.sql) stores the actual start separately from the scheduled start.
 
-For end-of-wave evidence, count originals from the specified wave and phone with a sequence at or below the reported limit. Later corrections leave the original capture count intact. The planned sync writer will assign sequence numbers as it records device captures. The [sequence tests](../supabase/tests/crossing_device_sequence.sql) check the count boundary and scope.
+| Fields in `race_starts` | Meaning |
+|---|---|
+| `race_id`, `version`, `previous_version` | The wave and a positive version identify a start record. A correction appends the next version in that wave. |
+| `gun_ms` | Actual start in UTC epoch milliseconds. |
+| `source`, `entered_by` | Evidence came from the starter's phone or a radio call. The actor is recorded as a UUID. Actor authorization comes with the access policies. |
+
+The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The planned snapshot will reference the version it used. The [SQL tests](../supabase/tests/race_start_history.sql) check start corrections and the evidence source.

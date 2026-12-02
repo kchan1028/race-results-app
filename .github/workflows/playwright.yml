@@ -53,8 +53,11 @@ jobs:
         run: npm run typecheck
       - if: steps.app.outputs.present == 'true'
         run: npm test
+      - name: Verify database migrations
+        if: steps.app.outputs.present == 'true'
+        run: scripts/test-race-schema.sh
       - if: steps.app.outputs.present == 'true'
-        run: npx playwright install --with-deps
+        run: npx playwright install --with-deps chromium
       - if: steps.app.outputs.present == 'true'
         run: npx playwright test --config "${{ steps.app.outputs.config }}"
       - uses: actions/upload-artifact@v4

@@ -4,7 +4,11 @@ Status: Accepted in part (2026-11-30): the stack ([ADR 0001](decisions/0001-stac
 
 ## What exists today (implemented)
 
-The Next.js scaffold serves the local home route. CI runs typechecking, fixture integrity checks, a Playwright smoke test and documentation link checks. The [race roster schema](data-model.md) defines event days, waves and entries. The [ruling history](data-model.md#entry-rulings) stores rider exceptions and the evidence behind them. Crossing history and the timing console are Planned.
+The Next.js scaffold serves the local home route. CI runs typechecking, fixture integrity checks, a Playwright smoke test and documentation link checks. The [race roster schema](data-model.md) defines event days, waves and entries. The [ruling history](data-model.md#entry-rulings) stores rider exceptions and the evidence behind them. [Crossing history](data-model.md#crossing-history) preserves versions and deletion markers. The timing console is Planned.
+
+For the private trial, [ADR 0003](decisions/0003-freeze-shadow-results-on-server.md) defines how the server freezes results before the official comparison.
+
+The browser’s [timing outbox](codebase-map.md) stores crossings and device events in IndexedDB. It reports a save after the write transaction completes and keeps writes in capture order. The console and sync caller are Planned.
 
 ## Constraints from the product brief
 

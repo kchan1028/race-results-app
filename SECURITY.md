@@ -18,7 +18,7 @@ Do not open a public issue, pull request, or discussion. Use GitHub's private vu
 
 The project owner acknowledges a report within 7 days, coordinates the fix privately, and credits the reporter if they want.
 
-The [race roster tables](docs/data-model.md) have row-level security enabled and API-role grants revoked. The [entry ruling table](docs/data-model.md#entry-rulings) has the same protections. Access policies are Planned. Use synthetic data for local testing.
+The [roster and timing tables](docs/data-model.md) have row-level security enabled and API-role grants revoked. Access policies are Planned. Use synthetic data for local testing.
 
 ## Security requirements the product is held to (Planned)
 
