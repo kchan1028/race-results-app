@@ -18,7 +18,7 @@ type RawSyncResult =
   | { status: 'complete'; acknowledged: number }
   | { status: 'blocked'; acknowledged: number; clientId: string; error: unknown };
 
-type TimingHost = Window & {
+type TimingHost = {
   __syncView: (result: RawSyncResult) => SyncView;
   __createTimingSync: (
     outbox: {
@@ -71,12 +71,12 @@ window.__timingOutbox = (clientIds) => {
     const url = URL.createObjectURL(new Blob([harness], { type: 'text/javascript' }));
     await import(url);
   }, moduleSource);
-  await expect.poll(() => page.evaluate(() => typeof (window as TimingHost).__createTimingSync)).toBe('function');
+  await expect.poll(() => page.evaluate(() => typeof (window as typeof window & TimingHost).__createTimingSync)).toBe('function');
 });
 
 test('a lost receipt keeps the crossing and later writes queued, then retries them in order @smoke', async ({ page }) => {
   const observed = await page.evaluate(async () => {
-    const host = window as TimingHost;
+    const host = window as typeof window & TimingHost;
     const outbox = host.__timingOutbox(['crossing', 'correction', 'end-report']);
     const attempts: string[] = [];
     let lostReceipt = true;
@@ -118,7 +118,7 @@ test('a lost receipt keeps the crossing and later writes queued, then retries th
 
 test('a failed send after an acknowledgment holds the failed write and does not send later writes @smoke', async ({ page }) => {
   const observed = await page.evaluate(async () => {
-    const host = window as TimingHost;
+    const host = window as typeof window & TimingHost;
     const outbox = host.__timingOutbox(['crossing', 'correction', 'end-report']);
     const attempts: string[] = [];
     let lostReceipt = true;
@@ -153,7 +153,7 @@ test('a failed send after an acknowledgment holds the failed write and does not 
 
 test('flush waits for the server receipt and local removal before sending the next write', async ({ page }) => {
   const observed = await page.evaluate(async () => {
-    const host = window as TimingHost;
+    const host = window as typeof window & TimingHost;
     const outbox = host.__timingOutbox(['crossing', 'correction']);
     const removeAcknowledged = outbox.removeAcknowledged.bind(outbox);
     let releaseRemoval: () => void = () => {};
@@ -200,7 +200,7 @@ test('flush waits for the server receipt and local removal before sending the ne
 
 test('overlapping flush calls share one attempt and a later flush sends a new write', async ({ page }) => {
   const observed = await page.evaluate(async () => {
-    const host = window as TimingHost;
+    const host = window as typeof window & TimingHost;
     const outbox = host.__timingOutbox(['crossing', 'correction']);
     const readPending = outbox.pending.bind(outbox);
     let pendingReads = 0;
@@ -268,7 +268,7 @@ test('overlapping flush calls share one attempt and a later flush sends a new wr
 
 test('a failed local removal keeps the accepted write queued ahead of later writes', async ({ page }) => {
   const observed = await page.evaluate(async () => {
-    const host = window as TimingHost;
+    const host = window as typeof window & TimingHost;
     const outbox = host.__timingOutbox(['crossing', 'correction']);
     const removeAcknowledged = outbox.removeAcknowledged.bind(outbox);
     let failRemoval = true;
