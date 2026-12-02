@@ -52,6 +52,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Race start history | Scheduled start treated as actual or gun time overwritten | Disposable Postgres tests for source, version chain and append-only writes |
 | Race roster schema | Duplicate bibs on one day or entries linked to another event or wave | Disposable Postgres test with synthetic data |
 | Event staff assignments | Invalid staff links, stale assignments after account removal, or API access to private assignments | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) with synthetic accounts |
+| Timing device bindings | An unregistered device or a timer from another event is bound, or a revoked assignment leaves a binding | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) for eligibility, revocation and preserved crossing history |
 | Roles and row-level security (Planned) | Public or timer sees or changes what it should not | Policy tests per role |
 | Public results pages (Planned) | Private fields shown; stale live results | Playwright specs in `tests/e2e/` |
 
