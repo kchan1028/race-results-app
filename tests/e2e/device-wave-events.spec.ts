@@ -1,4 +1,6 @@
 // @covers supabase/migrations/20261201180000_device_wave_events.sql
+// @covers supabase/migrations/20261202153000_event_staff_assignments.sql
+// @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -76,13 +78,7 @@ test.describe('device finish evidence', () => {
     containerId = started.stdout.trim();
     waitUntilReady();
 
-    psql(`
-      create role anon;
-      create role authenticated;
-      create role service_role bypassrls;
-      alter default privileges in schema public
-        grant all on tables to anon, authenticated, service_role;
-    `);
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/fixtures/schema-bootstrap.sql'), 'utf8'));
 
     const migrations = readdirSync(path.join(repoRoot, 'supabase/migrations'))
       .filter((name) => name.endsWith('.sql'))
@@ -267,5 +263,9 @@ test.describe('device finish evidence', () => {
     expect(observed.appendTrigger).toContain('DELETE');
     expect(observed.appendTrigger).toContain('TRUNCATE');
     expect(observed.appendTrigger).toContain('reject_device_wave_event_mutation');
+  });
+
+  test('event staff assignments respect Auth accounts and stay private', () => {
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/event_staff_assignments.sql'), 'utf8'));
   });
 });

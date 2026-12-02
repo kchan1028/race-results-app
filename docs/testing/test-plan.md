@@ -51,10 +51,11 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Entry rulings | Same-lap pulls misordered, missing ruling details, or rewritten history | Disposable Postgres tests for pull order, version chains and append-only writes |
 | Race start history | Scheduled start treated as actual or gun time overwritten | Disposable Postgres tests for source, version chain and append-only writes |
 | Race roster schema | Duplicate bibs on one day or entries linked to another event or wave | Disposable Postgres test with synthetic data |
+| Event staff assignments | Invalid staff links, stale assignments after account removal, or API access to private assignments | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) with synthetic accounts |
 | Roles and row-level security (Planned) | Public or timer sees or changes what it should not | Policy tests per role |
 | Public results pages (Planned) | Private fields shown; stale live results | Playwright specs in `tests/e2e/` |
 
-The schema tests start a disposable Postgres 17 container without network access or a host database connection. They apply the migrations in order and check bib rules, roster references, append-only history, retry IDs, and API-role grants.
+The schema tests start a disposable Postgres 17 container without network access or a host database connection. A [local fixture](../../supabase/tests/fixtures/schema-bootstrap.sql) supplies the API roles and Auth account primary key before the migrations run. The tests check bib rules, database references, append-only history, retry IDs and API-role grants.
 
 The database suite also loads the synthetic event seed twice and checks that the two event days and their categories appear once.
 

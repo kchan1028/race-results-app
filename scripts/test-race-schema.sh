@@ -41,13 +41,7 @@ run_sql() {
 }
 
 prepare_schema() {
-  run_sql <<'SQL'
-create role anon;
-create role authenticated;
-create role service_role bypassrls;
-alter default privileges in schema public
-  grant all on tables to anon, authenticated, service_role;
-SQL
+  run_sql < supabase/tests/fixtures/schema-bootstrap.sql
 
   for migration in supabase/migrations/*.sql; do
     run_sql --single-transaction < "$migration"

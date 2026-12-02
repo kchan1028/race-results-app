@@ -13,6 +13,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Automated console rehearsal | Planned | [Production Playwright scenario](docs/testing/test-plan.md#automated-timing-rehearsal) |
 | Local app scaffold | Implemented | [Setup runbook](docs/runbooks/local-setup.md) and [home smoke test](tests/e2e/home.spec.ts) |
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
+| Event staff assignment storage | Implemented | [Assignment migration and tests](docs/data-model.md#event-staff-assignments) |
 | Append-only crossing history | Implemented | [Crossing migration and test](docs/data-model.md#crossing-history) |
 | Timing MVP (Phase 1) | Planned | |
 | Device finish evidence | Implemented | [Evidence migration and tests](docs/data-model.md#device-finish-evidence) |
@@ -87,6 +88,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Add timing write access policies and connect the signed-in sync client. Use device and paper reports in the wave readiness and snapshot checks.
+1. Bind timing device registrations to assigned timers, add timing-write access policies and connect the signed-in sync client. Use device and paper reports in the wave readiness and snapshot checks.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.

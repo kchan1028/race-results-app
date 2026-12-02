@@ -20,6 +20,8 @@ Run `npm run typecheck` and `npm test` for the scaffold and fixture checks. For 
 
 Run `scripts/test-race-schema.sh` with Docker to apply the migrations and load the [synthetic event seed](../../supabase/seed.sql) in a disposable Postgres database. The seed creates separate road race and criterium days with their waves and categories. It leaves the start lists empty so later tests can supply their own riders. Running it twice checks that event setup is repeatable.
 
+The local schema fixture supplies a minimal Auth account table for database tests. Supabase provides the account table in a hosted project.
+
 ## Configuration
 
 | Setting | Purpose | Where the value comes from | Secret? |
