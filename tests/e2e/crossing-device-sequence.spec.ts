@@ -107,13 +107,7 @@ test.describe('crossing device sequence', () => {
     containerId = started.stdout.trim();
     waitUntilReady();
 
-    psql(`
-      create role anon;
-      create role authenticated;
-      create role service_role bypassrls;
-      alter default privileges in schema public
-        grant all on tables to anon, authenticated, service_role;
-    `);
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/fixtures/schema-bootstrap.sql'), 'utf8'));
 
     const migrations = readdirSync(path.join(repoRoot, 'supabase/migrations'))
       .filter((name) => name.endsWith('.sql') && name < sequenceMigration)

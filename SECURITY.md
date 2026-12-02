@@ -1,6 +1,6 @@
 # Security policy
 
-Status: The local scaffold serves an informational home page. Race fixtures use fictional data. Nothing handles sign-in, payments or personal data today. Keep this true; every change that makes it untrue updates it.
+Status: The local scaffold serves an informational home page. Sign-in and payments are Planned. The database can store [private staff assignments](docs/data-model.md#event-staff-assignments) by account ID, and local tests use synthetic accounts and race data.
 
 ## Supported versions
 
@@ -18,7 +18,7 @@ Do not open a public issue, pull request, or discussion. Use GitHub's private vu
 
 The project owner acknowledges a report within 7 days, coordinates the fix privately, and credits the reporter if they want.
 
-The [roster and timing tables](docs/data-model.md) have row-level security enabled and API-role grants revoked. Access policies are Planned. Use synthetic data for local testing.
+The [roster, staff assignment and timing tables](docs/data-model.md) have row-level security enabled and API-role grants revoked. Access policies are Planned. Use synthetic data for local testing.
 
 ## Security requirements the product is held to (Planned)
 

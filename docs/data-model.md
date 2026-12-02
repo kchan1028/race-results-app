@@ -15,6 +15,12 @@ IDs default to generated UUIDs. Foreign keys prevent deleting a referenced paren
 
 The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) and [database test](../supabase/tests/race_roster.sql) are the source for these constraints.
 
+## Event staff assignments
+
+The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in, device binding and timing-write policies are Planned.
+
+The [database tests](../supabase/tests/event_staff_assignments.sql) use synthetic account IDs and verify the event and account references, allowed roles, account removal and API grants.
+
 ## Timing device windows
 
 The [device migration](../supabase/migrations/20261201170000_race_devices.sql) records when a phone can supply crossings for a wave.

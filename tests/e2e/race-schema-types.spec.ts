@@ -75,7 +75,8 @@ function main() {
 main();
 `;
 
-const ROLE_SQL = [
+const bootstrapSql = readFileSync('supabase/tests/fixtures/schema-bootstrap.sql', 'utf8');
+const apiRoleSql = [
   'create role anon;',
   'create role authenticated;',
   'create role service_role bypassrls;',
@@ -194,7 +195,8 @@ function assertSchemaPrepared(sqlCalls: SqlCall[], includeTests: boolean): void 
   const expectedFiles = includeTests ? [...transactionalFiles, ...schemaTests] : transactionalFiles;
   expect(sqlCalls).toHaveLength(1 + expectedFiles.length);
   expect(sqlCalls[0]?.args).toEqual(PSQL_PREFIX);
-  expect(sqlCalls[0]?.stdin).toBe(ROLE_SQL);
+  expect(sqlCalls[0]?.stdin).toBe(bootstrapSql);
+  expect(bootstrapSql.startsWith(apiRoleSql)).toBe(true);
 
   expectedFiles.forEach((file, index) => {
     const call = sqlCalls[index + 1];
