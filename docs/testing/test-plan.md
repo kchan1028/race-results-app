@@ -45,7 +45,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Device finish evidence | A count can be rewritten, duplicated or attached to the wrong wave | [Chromium outbox tests](../../tests/e2e/timing-outbox.spec.ts) for report order, count scope and queued retries. Disposable Postgres tests for app and paper reports, resume, and append-only writes |
 | Crossing device sequence | A report counts corrections, captures from another device or wave, or captures beyond its sequence limit | [Disposable Postgres tests](../../supabase/tests/crossing_device_sequence.sql) for the count and duplicate sequences |
 | Timing device windows | Two devices both supplying crossings for the same part of a wave | Disposable Postgres tests for overlaps and handoff boundaries |
-| Timing console offline sync (Planned) | Lost or duplicated crossings | Unit tests for the queue; Playwright with the network offline |
+| Timing console offline sync (Planned) | Lost or duplicated crossings, or a refused write removed from the queue | [Unit tests](../../tests/unit/timing-sync.test.mjs) for database field mapping, acknowledgments and retries with a simulated Supabase client. End-to-end sync with a signed-in client remains Planned. |
 | Crossing history | Rewritten history, duplicate retries or invalid placement references | Disposable Postgres test of version chains, retry IDs, append-only writes and unmeasured anchors |
 | Entry rulings | Same-lap pulls misordered, missing ruling details, or rewritten history | Disposable Postgres tests for pull order, version chains and append-only writes |
 | Race start history | Scheduled start treated as actual or gun time overwritten | Disposable Postgres tests for source, version chain and append-only writes |

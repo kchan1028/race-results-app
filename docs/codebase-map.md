@@ -29,7 +29,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |
 
-The [timing sync routine](../src/client/outbox/sync.ts) has [unit coverage](../tests/unit/timing-sync.test.mjs) for overlapping requests and lost acknowledgments.
+The [timing sync routine](../src/client/outbox/sync.ts) and [Supabase sender](../src/client/outbox/supabase.ts) have [unit coverage](../tests/unit/timing-sync.test.mjs) for ordering, acknowledgments, database field mapping and refused writes.
 
 ## Constraints that are easy to miss
 
