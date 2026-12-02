@@ -269,4 +269,126 @@ test.describe('device finish evidence', () => {
   test('timer bindings require event assignments and registered devices', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/event_staff_assignments.sql'), 'utf8'));
   });
+
+  test('a device binds only to a timer assigned to its event, and revocation keeps crossings @smoke', () => {
+    const timer = randomUUID();
+    const official = randomUUID();
+    const outsider = randomUUID();
+    const boundPhone = randomUUID();
+    const spare = randomUUID();
+    const crossingId = randomUUID();
+    const start = waveStartMs + 7_200_000;
+    const bind = (device: string, eventExpr: string, user: string, race = 'wave_id') =>
+      `pg_temp.rejected($stmt$
+        insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
+        select ${race}, '${device}', ${eventExpr}, '${user}' from binding_fixture
+      $stmt$)`;
+
+    const observed = JSON.parse(psql(`
+      ${rejectedFunction}
+      insert into auth.users (id) values ('${timer}'), ('${official}'), ('${outsider}');
+
+      create temporary table binding_fixture as
+      with source as (select event_id, organization_id from public.races r join public.events e on e.id = r.event_id
+                      where r.id = '${waveId}'),
+           other_event as (
+             insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+             select organization_id, 'Binding Road Day', '2030-05-12', 'Fixture Hills', 'America/Los_Angeles', 'road'
+             from source returning id
+           ),
+           new_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select event_id, 'Binding wave', ${start}, 10 from source returning id, event_id
+           )
+      select new_wave.id as wave_id, new_wave.event_id, other_event.id as other_event_id
+      from new_wave, other_event;
+
+      insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms)
+      select wave_id, '${boundPhone}'::uuid, 'primary', ${start}::bigint, ${start + 5000}::bigint from binding_fixture
+      union all
+      select wave_id, '${spare}'::uuid, 'replacement', ${start + 5000}::bigint, null from binding_fixture;
+
+      insert into public.event_staff_assignments (event_id, user_id, role)
+      select event_id, '${timer}'::uuid, 'timer' from binding_fixture
+      union all select event_id, '${official}'::uuid, 'official' from binding_fixture
+      union all select other_event_id, '${outsider}'::uuid, 'timer' from binding_fixture;
+
+      create temporary table attempt (name text primary key, sqlstate text);
+      insert into attempt (name, sqlstate) values ('valid', ${bind(boundPhone, 'event_id', timer)});
+      insert into attempt (name, sqlstate) values
+        ('duplicate', ${bind(boundPhone, 'event_id', timer)}),
+        ('official', ${bind(spare, 'event_id', official)}),
+        ('otherEventTimer', ${bind(spare, 'event_id', outsider)}),
+        ('mismatchedEvent', ${bind(spare, 'other_event_id', outsider)}),
+        ('unregisteredDevice', ${bind(randomUUID(), 'event_id', timer)}),
+        ('otherWave', ${bind(spare, 'event_id', timer, `'${otherWaveId}'::uuid`)}),
+        ('roleOverride', pg_temp.rejected($stmt$
+          insert into public.race_device_timers (race_id, device_id, event_id, timer_id, staff_role)
+          select wave_id, '${spare}', event_id, '${official}', 'official' from binding_fixture
+        $stmt$));
+
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) select '${crossingId}', 1, gen_random_uuid(), wave_id, ${start + 1000}, ${start + 1000},
+               0, 'manual', 'accepted', '${boundPhone}', '${timer}' from binding_fixture;
+
+      create temporary table before_revoke as
+      select count(*) as bindings from public.race_device_timers where timer_id = '${timer}';
+
+      delete from public.event_staff_assignments where user_id = '${timer}' and role = 'timer';
+
+      select json_build_object(
+        'valid', (select sqlstate from attempt where name = 'valid'),
+        'duplicate', (select sqlstate from attempt where name = 'duplicate'),
+        'official', (select sqlstate from attempt where name = 'official'),
+        'otherEventTimer', (select sqlstate from attempt where name = 'otherEventTimer'),
+        'mismatchedEvent', (select sqlstate from attempt where name = 'mismatchedEvent'),
+        'unregisteredDevice', (select sqlstate from attempt where name = 'unregisteredDevice'),
+        'otherWave', (select sqlstate from attempt where name = 'otherWave'),
+        'roleOverride', (select sqlstate from attempt where name = 'roleOverride'),
+        'bindingsBeforeRevoke', (select bindings from before_revoke),
+        'bindingsAfterRevoke', (select count(*) from public.race_device_timers where timer_id = '${timer}'),
+        'deviceStillRegistered', exists (
+          select from public.race_devices where device_id = '${boundPhone}'
+        ),
+        'crossingOperator', (
+          select operator_id from public.crossings where crossing_id = '${crossingId}'
+        ),
+        'rowSecurity', (
+          select relrowsecurity from pg_class where oid = 'public.race_device_timers'::regclass
+        ),
+        'apiTableGrants', (
+          select count(*)
+          from (values ('public'), ('anon'), ('authenticated'), ('service_role')) as roles(role_name)
+          cross join (values
+            ('select'), ('insert'), ('update'), ('delete'), ('truncate'), ('references'), ('trigger')
+          ) as privileges(privilege)
+          where has_table_privilege(role_name, 'public.race_device_timers', privilege)
+        ),
+        'timerIndex', (
+          select indexdef from pg_indexes
+          where schemaname = 'public' and indexname = 'race_device_timers_event_timer_idx'
+        )
+      )::text;
+    `));
+
+    expect(observed).toEqual({
+      valid: 'accepted',
+      duplicate: '23505',
+      official: '23503',
+      otherEventTimer: '23503',
+      mismatchedEvent: '23503',
+      unregisteredDevice: '23503',
+      otherWave: '23503',
+      roleOverride: '428C9',
+      bindingsBeforeRevoke: 1,
+      bindingsAfterRevoke: 0,
+      deviceStillRegistered: true,
+      crossingOperator: timer,
+      rowSecurity: true,
+      apiTableGrants: 0,
+      timerIndex: expect.stringContaining('(event_id, timer_id)'),
+    });
+  });
 });
