@@ -15,6 +15,35 @@ IDs default to generated UUIDs. Foreign keys prevent deleting a referenced paren
 
 The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) and [database test](../supabase/tests/race_roster.sql) are the source for these constraints.
 
+## Timing device windows
+
+The [device migration](../supabase/migrations/20261201170000_race_devices.sql) records when a phone can supply crossings for a wave.
+
+| Fields in `race_devices` | Meaning |
+|---|---|
+| `race_id`, `device_id` | UUIDs identify one phone registration within a wave. A phone may join multiple waves. |
+| `role` | Primary or replacement. Each wave can have one primary registration. |
+| `active_from_ms`, `active_to_ms` | UTC epoch milliseconds. The start is included and the end is excluded. An open end means the device is still active. |
+
+A database exclusion constraint prevents device windows in the same wave from overlapping. It uses the bundled PostgreSQL `btree_gist` extension for the wave comparison. A replacement can start at the exact instant the previous device ends. The private `replace_race_device` function closes the expected active window and opens the replacement in one transaction. It rejects a stale request and rolls back if the replacement cannot be inserted. The table enables row-level security. The migration revokes API-role access to the table and function while the sign-in policies are Planned.
+
+The [device tests](../supabase/tests/race_devices.sql) verify exact handoff timing, failed replacement rollback, stale request rejection, and overlap prevention.
+
+## Device finish evidence
+
+The [device evidence migration](../supabase/migrations/20261201180000_device_wave_events.sql) stores append-only reports in `device_wave_events`. Each report belongs to a phone registered for that wave.
+
+| Fields | Meaning |
+|---|---|
+| `client_id`, `race_id`, `device_id` | The write UUID deduplicates retries. The wave and device identify a registration. |
+| `kind`, `source` | A device may end or resume recording. A paper report is always an end count. |
+| `crossing_count`, `last_seq` | An end report includes the count, which may be zero. Device end reports include the last local sequence number. Paper reports need only the count. Resume reports carry neither. |
+| `captured_at_ms`, `received_at`, `entered_by` | Capture time is UTC epoch milliseconds and receipt time defaults to the database clock. The actor UUID identifies who entered the report. |
+
+The table keeps device and paper reports so the [planned comparison](designs/club-mvp-shadow-mode.md#success-criteria) can detect disagreement. Comparing a device report against its original crossings also requires capturing each original crossing's device sequence. The comparison and role policies are Planned. Row-level security is enabled and API-role grants are revoked.
+
+The [SQL tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs, and rejected writes.
+
 ## Crossing history
 
 The [crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) stores one row per version in `crossings`. Each version belongs to a wave through `race_id`. The database rejects updates, deletes and truncation. Corrections and deletions append versions. The browser and sync API are Planned.

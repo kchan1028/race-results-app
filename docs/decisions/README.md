@@ -42,6 +42,7 @@ Status: Proposed | Accepted | Rejected | Superseded by NNNN (<date>, <deciding r
 |---|---|---|
 | [0001](0001-stack.md) | Technology stack | Accepted (2026-11-30) |
 | [0002](0002-results-from-crossings.md) | Compute results from stored crossings | Accepted (2026-11-30) |
+| [0003](0003-freeze-shadow-results-on-server.md) | Freeze shadow results on the server | Accepted (2026-11-30) |
 
 ## Decision backlog
 
