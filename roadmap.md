@@ -15,6 +15,8 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
 | Append-only crossing history | Implemented | [Crossing migration and test](docs/data-model.md#crossing-history) |
 | Timing MVP (Phase 1) | Planned | |
+| Device finish evidence | Implemented | [Evidence migration and tests](docs/data-model.md#device-finish-evidence) |
+| Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Series and federation exports (Phase 1.5) | Planned | |
@@ -80,6 +82,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Add timing device windows and device finish evidence.
+1. Link device finish evidence to the phone’s crossing sequence.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.
