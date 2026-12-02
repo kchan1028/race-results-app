@@ -10,6 +10,7 @@ Status: Implemented (adopted 2026-11-30). How changes to Race Results App are te
 | Typecheck | `npm run typecheck` |
 | Isolated race schema tests | `scripts/test-race-schema.sh` (Docker) |
 | Fixture integrity | `node --test tests/fixtures/synthetic-races.test.mjs` |
+| Timing sync unit tests | `node --test tests/unit/timing-sync.test.mjs` |
 | Full test suite | `npm test` |
 | Full check (predeployment) | `npm run check` |
 | Browser tests for one file | `npx playwright test tests/e2e/<file>.spec.ts` |

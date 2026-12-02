@@ -28,6 +28,8 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |
 
+The [timing sync routine](../src/client/outbox/sync.ts) has [unit coverage](../tests/unit/timing-sync.test.mjs) for overlapping requests and lost acknowledgments.
+
 ## Constraints that are easy to miss
 
 - The agent instructions are local and untracked. The shipping script reads its settings from the main checkout.
