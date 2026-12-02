@@ -123,6 +123,7 @@ function sqlFiles(directory: string): string[] {
 }
 
 const migrations = sqlFiles('supabase/migrations');
+const seedRuns = ['supabase/seed.sql', 'supabase/seed.sql'];
 const schemaTests = sqlFiles('supabase/tests');
 
 function readJsonLines<T>(filePath: string): T[] {
@@ -189,16 +190,17 @@ function assertNoHostedCredentials(run: SchemaRun): void {
 }
 
 function assertSchemaPrepared(sqlCalls: SqlCall[], includeTests: boolean): void {
-  const expectedFiles = includeTests ? [...migrations, ...schemaTests] : migrations;
+  const transactionalFiles = includeTests ? [...migrations, ...seedRuns] : migrations;
+  const expectedFiles = includeTests ? [...transactionalFiles, ...schemaTests] : transactionalFiles;
   expect(sqlCalls).toHaveLength(1 + expectedFiles.length);
   expect(sqlCalls[0]?.args).toEqual(PSQL_PREFIX);
   expect(sqlCalls[0]?.stdin).toBe(ROLE_SQL);
 
   expectedFiles.forEach((file, index) => {
     const call = sqlCalls[index + 1];
-    const appliesMigration = index < migrations.length;
+    const usesTransaction = index < transactionalFiles.length;
     expect(call?.args).toEqual(
-      appliesMigration ? [...PSQL_PREFIX, '--single-transaction'] : PSQL_PREFIX,
+      usesTransaction ? [...PSQL_PREFIX, '--single-transaction'] : PSQL_PREFIX,
     );
     expect(call?.stdin).toBe(readFileSync(file, 'utf8'));
   });
@@ -287,11 +289,11 @@ test('type generation prints TypeScript from a loopback disposable database @smo
   assertNoHostedCredentials(run);
 });
 
-test('the default schema run stays network-isolated and applies schema tests @smoke', () => {
+test('the default schema run stays network-isolated and seeds twice before testing @smoke', () => {
   const run = runSchema([]);
 
   expect(run.status).toBe(0);
-  expect(run.stdout).toBe('PSQL_STDOUT\n'.repeat(1 + migrations.length + schemaTests.length));
+  expect(run.stdout).toBe('PSQL_STDOUT\n'.repeat(1 + migrations.length + seedRuns.length + schemaTests.length));
   expect(run.stderr).toBe('');
 
   const dockerRun = run.invocations.find((call) => call.cmd === 'docker' && call.args[0] === 'run');
