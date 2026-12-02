@@ -8,6 +8,8 @@ The Next.js scaffold serves the local home route. CI runs typechecking, fixture 
 
 For the private trial, [ADR 0003](decisions/0003-freeze-shadow-results-on-server.md) defines how the server freezes results before the official comparison.
 
+The browser’s [timing outbox](codebase-map.md) stores crossings and device events in IndexedDB. It reports a save after the write transaction completes and keeps writes in capture order. The console and sync caller are Planned.
+
 ## Constraints from the product brief
 
 - Live results in under 3 s, 2,000 concurrent spectators per event page ([quality requirements](../product.md#quality-requirements)).
