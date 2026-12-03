@@ -1,5 +1,6 @@
 // @covers supabase/migrations/20261201185000_crossing_device_sequence.sql
 // @covers supabase/migrations/20261202140000_compare_device_finish_reports.sql
+// @covers supabase/migrations/20261203113000_crossing_unresolved_sprint.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -10,6 +11,7 @@ import { expect, test } from '@playwright/test';
 const repoRoot = process.cwd();
 const sequenceMigration = '20261201185000_crossing_device_sequence.sql';
 const comparisonMigration = '20261202140000_compare_device_finish_reports.sql';
+const sprintMigration = '20261203113000_crossing_unresolved_sprint.sql';
 const waveStartMs = 1_901_808_000_000;
 
 // Each psql call is its own session, so the catcher has to be created there.
@@ -153,10 +155,82 @@ test.describe('crossing device sequence', () => {
     `);
     psql(readFileSync(path.join(repoRoot, 'supabase/migrations', sequenceMigration), 'utf8'));
     psql(readFileSync(path.join(repoRoot, 'supabase/migrations', comparisonMigration), 'utf8'));
+    psql(readFileSync(path.join(repoRoot, 'supabase/migrations', sprintMigration), 'utf8'));
   });
 
   test.afterAll(() => {
     if (containerId) docker(['stop', containerId]);
+  });
+
+  test('a sprint disposition appends a correction and a later bib assignment clears it @smoke', () => {
+    const crossingId = randomUUID();
+    const time = waveStartMs + 500;
+    const insert = (version: number, sprint: boolean, bib: number | null = null, source = 'manual') => `
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, unresolved_sprint
+      ) values (
+        '${crossingId}', ${version}, '${randomUUID()}', '${waveId}', ${bib}, ${time + version}, ${time},
+        0, '${source}', 'accepted', '${phoneId}', '${actorId}', ${sprint}
+      )
+    `;
+    const rejected = (statement: string) => `pg_temp.rejected($stmt$${statement}$stmt$)`;
+    const observed = JSON.parse(psql(`
+      begin;
+      ${rejectedFunction}
+      create temporary table invalid_sprints as select
+        ${rejected(insert(1, true))} as original,
+        ${rejected(insert(2, true, 101))} as with_bib,
+        ${rejected(insert(2, true, null, 'cv'))} as camera;
+      ${insert(1, false)};
+      ${insert(2, true)};
+      ${insert(3, false, 101)};
+      select json_build_object(
+        'legacy', (select unresolved_sprint from public.crossings where crossing_id = '${legacyCrossingId}'),
+        'rejections', (select row_to_json(invalid_sprints) from invalid_sprints),
+        'versions', (
+          select json_agg(json_build_array(version, bib, unresolved_sprint, crossed_at_ms) order by version)
+          from public.crossings where crossing_id = '${crossingId}'
+        )
+      )::text;
+      rollback;
+    `));
+
+    const invalid = { sqlstate: '23514', constraint: 'crossings_unresolved_sprint_correction' };
+    expect(observed).toEqual({
+      legacy: false,
+      rejections: { original: invalid, with_bib: invalid, camera: invalid },
+      versions: [[1, null, false, time], [2, null, true, time], [3, 101, false, time]],
+    });
+  });
+
+  test('a sprint flag is rejected on a deleted or not-accepted correction', () => {
+    const crossingId = randomUUID();
+    const time = waveStartMs + 700;
+    const correction = (state: string, deleted: boolean) => `
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, deleted, unresolved_sprint
+      ) values (
+        '${crossingId}', 2, '${randomUUID()}', '${waveId}', null, ${time + 2}, ${time},
+        0, 'manual', '${state}', '${phoneId}', '${actorId}', ${deleted}, true
+      )
+    `;
+    const rejected = (statement: string) => `pg_temp.rejected($stmt$${statement}$stmt$)`;
+    const observed = JSON.parse(psql(`
+      begin;
+      ${rejectedFunction}
+      select json_build_object(
+        'proposed', ${rejected(correction('proposed', false))},
+        'rejected', ${rejected(correction('rejected', false))},
+        'deleted', ${rejected(correction('accepted', true))},
+        'stored', (select count(*) from public.crossings where crossing_id = '${crossingId}')
+      )::text;
+      rollback;
+    `));
+
+    const invalid = { sqlstate: '23514', constraint: 'crossings_unresolved_sprint_correction' };
+    expect(observed).toEqual({ proposed: invalid, rejected: invalid, deleted: invalid, stored: 0 });
   });
 
   test('a finish report counts only that device and wave through the reported sequence @smoke', () => {

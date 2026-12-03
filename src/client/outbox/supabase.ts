@@ -21,6 +21,7 @@ const destinations = {
       operatorId: 'operator_id',
       mediaReference: 'media_reference',
       deleted: 'deleted',
+      unresolvedSprint: 'unresolved_sprint',
       insertBeforeCrossingId: 'insert_before_crossing_id',
       insertBeforeVersion: 'insert_before_version',
       deviceSeq: 'device_seq',

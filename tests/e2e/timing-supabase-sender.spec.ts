@@ -68,7 +68,8 @@ test('queued originals, corrections and finish reports map to insert-only reques
       clientId: 'correction-write', raceId: 'wave', kind: 'crossing', sequence: 78,
       payload: {
         crossingId: 'crossing', version: 2, source: 'manual', state: 'accepted',
-        deviceId: 'phone', capturedAtMs: 1_100, deleted: false,
+        deviceId: 'phone', operatorId: 'timer', capturedAtMs: 1_100, clockOffsetMs: -3,
+        bib: null, deleted: false, unresolvedSprint: true,
         confidence: 0.4, mediaReference: 'clip', insertBeforeCrossingId: 'anchor', insertBeforeVersion: 1,
       },
     },
@@ -108,8 +109,9 @@ test('queued originals, corrections and finish reports map to insert-only reques
       table: 'crossings', options: duplicateKey,
       row: {
         client_id: 'correction-write', race_id: 'wave', crossing_id: 'crossing', version: 2,
-        device_id: 'phone', source: 'manual', state: 'accepted', captured_at_ms: 1_100,
-        confidence: 0.4, media_reference: 'clip', deleted: false,
+        device_id: 'phone', operator_id: 'timer', source: 'manual', state: 'accepted',
+        captured_at_ms: 1_100, clock_offset_ms: -3, bib: null, deleted: false,
+        confidence: 0.4, media_reference: 'clip', unresolved_sprint: true,
         insert_before_crossing_id: 'anchor', insert_before_version: 1,
       },
     },
