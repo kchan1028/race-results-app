@@ -29,6 +29,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Criterium lap confirmation storage | Implemented | [Confirmation migration and tests](docs/data-model.md#criterium-lap-confirmations) |
 | Wave wrap-up readiness rules | Implemented | [Readiness tests](tests/unit/race-readiness.test.mjs) |
 | Crossing review selection | Implemented | [Result input tests](tests/unit/result-inputs.test.mjs) |
+| Unresolved sprint storage | Implemented | [Crossing history](docs/data-model.md#crossing-history) |
 | Live wave wrap-up evidence query | Implemented | [Database tests](supabase/tests/race_confirmations.sql) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Series and federation exports (Phase 1.5) | Planned | |
@@ -95,6 +96,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Use the operator check in timing-write access policies and connect the signed-in sync client. Save unresolved sprint dispositions and connect crossing review, the private evidence query and the remaining readiness inputs to wrap-up and freeze. Preserve the evidence used at freeze.
+1. Use the operator check in timing-write access policies and connect the signed-in sync client. Add the console action for unresolved sprints. Connect crossing review, the private evidence query and the remaining readiness inputs to wrap-up and freeze. Preserve the evidence used at freeze.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.
