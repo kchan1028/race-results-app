@@ -2,6 +2,7 @@
 // @covers supabase/migrations/20261202153000_event_staff_assignments.sql
 // @covers supabase/migrations/20261202160000_race_device_timers.sql
 // @covers supabase/migrations/20261202163000_timing_operator_identity.sql
+// @covers supabase/migrations/20261203100000_device_finish_evidence_status.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -269,6 +270,10 @@ test.describe('device finish evidence', () => {
 
   test('timer bindings and signed-in operator checks stay private', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/event_staff_assignments.sql'), 'utf8'));
+  });
+
+  test('device finish evidence handles paper counts and resumed devices', () => {
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/compare_device_finish_reports.sql'), 'utf8'));
   });
 
   test('a device binds only to a timer assigned to its event, and revocation keeps crossings @smoke', () => {
