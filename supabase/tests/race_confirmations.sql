@@ -12,6 +12,7 @@ declare
   rider_entry uuid;
   actor uuid := gen_random_uuid();
   confirmation uuid;
+  phone uuid := gen_random_uuid();
   start_ms bigint := 1901808000000;
 begin
   insert into public.organizations (name) values ('Fixture Club') returning id into club;
@@ -30,6 +31,23 @@ begin
   insert into public.entries (event_id, race_id, category_id, rider_id, bib)
   values (crit_event, wave, category, rider, 137) returning id into rider_entry;
 
+  if not exists (
+    select from timing_private.wave_wrap_up_evidence(wave)
+    where discipline = 'criterium' and gun_time_ms is null
+      and lap_confirmation = 'missing' and device_evidence = '[]'::jsonb
+  ) then
+    raise exception 'Expected empty wrap-up facts for a wave with only a scheduled start';
+  end if;
+
+  insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values
+    (wave, 1, start_ms + 100, 'starter_phone', actor),
+    (wave, 2, start_ms + 50, 'radio', actor);
+  insert into public.race_devices (race_id, device_id, role, active_from_ms)
+  values (wave, phone, 'primary', start_ms);
+  insert into public.device_wave_events (
+    client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+  ) values (gen_random_uuid(), wave, phone, 'end', 0, 0, start_ms + 500, 'device', actor);
+
   insert into public.entry_rulings (
     entry_id, version, client_id, kind, laps_down, source, made_by, made_at_ms
   ) values (rider_entry, 1, gen_random_uuid(), 'laps_down', 1, 'judge', actor, start_ms + 1000);
@@ -42,12 +60,21 @@ begin
     raise exception 'Expected the confirmation to preserve the reviewed ruling versions';
   end if;
 
+  if not exists (
+    select from timing_private.wave_wrap_up_evidence(wave)
+    where gun_time_ms = start_ms + 50 and lap_confirmation = 'current'
+      and device_evidence = jsonb_build_array(jsonb_build_object('device_id', phone, 'status', 'matched'))
+  ) then
+    raise exception 'Expected the latest gun time, current confirmation and matched phone evidence';
+  end if;
+
   insert into public.entry_rulings (entry_id, version, client_id, kind, source, made_by, made_at_ms)
   values (rider_entry, 2, gen_random_uuid(), 'clear', 'judge', actor, start_ms + 2000);
 
   if timing_private.current_ruling_watermark(wave) is distinct from jsonb_build_object(rider_entry::text, 2)
     or (select ruling_watermark from public.race_confirmations where id = confirmation)
         is distinct from jsonb_build_object(rider_entry::text, 1)
+    or (select lap_confirmation from timing_private.wave_wrap_up_evidence(wave)) is distinct from 'stale'
     or timing_private.current_ruling_watermark(road_wave) is distinct from '{}'::jsonb then
     raise exception 'A later ruling must make the recorded confirmation stale only for its own wave';
   end if;
@@ -66,6 +93,16 @@ begin
     where race_id = wave and ruling_watermark = jsonb_build_object(rider_entry::text, 2) and confirmed_at_ms > 0
   ) then
     raise exception 'Expected the updated rulings and a server-stamped confirmation time';
+  end if;
+
+  if (select lap_confirmation from timing_private.wave_wrap_up_evidence(wave)) is distinct from 'current'
+    or not exists (
+      select from timing_private.wave_wrap_up_evidence(road_wave)
+      where discipline = 'road' and gun_time_ms is null
+        and lap_confirmation = 'missing' and device_evidence = '[]'::jsonb
+    )
+    or exists (select from timing_private.wave_wrap_up_evidence(gen_random_uuid())) then
+    raise exception 'Expected a fresh confirmation and evidence limited to the requested wave';
   end if;
 
   begin
@@ -92,8 +129,9 @@ begin
       where has_table_privilege(role_name, 'public.race_confirmations',
                                 'select,insert,update,delete,truncate,references,trigger')
         or has_function_privilege(role_name, 'timing_private.current_ruling_watermark(uuid)', 'execute')
+        or has_function_privilege(role_name, 'timing_private.wave_wrap_up_evidence(uuid)', 'execute')
     ) then
-    raise exception 'Race confirmations and their watermark must remain private';
+    raise exception 'Race confirmations, ruling watermarks and wrap-up evidence must remain private';
   end if;
 end
 $$;

@@ -8,7 +8,7 @@ The Next.js scaffold serves the local home route. CI runs typechecking, fixture 
 
 For the private trial, [ADR 0003](decisions/0003-freeze-shadow-results-on-server.md) defines how the server freezes results before the official comparison.
 
-The [race readiness function](../src/shared/engine/race-readiness.ts) uses wave review facts to determine whether the checklist allows freezing. It reports live device completeness separately. The freeze route and wrap-up screen will load these facts and use the same function. Route authorization and frozen evidence storage are Planned.
+The [race readiness function](../src/shared/engine/race-readiness.ts) uses wave review facts to determine whether the checklist allows freezing. It reports live device completeness separately. The [private wave query](data-model.md#wave-wrap-up-evidence) supplies gun time, lap confirmation and device evidence. The freeze route and wrap-up screen will combine these facts with review and snapshot state before calling the readiness function. Route authorization and frozen evidence storage are Planned.
 
 The browser’s [timing outbox](codebase-map.md) stores crossings and device events in IndexedDB. It reports a save after the write transaction completes and keeps writes in capture order. When the browser queues an original manual capture, it saves the device sequence in the payload and keeps a record of the capture after acknowledgment. Those records supply the count and last sequence when the browser queues a device finish report.
 

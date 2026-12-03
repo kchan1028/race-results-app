@@ -4,6 +4,7 @@
 // @covers supabase/migrations/20261202163000_timing_operator_identity.sql
 // @covers supabase/migrations/20261203100000_device_finish_evidence_status.sql
 // @covers supabase/migrations/20261203103000_race_confirmations.sql
+// @covers supabase/migrations/20261203110000_wave_wrap_up_evidence.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -277,7 +278,7 @@ test.describe('device finish evidence', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/compare_device_finish_reports.sql'), 'utf8'));
   });
 
-  test('criterium sign-off rejects stale rulings and preserves confirmation history', () => {
+  test('wave wrap-up uses current evidence and preserves confirmation history', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/race_confirmations.sql'), 'utf8'));
   });
 
@@ -562,6 +563,78 @@ test.describe('device finish evidence', () => {
       rowSecurity: true,
       apiTableGrants: 0,
       timerIndex: expect.stringContaining('(event_id, timer_id)'),
+    });
+  });
+
+  test('wave wrap-up reports a road wave\'s latest gun time and each device\'s evidence in order @smoke', () => {
+    const start = waveStartMs + 14_400_000;
+    const [firstPhone, secondPhone] = [randomUUID(), randomUUID()].sort();
+
+    const observed = JSON.parse(psql(`
+      begin;
+      create temporary table wrap_fixture as
+      with club as (
+             select event.organization_id from public.events as event
+             join public.races as race on race.event_id = event.id
+             where race.id = '${waveId}'
+           ),
+           road_event as (
+             insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+             select organization_id, 'Fixture Hills', '2030-04-08', 'Fixture Ridge', 'America/Los_Angeles', 'road'
+             from club returning id
+           ),
+           road as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select id, 'Road wave', ${start}, 3 from road_event returning id
+           ),
+           crit as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select event_id, 'Unconfirmed crit', ${start}, 10 from public.races where id = '${waveId}'
+             returning id
+           )
+      select road.id as road_id, crit.id as crit_id from road, crit;
+
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      select road_id, v, gun, 'starter_phone', '${actorId}'
+      from wrap_fixture, (values (1, ${start + 900}), (2, ${start + 300}), (3, ${start + 600})) as s(v, gun)
+      order by v;
+
+      insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms)
+      select road_id, '${secondPhone}'::uuid, 'primary', ${start}::bigint, ${start + 10_000}::bigint from wrap_fixture
+      union all
+      select road_id, '${firstPhone}'::uuid, 'replacement', ${start + 10_000}, null from wrap_fixture
+      union all
+      select crit_id, '${firstPhone}'::uuid, 'primary', ${start}, null from wrap_fixture;
+
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      )
+      select gen_random_uuid(), road_id, '${secondPhone}', 'end', 0, 0, ${start + 5000}, 'device', '${actorId}'
+      from wrap_fixture;
+
+      select json_build_object(
+        'road', (select to_json(w) from timing_private.wave_wrap_up_evidence((select road_id from wrap_fixture)) as w),
+        'crit', (select to_json(w) from timing_private.wave_wrap_up_evidence((select crit_id from wrap_fixture)) as w)
+      )::text;
+      rollback;
+    `));
+
+    expect(observed).toEqual({
+      road: {
+        discipline: 'road',
+        gun_time_ms: start + 600,
+        lap_confirmation: 'missing',
+        device_evidence: [
+          { device_id: firstPhone, status: 'missing' },
+          { device_id: secondPhone, status: 'matched' },
+        ],
+      },
+      crit: {
+        discipline: 'criterium',
+        gun_time_ms: null,
+        lap_confirmation: 'missing',
+        device_evidence: [{ device_id: firstPhone, status: 'missing' }],
+      },
     });
   });
 });
