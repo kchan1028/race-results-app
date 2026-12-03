@@ -3,6 +3,7 @@
 // @covers supabase/migrations/20261202160000_race_device_timers.sql
 // @covers supabase/migrations/20261202163000_timing_operator_identity.sql
 // @covers supabase/migrations/20261203100000_device_finish_evidence_status.sql
+// @covers supabase/migrations/20261203103000_race_confirmations.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -274,6 +275,82 @@ test.describe('device finish evidence', () => {
 
   test('device finish evidence handles paper counts and resumed devices', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/compare_device_finish_reports.sql'), 'utf8'));
+  });
+
+  test('criterium sign-off rejects stale rulings and preserves confirmation history', () => {
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/race_confirmations.sql'), 'utf8'));
+  });
+
+  test('criterium sign-off needs an exact ruling watermark, a named observer, and cannot be truncated @smoke', () => {
+    const actor = randomUUID();
+    const observed = JSON.parse(psql(`
+      ${rejectedFunction}
+      create temporary table fixture as
+      with wave as (
+        insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+        select event_id, 'Sign-off wave', ${waveStartMs + 7_200_000}, 24 from public.races where id = '${waveId}'
+        returning id, event_id
+      ), category as (
+        insert into public.categories (race_id, name) select id, 'Sign-off A' from wave returning id
+      ), rider as (
+        insert into public.riders (name) values ('Sign-off Rider') returning id
+      ), entry as (
+        insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+        select wave.event_id, wave.id, category.id, rider.id, 912 from wave, category, rider
+        returning id, race_id
+      )
+      select entry.race_id as wave_id, entry.id as entry_id from entry;
+
+      create temporary table attempt (name text primary key, sqlstate text);
+      insert into attempt (name, sqlstate) values
+        ('emptyBeforeRulings', pg_temp.rejected(format($stmt$
+          insert into public.race_confirmations (race_id, observer_name, confirmed_by, ruling_watermark)
+          values (%L, 'Fixture Observer', '${actor}', '{}')
+        $stmt$, (select wave_id from fixture))));
+
+      insert into public.entry_rulings (entry_id, version, client_id, kind, laps_down, source, made_by, made_at_ms)
+      select entry_id, 1, gen_random_uuid(), 'laps_down', 1, 'judge', '${actor}', ${waveStartMs + 7_300_000}
+      from fixture;
+
+      insert into attempt (name, sqlstate)
+      select name, pg_temp.rejected(format($stmt$
+          insert into public.race_confirmations (race_id, kind, observer_name, confirmed_by, ruling_watermark)
+          values (%L, %L, %L, '${actor}', %L::jsonb)
+        $stmt$, wave_id, kind, observer, watermark))
+      from fixture cross join lateral (values
+        ('missingEntry', 'lap_exceptions', 'Fixture Observer', '{}'),
+        ('extraEntry', 'lap_exceptions', 'Fixture Observer',
+          jsonb_build_object(entry_id::text, 1, gen_random_uuid()::text, 1)::text),
+        ('blankObserver', 'lap_exceptions', '   ', jsonb_build_object(entry_id::text, 1)::text),
+        ('arrayWatermark', 'lap_exceptions', 'Fixture Observer', '[]'),
+        ('otherKind', 'finish_order', 'Fixture Observer', jsonb_build_object(entry_id::text, 1)::text),
+        ('current', 'lap_exceptions', 'Fixture Observer', jsonb_build_object(entry_id::text, 1)::text)
+      ) as cases(name, kind, observer, watermark);
+
+      insert into attempt (name, sqlstate) values
+        ('truncate', pg_temp.rejected($stmt$truncate public.race_confirmations$stmt$));
+
+      select json_build_object(
+        'attempts', (select json_object_agg(name, sqlstate) from attempt),
+        'confirmations', (
+          select count(*) from public.race_confirmations where race_id = (select wave_id from fixture)
+        )
+      )::text;
+    `));
+
+    expect(observed).toEqual({
+      attempts: {
+        emptyBeforeRulings: 'accepted',
+        missingEntry: '23514',
+        extraEntry: '23514',
+        blankObserver: '23514',
+        arrayWatermark: '23514',
+        otherKind: '23514',
+        current: 'accepted',
+        truncate: '55000',
+      },
+      confirmations: 2,
+    });
   });
 
   test('finish evidence status covers phone-only, paper-only and tied receipts, one row per device @smoke', () => {
