@@ -61,6 +61,7 @@ The requirements below describe the broader product. Phase 1.5 adds time trials,
 5. Lap counter view for criteriums: laps done per rider, laps to go, and who has been lapped.
 6. Works offline: crossings queue on the device and sync on reconnect, with no duplicates.
 7. Two-timer mode: a second device records the same finish independently as the backup timer. Only the primary device's crossings count toward results; backup crossings are stored for comparison, and the app flags any mismatch for the official, who fixes the primary record. Tested with both devices syncing the same finish: it counts once.
+8. For the club trial, flag crossings with no bib, bibs outside the wave, and measured crossings with the same bib within two seconds. Count each flagged crossing once. A timer can mark a crossing with no bib as an unresolved sprint to clear its flag. The result can be frozen only when no flags remain.
 
 ### Results (P0)
 

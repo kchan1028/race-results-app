@@ -1,10 +1,12 @@
 // @covers src/shared/engine/race-readiness.ts
+// @covers src/shared/engine/result-inputs.ts
 import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 import ts from 'typescript';
 
 import type { raceReadiness as RaceReadiness } from '../../src/shared/engine/race-readiness';
+import { selectCrossingsToFix } from '../../src/shared/engine/result-inputs';
 
 type Input = Parameters<typeof RaceReadiness>[0];
 
@@ -101,6 +103,24 @@ test('a single unfixed crossing blocks freeze and reports its count', () => {
   expect(result.steps.crossings).toBe('blocked');
   expect(result.freezeBlockers).toEqual(['crossings']);
   expect(result.crossingsToFix).toBe(1);
+});
+
+test('fixing a Mark clears the crossing blocker in wrap-up @smoke', () => {
+  const mark = {
+    crossing_id: 'mark',
+    race_id: 'wave',
+    version: 1,
+    bib: null,
+    state: 'accepted',
+    deleted: false,
+    crossed_at_ms: 1_901_808_010_000,
+  };
+  const waveBibs = new Set([101]);
+  const unfixed = selectCrossingsToFix('wave', waveBibs, [mark]);
+  const fixed = selectCrossingsToFix('wave', waveBibs, [mark, { ...mark, version: 2, bib: 101 }]);
+
+  expect(raceReadiness({ ...ready, crossingsToFix: unfixed.length }).freezeBlockers).toEqual(['crossings']);
+  expect(raceReadiness({ ...ready, crossingsToFix: fixed.length }).canFreeze).toBe(true);
 });
 
 test('a stale criterium lap confirmation blocks freeze as its own blocker', () => {
