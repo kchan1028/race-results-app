@@ -4,6 +4,7 @@
 // @covers supabase/migrations/20261202163000_timing_operator_identity.sql
 // @covers supabase/migrations/20261203100000_device_finish_evidence_status.sql
 // @covers supabase/migrations/20261203103000_race_confirmations.sql
+// @covers supabase/migrations/20261203110000_wave_wrap_up_evidence.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -277,7 +278,7 @@ test.describe('device finish evidence', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/compare_device_finish_reports.sql'), 'utf8'));
   });
 
-  test('criterium sign-off rejects stale rulings and preserves confirmation history', () => {
+  test('wave wrap-up uses current evidence and preserves confirmation history', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/race_confirmations.sql'), 'utf8'));
   });
 
