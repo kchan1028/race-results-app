@@ -204,6 +204,35 @@ test.describe('crossing device sequence', () => {
     });
   });
 
+  test('a sprint flag is rejected on a deleted or not-accepted correction', () => {
+    const crossingId = randomUUID();
+    const time = waveStartMs + 700;
+    const correction = (state: string, deleted: boolean) => `
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, deleted, unresolved_sprint
+      ) values (
+        '${crossingId}', 2, '${randomUUID()}', '${waveId}', null, ${time + 2}, ${time},
+        0, 'manual', '${state}', '${phoneId}', '${actorId}', ${deleted}, true
+      )
+    `;
+    const rejected = (statement: string) => `pg_temp.rejected($stmt$${statement}$stmt$)`;
+    const observed = JSON.parse(psql(`
+      begin;
+      ${rejectedFunction}
+      select json_build_object(
+        'proposed', ${rejected(correction('proposed', false))},
+        'rejected', ${rejected(correction('rejected', false))},
+        'deleted', ${rejected(correction('accepted', true))},
+        'stored', (select count(*) from public.crossings where crossing_id = '${crossingId}')
+      )::text;
+      rollback;
+    `));
+
+    const invalid = { sqlstate: '23514', constraint: 'crossings_unresolved_sprint_correction' };
+    expect(observed).toEqual({ proposed: invalid, rejected: invalid, deleted: invalid, stored: 0 });
+  });
+
   test('a finish report counts only that device and wave through the reported sequence @smoke', () => {
     const originalId = randomUUID();
     const laterId = randomUUID();
