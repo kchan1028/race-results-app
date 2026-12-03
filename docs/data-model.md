@@ -97,6 +97,10 @@ The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) 
 
 The database rejects updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The [ruling tests](../supabase/tests/entry_rulings.sql) cover same-lap pulls, corrections, retry IDs and access defaults.
 
+## Criterium lap confirmations
+
+The [confirmation migration](../supabase/migrations/20261203103000_race_confirmations.sql) adds `race_confirmations`. Each row records the observer, confirming account, server timestamp and the ruling versions reviewed for a criterium wave. The database rejects a confirmation if its ruling versions differ from the current versions. A later ruling leaves the earlier confirmation in history and makes it stale. API roles have no access. The [database tests](../supabase/tests/race_confirmations.sql) cover freshness, privacy and append-only history.
+
 ## Race start history
 
 The [race start migration](../supabase/migrations/20261201160000_race_start_history.sql) stores the actual start separately from the scheduled start.

@@ -26,6 +26,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Timing device binding storage | Implemented | [Binding migration and tests](docs/data-model.md#timing-device-bindings) |
 | Timing operator identity check | Implemented | [Private check and tests](docs/data-model.md#timing-device-bindings) |
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
+| Criterium lap confirmation storage | Implemented | [Confirmation migration and tests](docs/data-model.md#criterium-lap-confirmations) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |

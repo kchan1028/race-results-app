@@ -50,6 +50,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Timing console offline sync (Planned) | Lost or duplicated crossings, or a refused write removed from the queue | [Unit tests](../../tests/unit/timing-sync.test.mjs) for database field mapping, acknowledgments and retries with a simulated Supabase client. End-to-end sync with a signed-in client remains Planned. |
 | Crossing history | Rewritten history, duplicate retries or invalid placement references | Disposable Postgres test of version chains, retry IDs, append-only writes and unmeasured anchors |
 | Entry rulings | Same-lap pulls misordered, missing ruling details, or rewritten history | Disposable Postgres tests for pull order, version chains and append-only writes |
+| Criterium lap confirmations | A reviewer confirms stale rulings or changes an earlier sign-off | [Disposable Postgres tests](../../supabase/tests/race_confirmations.sql) for ruling versions, race discipline, permissions and append-only history |
 | Race start history | Scheduled start treated as actual or gun time overwritten | Disposable Postgres tests for source, version chain and append-only writes |
 | Race roster schema | Duplicate bibs on one day or entries linked to another event or wave | Disposable Postgres test with synthetic data |
 | Event staff assignments | Invalid staff links, stale assignments after account removal, or API access to private assignments | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) with synthetic accounts |

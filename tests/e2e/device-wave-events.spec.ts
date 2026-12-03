@@ -3,6 +3,7 @@
 // @covers supabase/migrations/20261202160000_race_device_timers.sql
 // @covers supabase/migrations/20261202163000_timing_operator_identity.sql
 // @covers supabase/migrations/20261203100000_device_finish_evidence_status.sql
+// @covers supabase/migrations/20261203103000_race_confirmations.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -274,6 +275,10 @@ test.describe('device finish evidence', () => {
 
   test('device finish evidence handles paper counts and resumed devices', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/compare_device_finish_reports.sql'), 'utf8'));
+  });
+
+  test('criterium sign-off rejects stale rulings and preserves confirmation history', () => {
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/race_confirmations.sql'), 'utf8'));
   });
 
   test('finish evidence status covers phone-only, paper-only and tied receipts, one row per device @smoke', () => {
