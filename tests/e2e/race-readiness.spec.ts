@@ -123,6 +123,57 @@ test('fixing a Mark clears the crossing blocker in wrap-up @smoke', () => {
   expect(raceReadiness({ ...ready, crossingsToFix: fixed.length }).canFreeze).toBe(true);
 });
 
+const crossingAt = (crossing_id: string, bib: number | null, crossed_at_ms: number | null) => ({
+  crossing_id,
+  race_id: 'wave',
+  version: 1,
+  bib,
+  state: 'accepted',
+  deleted: false,
+  crossed_at_ms,
+});
+
+test('a crossing for a bib outside the wave needs review and blocks freeze', () => {
+  const toFix = selectCrossingsToFix('wave', new Set([101]), [
+    crossingAt('known', 101, 1_901_808_010_000),
+    crossingAt('stranger', 999, 1_901_808_020_000),
+  ]);
+
+  expect(toFix.map(({ crossing_id }) => crossing_id)).toEqual(['stranger']);
+  expect(raceReadiness({ ...ready, crossingsToFix: toFix.length }).freezeBlockers).toEqual(['crossings']);
+});
+
+test('two crossings for one bib within two seconds are both flagged as a likely duplicate', () => {
+  const t = 1_901_808_010_000;
+  const toFix = selectCrossingsToFix('wave', new Set([101, 102]), [
+    crossingAt('b', 101, t + 2_000),
+    crossingAt('a', 101, t),
+    crossingAt('lap', 102, t),
+    crossingAt('lap-next', 102, t + 2_001),
+  ]);
+
+  expect(toFix.map(({ crossing_id }) => crossing_id)).toEqual(['a', 'b']);
+});
+
+test('an unresolved sprint Mark is not counted as a crossing to fix', () => {
+  const sprint = { ...crossingAt('sprint', null, 1_901_808_010_000), unresolved_sprint: true };
+  const toFix = selectCrossingsToFix('wave', new Set([101]), [sprint]);
+
+  expect(toFix).toEqual([]);
+  expect(raceReadiness({ ...ready, crossingsToFix: toFix.length }).canFreeze).toBe(true);
+});
+
+test('crossings from other races, rejected or deleted crossings never count toward the fix list', () => {
+  const toFix = selectCrossingsToFix('wave', new Set([101]), [
+    { ...crossingAt('other-race', null, 1), race_id: 'other-wave' },
+    { ...crossingAt('rejected', null, 2), state: 'rejected' },
+    crossingAt('deleted', null, 3),
+    { ...crossingAt('deleted', null, 3), version: 2, deleted: true },
+  ]);
+
+  expect(toFix).toEqual([]);
+});
+
 test('a stale criterium lap confirmation blocks freeze as its own blocker', () => {
   const result = raceReadiness({ ...ready, lapConfirmation: 'stale' });
 
