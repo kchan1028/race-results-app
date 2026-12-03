@@ -27,6 +27,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Timing operator identity check | Implemented | [Private check and tests](docs/data-model.md#timing-device-bindings) |
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
 | Criterium lap confirmation storage | Implemented | [Confirmation migration and tests](docs/data-model.md#criterium-lap-confirmations) |
+| Wave wrap-up readiness rules | Implemented | [Readiness tests](tests/unit/race-readiness.test.mjs) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
@@ -92,6 +93,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Use the operator check in timing-write access policies and connect the signed-in sync client. Connect device evidence status to wave readiness and preserve the evidence used at freeze.
+1. Use the operator check in timing-write access policies and connect the signed-in sync client. Wire the readiness rules into wrap-up and freeze, and preserve the evidence used at freeze.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.
