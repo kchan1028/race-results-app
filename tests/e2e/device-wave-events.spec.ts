@@ -2,6 +2,7 @@
 // @covers supabase/migrations/20261202153000_event_staff_assignments.sql
 // @covers supabase/migrations/20261202160000_race_device_timers.sql
 // @covers supabase/migrations/20261202163000_timing_operator_identity.sql
+// @covers supabase/migrations/20261203100000_device_finish_evidence_status.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -269,6 +270,100 @@ test.describe('device finish evidence', () => {
 
   test('timer bindings and signed-in operator checks stay private', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/event_staff_assignments.sql'), 'utf8'));
+  });
+
+  test('device finish evidence handles paper counts and resumed devices', () => {
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/compare_device_finish_reports.sql'), 'utf8'));
+  });
+
+  test('finish evidence status covers phone-only, paper-only and tied receipts, one row per device @smoke', () => {
+    const start = waveStartMs + 10_800_000;
+    const shortPhone = randomUUID();
+    const fullPhone = randomUUID();
+    const paperOnly = randomUUID();
+    const silent = randomUUID();
+    const tied = randomUUID();
+    const edited = randomUUID();
+    const crossing = (device: string, seq: string, at: number, crossingId = 'gen_random_uuid()', version = 1) =>
+      `(${crossingId}, ${version}, gen_random_uuid(), (select wave_id from status_fixture), ${at}, ${at},
+        0, 'manual', 'accepted', '${device}', '${actorId}', ${seq})`;
+    const report = (clientId: string, device: string, count: number, seq: string, at: number, source: string) =>
+      `('${clientId}', (select wave_id from status_fixture), '${device}', 'end', ${count}, ${seq}, ${at},
+        '${source}', '${actorId}', '2030-04-07 21:00:00+00')`;
+
+    const observed = JSON.parse(psql(`
+      begin;
+      create temporary table status_fixture as
+      with source as (select event_id from public.races where id = '${waveId}'),
+           new_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select event_id, 'Status wave', ${start}, 10 from source returning id
+           ),
+           empty_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select event_id, 'Empty wave', ${start + 3_600_000}, 10 from source returning id
+           )
+      select new_wave.id as wave_id, empty_wave.id as empty_wave_id from new_wave, empty_wave;
+
+      insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms)
+      select wave_id, device, case when slot = 1 then 'primary' else 'replacement' end,
+             ${start}::bigint + (slot - 1) * 10000, case when slot < 5 then ${start}::bigint + slot * 10000 end
+      from status_fixture,
+        unnest(array['${shortPhone}', '${fullPhone}', '${paperOnly}', '${silent}', '${tied}']::uuid[])
+          with ordinality as devices(device, slot);
+
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq
+      ) values
+        ${crossing(shortPhone, '1', start + 1000)},
+        ${crossing(fullPhone, '1', start + 1000)},
+        ${crossing(fullPhone, '2', start + 2000)},
+        ${crossing(paperOnly, '1', start + 1000, `'${edited}'`)},
+        ${crossing(paperOnly, 'null', start + 3000, `'${edited}'`, 2)},
+        ${crossing(tied, '1', start + 1000)};
+
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by, received_at
+      ) values
+        ${report(randomUUID(), shortPhone, 2, '2', start + 5000, 'device')},
+        ${report(randomUUID(), fullPhone, 2, '2', start + 5000, 'device')},
+        ${report(randomUUID(), paperOnly, 1, 'null', start + 5000, 'paper')},
+        ${report('00000000-0000-4000-8000-000000000001', tied, 5, 'null', start + 5000, 'paper')},
+        ${report('ffffffff-ffff-4fff-8fff-ffffffffffff', tied, 1, 'null', start + 6000, 'paper')};
+
+      select json_build_object(
+        'statuses', (
+          select json_object_agg(device_id, status)
+          from timing_private.device_finish_evidence_status((select wave_id from status_fixture))
+        ),
+        'rows', (
+          select count(*) from timing_private.device_finish_evidence_status((select wave_id from status_fixture))
+        ),
+        'emptyWaveRows', (
+          select count(*) from timing_private.device_finish_evidence_status((select empty_wave_id from status_fixture))
+        ),
+        'apiFunctionExecute', (
+          select count(*)
+          from (values ('anon'), ('authenticated'), ('service_role')) as roles(role_name)
+          where has_function_privilege(role_name, 'timing_private.device_finish_evidence_status(uuid)', 'execute')
+        )
+      )::text;
+      rollback;
+    `));
+
+    expect(observed).toEqual({
+      statuses: {
+        [shortPhone]: 'count_mismatch',
+        [fullPhone]: 'matched',
+        [paperOnly]: 'matched',
+        [silent]: 'missing',
+        [tied]: 'matched',
+      },
+      rows: 5,
+      emptyWaveRows: 0,
+      apiFunctionExecute: 0,
+    });
   });
 
   test('a device binds only to a timer assigned to its event, and revocation keeps crossings @smoke', () => {

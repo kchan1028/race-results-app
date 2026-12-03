@@ -19,6 +19,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Device finish evidence | Implemented | [Evidence migration and tests](docs/data-model.md#device-finish-evidence) |
 | Device finish report queuing | Implemented | [Browser outbox tests](tests/e2e/timing-outbox.spec.ts) |
 | Stored device finish report comparison | Implemented | [Database comparison and tests](docs/data-model.md#device-finish-evidence) |
+| Live device finish evidence status | Implemented | [Evidence rules and tests](docs/data-model.md#device-finish-evidence) |
 | Supabase timing write adapter | Implemented | [Mapping and retry tests](tests/unit/timing-sync.test.mjs) |
 | Crossing device sequence storage | Implemented | [Device sequence schema and browser outbox](docs/data-model.md#crossing-device-sequence) |
 | Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
@@ -90,6 +91,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Use the operator check in timing-write access policies and connect the signed-in sync client. Use device and paper reports in the wave readiness and snapshot checks.
+1. Use the operator check in timing-write access policies and connect the signed-in sync client. Connect device evidence status to wave readiness and preserve the evidence used at freeze.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Add the automated finish scenario to the console’s Playwright tests.
