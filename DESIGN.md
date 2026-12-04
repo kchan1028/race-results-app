@@ -4,7 +4,7 @@ Status: Proposed (2026-11-30). Set the direction with the `awesome-design` and `
 
 ## Overview
 
-The local home page uses a light background, high-contrast text and the system typeface. Console tokens and components are Planned.
+The home page and the [staff sign-in](src/app/sign-in/page.tsx) use the minimal token set below, defined once in [globals.css](src/app/globals.css). The project owner chose minimal tokens on 2026-12-04, to be refined when the console is designed. Console components are Planned.
 
 ## Approved constraints
 
@@ -19,12 +19,27 @@ Approved by the project owner on 2026-11-30 in the design review of the [club MV
 
 ## Colors
 
-Not set.
+| Token | Value | Use |
+|---|---|---|
+| `--color-bg` | `#f7f8f5` | Page background |
+| `--color-surface` | `#ffffff` | Inputs |
+| `--color-text` | `#172522` | Body text |
+| `--color-muted` | `#46544f` | Hints (about 7:1 on the background) |
+| `--color-border` | `#6b7773` | Input borders (at least 3:1) |
+| `--color-accent`, `--color-accent-strong` | `#0b5d4b`, `#084a3c` | Primary buttons and links; hover |
+| `--color-error` | `#a4161a` | Errors, always with the word "Error:" |
+| `--color-focus` | `#1d4ed8` | 3 px focus outline |
 
 ## Typography
 
-Not set.
+System font stack (`--font-body`), weights 400 and 600 only. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem with tabular numerals for codes and numbers (`.numeric`).
+
+## Spacing and size
+
+Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). Radius 0.5rem. Touch targets at least `--target-min` (44px); console controls `--target-console` (56px).
 
 ## Components
 
-Not set.
+- **Button:** filled accent for the main action, `.secondary` outline for the rest. Disabled while a request runs, with the label saying what is happening ("Sending…").
+- **Field:** visible label above, hint below linked with `aria-describedby`.
+- **Status line:** one `role="status"` line under a form for progress and errors.

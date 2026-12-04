@@ -37,7 +37,7 @@ The [device tests](../supabase/tests/race_devices.sql) verify exact handoff timi
 
 ### Timing device bindings
 
-The [device binding migration](../supabase/migrations/20261202160000_race_device_timers.sql) adds `race_device_timers`. A privileged database caller can link a registered device in a wave to one timer. The event must match the wave, and the account must hold the timer assignment for that event. Removing the assignment or device registration removes the binding. Crossings and their recorded operator IDs stay in history. API roles have no access to the binding table. The [assignment and binding tests](../supabase/tests/event_staff_assignments.sql) verify those rules.
+The [device binding migration](../supabase/migrations/20261202160000_race_device_timers.sql) adds `race_device_timers`. A privileged database caller can link a registered device in a wave to one timer. The event must match the wave, and the account must hold the timer assignment for that event. Removing the assignment or device registration removes the binding. Crossings and their recorded operator IDs stay in history. API roles have no access to the binding table. The [timing assignment query](../supabase/migrations/20261204130000_timing_console_assignments.sql) lets each signed-in timer load their own wave and device assignments whose windows have no end time. It returns event and wave names and the beginning of each device window. The [policy tests](../supabase/tests/timing_write_policies.sql) verify what each caller can see. The [assignment and binding tests](../supabase/tests/event_staff_assignments.sql) verify those rules.
 
 The [operator check](../supabase/migrations/20261202163000_timing_operator_identity.sql) requires the signed-in account ID and the operator ID on a write to match the timer bound to that wave and device. A session without an account or a write without a matching binding fails the check. The function runs with its owner’s privileges so policies can read bindings, and only the signed-in role can execute it.
 
@@ -92,6 +92,10 @@ The [device-sequence migration](../supabase/migrations/20261201185000_crossing_d
 
 A finish report covers that device's original captures in that wave through the reported sequence. Corrections leave that count intact. The [browser outbox](../src/client/outbox/index.ts) numbers original manual captures from 1 for each device and wave. The [Supabase sender](../src/client/outbox/supabase.ts) maps the saved `deviceSeq` to `device_seq` on every attempt. Signed-in writes remain Planned. The [SQL tests](../supabase/tests/crossing_device_sequence.sql) check the sequence limit and scope.
 
+### Official placements
+
+The [placement migration](../supabase/migrations/20261204132000_official_video_placement.sql) lets an assigned official append an unmeasured finish crossing for a rider in the wave. The placement references the current version of a measured crossing and records the evidence source in `placement_evidence` (`video` or `judge`). A retry with the same write ID and input returns the existing placement. Official placements carry no device sequence.
+
 ## Entry rulings
 
 The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) stores corrections and lap exceptions in `entry_rulings`. Each ruling belongs to a roster entry, including riders who did not start. Writes are append-only. The results engine will use the latest version per entry.
@@ -114,6 +118,10 @@ The [confirmation migration](../supabase/migrations/20261203103000_race_confirma
 
 The [private query](../supabase/migrations/20261203110000_wave_wrap_up_evidence.sql) returns the wave discipline, latest recorded gun time, criterium confirmation status and each registered device’s finish evidence status. It returns no row for an unknown wave. API roles cannot call it. The [database tests](../supabase/tests/race_confirmations.sql) cover missing evidence, corrected gun times, confirmation freshness and wave isolation.
 
+The [official review query](../supabase/migrations/20261204133000_official_wave_review.sql) adds the wave’s bibs and crossing versions to those facts for an official assigned to the event. This is a live view used for corrections and readiness checks.
+
+The [private freeze query](../supabase/migrations/20261204135000_read_freeze_inputs.sql) assembles the selected wave’s roster, latest crossing and ruling versions, start, lap confirmation, and device windows. It checks the supplied official’s event assignment. API accounts cannot execute the query.
+
 ## Race start history
 
 The [race start migration](../supabase/migrations/20261201160000_race_start_history.sql) stores the actual start separately from the scheduled start.
@@ -124,4 +132,10 @@ The [race start migration](../supabase/migrations/20261201160000_race_start_hist
 | `gun_ms` | Actual start in UTC epoch milliseconds. |
 | `source`, `entered_by` | Evidence came from the starter's phone or a radio call. The actor is recorded as a UUID. Actor authorization comes with the access policies. |
 
-The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The planned snapshot will reference the version it used. The [SQL tests](../supabase/tests/race_start_history.sql) check start corrections and the evidence source.
+The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. Each snapshot references the gun time version it used. The [SQL tests](../supabase/tests/race_start_history.sql) check start corrections and the evidence source.
+
+## Frozen result snapshots
+
+The [snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) adds `result_snapshots`. Each wave has a series of immutable rows keyed by `(race_id, seq)`. A row records the official, freeze time in UTC epoch milliseconds, engine version, gun time version, crossing and ruling version maps, optional lap confirmation, whether official results were already loaded, and device evidence at freeze.
+
+An insert copies the wave’s entry IDs, rider IDs, category IDs and bibs into `scoring_roster`, ordered by bib. Live roster edits cannot change that copy. The gun time version and any confirmation must belong to the same wave. API roles have no direct table access. The server freeze route and snapshot comparison remain Planned. The [snapshot tests](../supabase/tests/result_snapshots.sql) cover roster isolation, later edits, and append-only history.

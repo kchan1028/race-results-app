@@ -6,6 +6,7 @@
 // @covers supabase/migrations/20261203100000_device_finish_evidence_status.sql
 // @covers supabase/migrations/20261203103000_race_confirmations.sql
 // @covers supabase/migrations/20261203110000_wave_wrap_up_evidence.sql
+// @covers supabase/migrations/20261204133000_official_wave_review.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -334,7 +335,7 @@ test.describe('device finish evidence', () => {
       ) as cases(name, kind, observer, watermark);
 
       insert into attempt (name, sqlstate) values
-        ('truncate', pg_temp.rejected($stmt$truncate public.race_confirmations$stmt$));
+        ('truncate', pg_temp.rejected($stmt$truncate public.race_confirmations cascade$stmt$));
 
       select json_build_object(
         'attempts', (select json_object_agg(name, sqlstate) from attempt),
@@ -640,6 +641,523 @@ test.describe('device finish evidence', () => {
         lap_confirmation: 'missing',
         device_evidence: [{ device_id: firstPhone, status: 'missing' }],
       },
+    });
+  });
+
+  test('an assigned official loads that wave\'s bibs, crossing versions and wrap-up facts @smoke', () => {
+    const official = randomUUID();
+    const timer = randomUUID();
+    const otherOfficial = randomUUID();
+    const phone = randomUUID();
+    const crossingId = randomUUID();
+    const otherCrossingId = randomUUID();
+    const start = waveStartMs + 18_000_000;
+
+    const observed = JSON.parse(psql(`
+      begin;
+      insert into auth.users (id) values ('${official}'), ('${timer}'), ('${otherOfficial}');
+
+      create temporary table review_fixture as
+      with club as (
+             select event.organization_id, event.id as event_id
+             from public.events as event
+             join public.races as race on race.event_id = event.id
+             where race.id = '${waveId}'
+           ),
+           other_event as (
+             insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+             select organization_id, 'Other Official Day', '2030-04-09', 'Fixture Park', 'America/Los_Angeles', 'criterium'
+             from club returning id
+           ),
+           review_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select event_id, 'Official review wave', ${start}, 8 from club returning id, event_id
+           ),
+           other_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select id, 'Other official wave', ${start}, 8 from other_event returning id, event_id
+           )
+      select review_wave.id as wave_id, review_wave.event_id,
+             other_wave.id as other_wave_id, other_wave.event_id as other_event_id
+      from review_wave, other_wave;
+
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      select wave_id, version, gun, 'starter_phone', '${official}'
+      from review_fixture, (values (1, ${start + 900}), (2, ${start + 600})) as starts(version, gun)
+      order by version;
+
+      create temporary table review_riders as
+      with inserted as (
+        insert into public.riders (name) values
+          ('Official Review Four'), ('Official Review Twelve'), ('Official Review Other')
+        returning id, name
+      )
+      select id, name from inserted;
+
+      insert into public.categories (race_id, name)
+      select wave_id, 'Review A' from review_fixture
+      union all select other_wave_id, 'Other A' from review_fixture;
+
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select fixture.event_id, fixture.wave_id, category.id, rider.id, bibs.bib
+      from review_fixture as fixture
+      join public.categories as category on category.race_id = fixture.wave_id
+      join review_riders as rider on true
+      join (values ('Official Review Four', 4), ('Official Review Twelve', 12)) as bibs(rider_name, bib)
+        on bibs.rider_name = rider.name
+      union all
+      select fixture.other_event_id, fixture.other_wave_id, category.id, rider.id, 1
+      from review_fixture as fixture
+      join public.categories as category on category.race_id = fixture.other_wave_id
+      join review_riders as rider on rider.name = 'Official Review Other';
+
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values
+        ('${crossingId}', 1, gen_random_uuid(), (select wave_id from review_fixture), 4,
+          ${start + 1000}, ${start + 1000}, 0, 'manual', 'accepted', '${phone}', '${timer}'),
+        ('${otherCrossingId}', 1, gen_random_uuid(), (select other_wave_id from review_fixture), 1,
+          ${start + 1000}, ${start + 1000}, 0, 'manual', 'accepted', '${phone}', '${timer}');
+
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, deleted
+      ) values (
+        '${crossingId}', 2, gen_random_uuid(), (select wave_id from review_fixture), 12,
+        ${start + 1200}, ${start + 1100}, 0, 'manual', 'accepted', '${phone}', '${timer}', true
+      );
+
+      insert into public.event_staff_assignments (event_id, user_id, role)
+      select event_id, '${official}'::uuid, 'official' from review_fixture
+      union all select event_id, '${timer}'::uuid, 'timer' from review_fixture
+      union all select other_event_id, '${otherOfficial}'::uuid, 'official' from review_fixture;
+
+      do $$
+      begin
+        perform set_config('fixture.review_wave', (select wave_id::text from review_fixture), true);
+        perform set_config('fixture.review_other_wave', (select other_wave_id::text from review_fixture), true);
+        perform set_config('fixture.review_privileges', (
+          select json_build_object(
+            'anon', has_function_privilege('anon', 'public.load_official_wave_review(uuid)', 'execute'),
+            'public', has_function_privilege('public', 'public.load_official_wave_review(uuid)', 'execute'),
+            'serviceRole', has_function_privilege('service_role', 'public.load_official_wave_review(uuid)', 'execute'),
+            'authenticated', has_function_privilege('authenticated', 'public.load_official_wave_review(uuid)', 'execute')
+          )::text
+        ), true);
+      end
+      $$;
+
+      set local role authenticated;
+
+      do $$
+      declare
+        wave uuid := current_setting('fixture.review_wave')::uuid;
+        other_wave uuid := current_setting('fixture.review_other_wave')::uuid;
+        rows jsonb;
+        payload jsonb := jsonb_build_object(
+          'privileges', current_setting('fixture.review_privileges')::jsonb
+        );
+      begin
+        perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid())::text, true);
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(wave) as review;
+        payload := payload || jsonb_build_object('unassigned', rows);
+
+        perform set_config('request.jwt.claims', json_build_object('sub', '${timer}')::text, true);
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(wave) as review;
+        payload := payload || jsonb_build_object('timer', rows);
+
+        perform set_config('request.jwt.claims', json_build_object('sub', '${otherOfficial}')::text, true);
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(wave) as review;
+        payload := payload || jsonb_build_object('otherOfficial', rows);
+
+        perform set_config('request.jwt.claims', '{}', true);
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(wave) as review;
+        payload := payload || jsonb_build_object('signedOut', rows);
+
+        perform set_config('request.jwt.claims', json_build_object('sub', '${official}')::text, true);
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(gen_random_uuid()) as review;
+        payload := payload || jsonb_build_object('unknownWave', rows);
+
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(other_wave) as review;
+        payload := payload || jsonb_build_object('otherWave', rows);
+
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(wave) as review;
+        payload := payload || jsonb_build_object('official', rows, 'waveId', wave);
+
+        perform set_config('fixture.official_review', payload::text, true);
+      end
+      $$;
+
+      reset role;
+      select current_setting('fixture.official_review');
+      rollback;
+    `));
+
+    const reviewWaveId = observed.waveId;
+    expect(observed).toEqual({
+      privileges: { anon: false, public: false, serviceRole: false, authenticated: true },
+      unassigned: [],
+      timer: [],
+      otherOfficial: [],
+      signedOut: [],
+      unknownWave: [],
+      otherWave: [],
+      waveId: reviewWaveId,
+      official: [{
+        discipline: 'criterium',
+        gun_time_ms: start + 600,
+        lap_confirmation: 'missing',
+        device_evidence: [],
+        wave_bibs: [4, 12],
+        crossings: [
+          {
+            race_id: reviewWaveId,
+            crossing_id: crossingId,
+            version: 1,
+            bib: 4,
+            crossed_at_ms: start + 1000,
+            captured_at_ms: start + 1000,
+            unresolved_sprint: false,
+            state: 'accepted',
+            deleted: false,
+            insert_before_crossing_id: null,
+          },
+          {
+            race_id: reviewWaveId,
+            crossing_id: crossingId,
+            version: 2,
+            bib: 12,
+            crossed_at_ms: start + 1100,
+            captured_at_ms: start + 1200,
+            unresolved_sprint: false,
+            state: 'accepted',
+            deleted: true,
+            insert_before_crossing_id: null,
+          },
+        ],
+      }],
+    });
+  });
+
+  test('the same account sees confirmed and road waves it officials, and not a wave it only times', () => {
+    const reviewer = randomUUID();
+    const phone = randomUUID();
+    const [lowCrossingId, highCrossingId] = [randomUUID(), randomUUID()].sort();
+    const placementId = randomUUID();
+    const roadCrossingId = randomUUID();
+    const timedCrossingId = randomUUID();
+    const start = waveStartMs + 21_600_000;
+
+    const observed = JSON.parse(psql(`
+      begin;
+      insert into auth.users (id) values ('${reviewer}');
+
+      create temporary table review_scope as
+      with club as (
+             select event.organization_id
+             from public.events as event
+             join public.races as race on race.event_id = event.id
+             where race.id = '${waveId}'
+           ),
+           crit_event as (
+             insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+             select organization_id, 'Official Confirmed Day', '2030-04-10', 'Fixture Park', 'America/Los_Angeles', 'criterium'
+             from club returning id
+           ),
+           road_event as (
+             insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+             select organization_id, 'Official Road Day', '2030-04-11', 'Fixture Ridge', 'America/Los_Angeles', 'road'
+             from club returning id
+           ),
+           timed_event as (
+             insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+             select organization_id, 'Timed Only Day', '2030-04-12', 'Fixture Loop', 'America/Los_Angeles', 'criterium'
+             from club returning id
+           ),
+           confirmed_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select id, 'Confirmed review wave', ${start}, 8 from crit_event returning id, event_id
+           ),
+           empty_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select id, 'Empty review wave', ${start + 3_600_000}, 8 from crit_event returning id
+           ),
+           road_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select id, 'Official road wave', ${start}, 1 from road_event returning id, event_id
+           ),
+           timed_wave as (
+             insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+             select id, 'Timer only wave', ${start}, 6 from timed_event returning id, event_id
+           )
+      select confirmed_wave.id as confirmed_id, confirmed_wave.event_id as crit_event_id,
+             empty_wave.id as empty_id,
+             road_wave.id as road_id, road_wave.event_id as road_event_id,
+             timed_wave.id as timed_id, timed_wave.event_id as timed_event_id
+      from confirmed_wave, empty_wave, road_wave, timed_wave;
+
+      insert into public.event_staff_assignments (event_id, user_id, role)
+      select crit_event_id, '${reviewer}'::uuid, 'official' from review_scope
+      union all select crit_event_id, '${reviewer}'::uuid, 'timer' from review_scope
+      union all select road_event_id, '${reviewer}'::uuid, 'official' from review_scope
+      union all select timed_event_id, '${reviewer}'::uuid, 'timer' from review_scope;
+
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      select confirmed_id, version, gun, 'starter_phone', '${reviewer}'
+      from review_scope, (values (1, ${start + 900}), (2, ${start + 250})) as starts(version, gun)
+      order by version;
+
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      select road_id, 1, ${start + 40}, 'radio', '${reviewer}' from review_scope;
+
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      select confirmed_id, '${phone}', 'primary', ${start} from review_scope;
+
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      )
+      select gen_random_uuid(), confirmed_id, '${phone}', 'end', 0, 0, ${start + 5000}, 'device', '${reviewer}'
+      from review_scope;
+
+      create temporary table review_riders as
+      with inserted as (
+        insert into public.riders (name) values
+          ('Review Bib Three'), ('Review Bib Twenty'), ('Review Road Bib'), ('Review Timed Bib')
+        returning id, name
+      )
+      select id, name from inserted;
+
+      insert into public.categories (race_id, name)
+      select confirmed_id, 'Review A' from review_scope
+      union all select road_id, 'Road A' from review_scope
+      union all select timed_id, 'Timed A' from review_scope;
+
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select scope.crit_event_id, scope.confirmed_id, category.id, rider.id, bibs.bib
+      from review_scope as scope
+      join public.categories as category on category.race_id = scope.confirmed_id
+      join review_riders as rider on true
+      join (values ('Review Bib Twenty', 20), ('Review Bib Three', 3)) as bibs(rider_name, bib)
+        on bibs.rider_name = rider.name
+      union all
+      select scope.road_event_id, scope.road_id, category.id, rider.id, 8
+      from review_scope as scope
+      join public.categories as category on category.race_id = scope.road_id
+      join review_riders as rider on rider.name = 'Review Road Bib'
+      union all
+      select scope.timed_event_id, scope.timed_id, category.id, rider.id, 99
+      from review_scope as scope
+      join public.categories as category on category.race_id = scope.timed_id
+      join review_riders as rider on rider.name = 'Review Timed Bib';
+
+      insert into public.entry_rulings (entry_id, version, client_id, kind, laps_down, source, made_by, made_at_ms)
+      select entry.id, 1, gen_random_uuid(), 'laps_down', 1, 'judge', '${reviewer}', ${start + 1000}
+      from public.entries as entry
+      join review_scope as scope on entry.race_id = scope.confirmed_id
+      where entry.bib = 3;
+
+      insert into public.race_confirmations (race_id, observer_name, confirmed_by, ruling_watermark)
+      select scope.confirmed_id, 'Fixture Observer', '${reviewer}', jsonb_build_object(entry.id::text, 1)
+      from review_scope as scope
+      join public.entries as entry on entry.race_id = scope.confirmed_id and entry.bib = 3;
+
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      )
+      select measured.crossing_id, 1, gen_random_uuid(), scope.confirmed_id, measured.bib,
+        measured.captured, measured.crossed, 0, 'manual', 'accepted', '${phone}', '${reviewer}'
+      from review_scope as scope
+      cross join (values
+        ('${lowCrossingId}'::uuid, 3, ${start + 1000}::bigint, ${start + 1000}::bigint),
+        ('${highCrossingId}'::uuid, 20, ${start + 2000}::bigint, ${start + 2000}::bigint)
+      ) as measured(crossing_id, bib, captured, crossed);
+
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, unresolved_sprint
+      )
+      select '${highCrossingId}', 2, gen_random_uuid(), confirmed_id, null, ${start + 2100}, ${start + 2000},
+        0, 'manual', 'accepted', '${phone}', '${reviewer}', true
+      from review_scope;
+
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id,
+        insert_before_crossing_id, insert_before_version
+      )
+      select '${placementId}', 1, gen_random_uuid(), confirmed_id, 3, ${start + 2200},
+        0, 'manual', 'accepted', '${phone}', '${reviewer}', '${lowCrossingId}', 1
+      from review_scope;
+
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      )
+      select '${roadCrossingId}'::uuid, 1, gen_random_uuid(), road_id, 8, ${start + 3000}::bigint, ${start + 3000}::bigint,
+        0, 'manual', 'accepted', '${phone}'::uuid, '${reviewer}'::uuid
+      from review_scope
+      union all
+      select '${timedCrossingId}'::uuid, 1, gen_random_uuid(), timed_id, 99, ${start + 3000}::bigint, ${start + 3000}::bigint,
+        0, 'manual', 'accepted', '${phone}'::uuid, '${reviewer}'::uuid
+      from review_scope;
+
+      do $$
+      begin
+        perform set_config('fixture.confirmed_wave', (select confirmed_id::text from review_scope), true);
+        perform set_config('fixture.empty_wave', (select empty_id::text from review_scope), true);
+        perform set_config('fixture.road_wave', (select road_id::text from review_scope), true);
+        perform set_config('fixture.timed_wave', (select timed_id::text from review_scope), true);
+      end
+      $$;
+
+      set local role authenticated;
+
+      do $$
+      declare
+        confirmed uuid := current_setting('fixture.confirmed_wave')::uuid;
+        empty_wave uuid := current_setting('fixture.empty_wave')::uuid;
+        road uuid := current_setting('fixture.road_wave')::uuid;
+        timed uuid := current_setting('fixture.timed_wave')::uuid;
+        rows jsonb;
+        payload jsonb := jsonb_build_object(
+          'confirmedId', confirmed,
+          'emptyId', empty_wave,
+          'roadId', road,
+          'timedId', timed
+        );
+      begin
+        perform set_config('request.jwt.claims', json_build_object('sub', '${reviewer}')::text, true);
+
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(confirmed) as review;
+        payload := payload || jsonb_build_object('confirmed', rows);
+
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(empty_wave) as review;
+        payload := payload || jsonb_build_object('empty', rows);
+
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(road) as review;
+        payload := payload || jsonb_build_object('road', rows);
+
+        select coalesce(jsonb_agg(to_jsonb(review)), '[]'::jsonb) into rows
+        from public.load_official_wave_review(timed) as review;
+        payload := payload || jsonb_build_object('timedOnly', rows);
+
+        perform set_config('fixture.official_review_scope', payload::text, true);
+      end
+      $$;
+
+      reset role;
+      select current_setting('fixture.official_review_scope');
+      rollback;
+    `));
+
+    const confirmedId = observed.confirmedId;
+    const roadId = observed.roadId;
+    const confirmedCrossings = [
+      {
+        race_id: confirmedId,
+        crossing_id: lowCrossingId,
+        version: 1,
+        bib: 3,
+        crossed_at_ms: start + 1000,
+        captured_at_ms: start + 1000,
+        unresolved_sprint: false,
+        state: 'accepted',
+        deleted: false,
+        insert_before_crossing_id: null,
+      },
+      {
+        race_id: confirmedId,
+        crossing_id: highCrossingId,
+        version: 1,
+        bib: 20,
+        crossed_at_ms: start + 2000,
+        captured_at_ms: start + 2000,
+        unresolved_sprint: false,
+        state: 'accepted',
+        deleted: false,
+        insert_before_crossing_id: null,
+      },
+      {
+        race_id: confirmedId,
+        crossing_id: highCrossingId,
+        version: 2,
+        bib: null,
+        crossed_at_ms: start + 2000,
+        captured_at_ms: start + 2100,
+        unresolved_sprint: true,
+        state: 'accepted',
+        deleted: false,
+        insert_before_crossing_id: null,
+      },
+      {
+        race_id: confirmedId,
+        crossing_id: placementId,
+        version: 1,
+        bib: 3,
+        crossed_at_ms: null,
+        captured_at_ms: start + 2200,
+        unresolved_sprint: false,
+        state: 'accepted',
+        deleted: false,
+        insert_before_crossing_id: lowCrossingId,
+      },
+    ].sort((left, right) => (
+      left.crossing_id < right.crossing_id ? -1 : left.crossing_id > right.crossing_id ? 1 : left.version - right.version
+    ));
+
+    expect(observed).toEqual({
+      confirmedId,
+      emptyId: observed.emptyId,
+      roadId,
+      timedId: observed.timedId,
+      confirmed: [{
+        discipline: 'criterium',
+        gun_time_ms: start + 250,
+        lap_confirmation: 'current',
+        device_evidence: [{ device_id: phone, status: 'matched' }],
+        wave_bibs: [3, 20],
+        crossings: confirmedCrossings,
+      }],
+      empty: [{
+        discipline: 'criterium',
+        gun_time_ms: null,
+        lap_confirmation: 'missing',
+        device_evidence: [],
+        wave_bibs: [],
+        crossings: [],
+      }],
+      road: [{
+        discipline: 'road',
+        gun_time_ms: start + 40,
+        lap_confirmation: 'missing',
+        device_evidence: [],
+        wave_bibs: [8],
+        crossings: [{
+          race_id: roadId,
+          crossing_id: roadCrossingId,
+          version: 1,
+          bib: 8,
+          crossed_at_ms: start + 3000,
+          captured_at_ms: start + 3000,
+          unresolved_sprint: false,
+          state: 'accepted',
+          deleted: false,
+          insert_before_crossing_id: null,
+        }],
+      }],
+      timedOnly: [],
     });
   });
 });
