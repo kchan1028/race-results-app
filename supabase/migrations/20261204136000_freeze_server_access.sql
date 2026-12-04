@@ -44,7 +44,7 @@ begin
   next_seq := (inputs ->> 'head')::integer + 1;
   insert into public.result_snapshots (
     race_id, seq, frozen_by, engine_version, gun_time_version, crossings_watermark,
-    rulings_watermark, confirmation_id, created_after_official_load, device_evidence,
+    rulings_watermark, confirmation_id, device_evidence,
     scoring_context
   ) values (
     wave_id, next_seq, official_id, engine, (inputs #>> '{gunTime,version}')::integer,
@@ -57,7 +57,6 @@ begin
       from jsonb_array_elements(inputs -> 'rulings') as ruling
     ), '{}'::jsonb),
     (inputs ->> 'confirmationId')::uuid,
-    exists (select from public.official_result_loads as loaded where loaded.race_id = wave_id),
     inputs -> 'deviceEvidence',
     jsonb_build_object('lapCount', inputs -> 'lapCount', 'devices', inputs -> 'devices',
       'preselected', (select preselected_for_shadow from public.races where id = wave_id))
