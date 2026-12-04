@@ -40,4 +40,4 @@ Official result loads retain the fields used by the private comparison. The stor
 - Public pages show only name, team and category; licence numbers and birth years stay private ([product.md](product.md#quality-requirements)).
 - Secrets come from the environment and are never committed ([coding guide](docs/coding-guide.md#roles-privacy-secrets-and-audit-history)).
 
-The server freeze client reads its connection string from `RACE_FREEZE_DATABASE_URL`. Keep this credential out of browser environment variables and client code. The freeze route is Planned.
+The server freeze client reads its connection string from `RACE_FREEZE_DATABASE_URL`. Keep this credential out of browser environment variables and client code. The freeze endpoint verifies the staff session and the official’s wave assignment. Its database role can call the private freeze functions.

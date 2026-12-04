@@ -37,6 +37,12 @@ In the hosted project, edit the Magic Link email template (Authentication, Email
 
 The client opens a connection when a freeze transaction starts. The current app starts without this setting. Freeze route wiring is Planned.
 
+## Freeze endpoint
+
+Set `RACE_FREEZE_DATABASE_URL` for a server login that inherits `race_freeze_executor`. Use a certificate-verifying connection for a hosted project. This role can call private freeze functions. It has no table grants.
+
+The route at `/api/waves/[raceId]/freeze` uses an official’s Supabase access token. GET previews the current wave, POST confirms the reviewed input revision, and GET with `snapshot` replays a saved result. The route currently handles criterium waves before official results are loaded. Official results import and the comparison verdict are Planned.
+
 ## Generate database types
 
 With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.

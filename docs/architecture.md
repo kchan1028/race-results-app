@@ -16,6 +16,8 @@ The [Supabase sender](../src/client/outbox/supabase.ts) maps queued writes to da
 
 The server freeze client runs its callback on one PostgreSQL connection at serializable isolation. It rolls back on failure. The route will use this transaction for authorization, input reads, readiness checks and the snapshot insert. [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md)
 
+The private criterium freeze endpoint verifies the staff session and event assignment. An official previews the results and confirms the corresponding input revision. In one serializable transaction, the endpoint checks readiness, calculates placements and saves the snapshot. Reopening a snapshot uses its roster, device windows and input versions. [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md)
+
 ## Constraints from the product brief
 
 - Live results in under 3 s, 2,000 concurrent spectators per event page ([quality requirements](../product.md#quality-requirements)).

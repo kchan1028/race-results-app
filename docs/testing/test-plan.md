@@ -179,4 +179,6 @@ Individual results stay in the pull request or a linked report. Every pull reque
 
 The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
 
+The freeze access SQL test verifies that API accounts cannot execute private freeze functions and that the server role lacks direct table access. The endpoint rehearsal checks authentication, stale review, snapshot replay after a live roster edit, and a missing device report.
+
 The [criterium comparison tests](../../tests/unit/criterium-comparison.test.mjs) exercise the 90% coverage floor, strict 10% uncertainty ceiling, device evidence, one-second time tolerance, and the reasons that exclude a result from comparison.
