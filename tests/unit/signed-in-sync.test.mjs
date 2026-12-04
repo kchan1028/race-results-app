@@ -217,3 +217,16 @@ test('a throwing status listener does not stop later flushes', async () => {
   assert.deepEqual(queue, []);
   await assert.doesNotReject(timing.flush());
 });
+
+test('a flush queued by one account reports the change instead of sending the next account\'s writes', async () => {
+  const held = heldSends();
+  const { auth, queue, sent, timing } = harness({ send: held.send });
+  queue.push('next-timer:third');
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  const queuedByTimer = timing.flush();
+  auth.listener('SIGNED_IN', { user: { id: 'next-timer' } });
+  await held.releaseAll();
+  assert.deepEqual(await queuedByTimer, { status: 'account-changed' });
+  assert.deepEqual(sent, ['first', 'next-timer:third']);
+});

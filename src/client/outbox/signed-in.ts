@@ -62,8 +62,11 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
     return send(write);
   });
 
-  async function attempt(): Promise<SignedInSyncStatus> {
+  async function attempt(requestedBy: string | null): Promise<SignedInSyncStatus> {
     if (stopped) return { status: 'stopped' };
+    // A flush asked for by one account never sends another's writes. The new account's own flush
+    // reports its result.
+    if (requestedBy !== account) return { status: 'account-changed' };
     let status: SignedInSyncStatus;
     if (account === null) {
       status = { status: 'signed-out' };
@@ -93,7 +96,8 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
   // rejected attempt (for example a throwing onStatus) still lets later flushes run.
   let previous: Promise<unknown> = Promise.resolve();
   function flush(): Promise<SignedInSyncStatus> {
-    const run = previous.then(attempt, attempt);
+    const requestedBy = account;
+    const run = previous.then(() => attempt(requestedBy), () => attempt(requestedBy));
     previous = run.catch(() => {});
     return run;
   }
