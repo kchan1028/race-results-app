@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { browserSupabase } from '../../client/supabase';
 import { CaptureForm } from './capture-form';
+import { clearTimingContext, primeTimingShell, readTimingContext, writeTimingContext } from './timing-offline';
 
 type TimingAssignment = {
   race_id: string;
@@ -13,11 +14,13 @@ type TimingAssignment = {
   active_from_ms: number;
 };
 
+type TimingContext = { waves: TimingAssignment[]; offsetMs: number };
+
 export function TimingConsole({ raceId }: { raceId?: string }) {
   const [operatorId, setOperatorId] = useState<string | null>();
   const [loaded, setLoaded] = useState<{
     owner: string;
-    timing: { waves: TimingAssignment[]; offsetMs: number } | null;
+    timing: TimingContext | null;
   }>();
   const [unconfigured, setUnconfigured] = useState(false);
 
@@ -27,9 +30,12 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
       setUnconfigured(true);
       return;
     }
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
       setOperatorId(session?.user.id ?? null);
-      if (!session) setLoaded(undefined);
+      if (!session) {
+        setLoaded(undefined);
+        if (event === 'SIGNED_OUT') clearTimingContext();
+      }
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -42,6 +48,10 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     const signedInClient = client;
 
     async function load() {
+      if (!navigator.onLine) {
+        if (!cancelled) setLoaded({ owner, timing: readTimingContext<TimingContext>(owner) ?? null });
+        return;
+      }
       const before = Date.now();
       try {
         const [waveReply, clockReply] = await Promise.all([
@@ -50,24 +60,35 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
         ]);
         if (cancelled) return;
         if (waveReply.error || clockReply.error || typeof clockReply.data !== 'number') {
-          setLoaded({ owner, timing: null });
+          setLoaded({ owner, timing: navigator.onLine ? null : (readTimingContext<TimingContext>(owner) ?? null) });
           return;
         }
-        setLoaded({ owner, timing: {
+        const timing: TimingContext = {
           waves: waveReply.data as TimingAssignment[],
           offsetMs: Math.round((before + clockReply.receivedAt) / 2 - clockReply.data),
-        } });
+        };
+        writeTimingContext(owner, timing);
+        setLoaded({ owner, timing });
       } catch {
-        if (!cancelled) setLoaded({ owner, timing: null });
+        if (!cancelled) setLoaded({ owner, timing: navigator.onLine ? null : (readTimingContext<TimingContext>(owner) ?? null) });
       }
     }
 
-    void load();
-    return () => { cancelled = true; };
+    const refresh = () => { void load(); };
+    refresh();
+    window.addEventListener('online', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', refresh);
+    };
   }, [operatorId]);
 
   const timing = loaded?.owner === operatorId ? loaded?.timing : undefined;
   const assignment = timing?.waves.find((wave) => wave.race_id === raceId);
+
+  useEffect(() => {
+    if (assignment && navigator.onLine) void primeTimingShell().catch(() => {});
+  }, [assignment]);
 
   return (
     <main>
