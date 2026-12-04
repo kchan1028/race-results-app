@@ -24,6 +24,8 @@ The timing assignment query returns only the signed-in timer’s own open device
 
 Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
 
+The official wave review query returns live timing and roster bibs only to officials assigned to the event.
+
 Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table.
 
 ## Security requirements the product is held to (Planned)
