@@ -72,11 +72,13 @@ export function startSignedInTimingSync<Write extends { clientId: string }>({
     return status;
   }
 
-  // Flushes run one after another, so each reads the queue after the previous one settles.
-  let previous: Promise<SignedInSyncStatus> = Promise.resolve({ status: 'signed-out' });
+  // Flushes run one after another, so each reads the queue after the previous one settles. A
+  // rejected attempt (for example a throwing onStatus) still lets later flushes run.
+  let previous: Promise<unknown> = Promise.resolve();
   function flush(): Promise<SignedInSyncStatus> {
-    previous = previous.then(attempt);
-    return previous;
+    const run = previous.then(attempt, attempt);
+    previous = run.catch(() => {});
+    return run;
   }
 
   const sendQueued = () => { void flush(); };

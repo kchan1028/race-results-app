@@ -168,3 +168,25 @@ test('a send that finishes after sign-out does not report over the signed-out st
   assert.deepEqual(queue, ['second']);
   assert.deepEqual(statuses, [{ status: 'signed-out' }]);
 });
+
+test('a throwing status listener does not stop later flushes', async () => {
+  const auth = { onAuthStateChange: (listener) => { auth.listener = listener; return { data: { subscription: { unsubscribe() {} } } }; } };
+  const connection = new EventTarget();
+  connection.navigator = { onLine: true };
+  const queue = ['first'];
+  const outbox = {
+    async pending() { return queue.map((clientId) => ({ clientId })); },
+    async removeAcknowledged(clientId) { queue.splice(queue.indexOf(clientId), 1); },
+  };
+  let throwOnce = true;
+  const timing = startSignedInTimingSync({
+    auth, outbox, connection, send: async () => {},
+    onStatus: () => { if (throwOnce) { throwOnce = false; throw new Error('listener failed'); } },
+  });
+  auth.listener('INITIAL_SESSION', null);
+  await settle();
+  auth.listener('SIGNED_IN', session);
+  await settle();
+  assert.deepEqual(queue, []);
+  await assert.doesNotReject(timing.flush());
+});
