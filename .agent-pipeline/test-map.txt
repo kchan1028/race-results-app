@@ -16,6 +16,7 @@ src/client/outbox/**=tests/e2e/timing-sync.spec.ts
 src/client/outbox/signed-in.ts=tests/e2e/signed-in-timing-sync.spec.ts
 src/client/outbox/supabase.ts=tests/e2e/timing-supabase-sender.spec.ts
 src/client/outbox/sync.ts=tests/e2e/timing-supabase-sender.spec.ts
+src/client/staff-session.ts=tests/e2e/staff-sign-in.spec.ts
 src/client/supabase.ts=tests/e2e/staff-sign-in.spec.ts
 src/server/freeze-database.ts=tests/e2e/freeze-transaction.spec.ts
 src/shared/engine/**=tests/e2e/synthetic-timing-rehearsal.spec.ts
