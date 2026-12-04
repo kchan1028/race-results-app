@@ -7,9 +7,8 @@ const source = readFileSync(new URL('../../src/shared/import/registrations.ts', 
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { parseCsv, mapColumns, buildImportPreview } = await import(
-  'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64')
-);
+const registrations = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+const { previewRegistrations } = registrations;
 
 // All riders, licences and contact details below are fictional.
 const csv = [
@@ -20,35 +19,27 @@ const csv = [
   'Cy,Rider,cy@example.test,555-0103,Fixture Team,Men 4/5,102,f100001,2031-01-01,Sam\r\nDee,,dee@example.test,,,,x7,,,',
 ].join('\n');
 
-test('parses quoted fields, doubled quotes, CRLF, a byte-order mark and blank lines', () => {
-  const records = parseCsv(csv);
-  assert.deepEqual(records.map(({ row }) => row), [1, 2, 3, 5, 6]);
-  assert.equal(records[0].cells[0], 'First Name');
-  assert.equal(records[1].cells[4], 'Fixture Team, East');
-  assert.equal(records[2].cells[1], 'Quote "BQ" Rider');
-  assert.deepEqual(parseCsv('a,"line\nbreak"\n'), [{ row: 1, cells: ['a', 'line\nbreak'] }]);
+const rows = (lines) => lines.join('\n') + '\n';
+
+test('exports only the preview, so raw columns can never reach a caller', () => {
+  assert.deepEqual(Object.keys(registrations), ['previewRegistrations']);
 });
 
-test('rejects a file whose quoted field never closes instead of dropping later riders', () => {
-  assert.throws(() => parseCsv('Name,Team\nAna,"Fixture\nBen,Team\n'), /Row 2 opens a quoted field that never closes/);
-});
-
-test('keeps only the allowlisted fields; contact columns never leave the module', () => {
-  const [header, ...records] = parseCsv(csv);
-  const { entries } = buildImportPreview(header.cells, records, mapColumns(header.cells));
+test('keeps only the allowlisted fields and reads quoted fields, CRLF and a byte-order mark', () => {
+  const { entries } = previewRegistrations(csv);
   for (const entry of entries) {
     assert.deepEqual(Object.keys(entry).sort(), ['bib', 'birthYear', 'category', 'licence', 'name', 'row', 'team']);
   }
   const text = JSON.stringify(entries);
-  for (const secret of ['example.test', '555-01', 'Pat', 'Sam']) assert.equal(text.includes(secret), false, secret);
+  for (const secret of ['example.test', '555-01', 'Pat', 'Sam', '04-02']) assert.equal(text.includes(secret), false, secret);
   assert.deepEqual(entries[0], {
     row: 2, name: 'Ana Rider', team: 'Fixture Team, East', category: 'Women 1/2/3', bib: 101, licence: 'F100001', birthYear: 1990,
   });
+  assert.equal(entries[1].name, 'Ben Quote "BQ" Rider');
 });
 
-test('lists every preview problem with its spreadsheet row', () => {
-  const [header, ...records] = parseCsv(csv);
-  const { problems } = buildImportPreview(header.cells, records, mapColumns(header.cells));
+test('lists every preview problem with its spreadsheet row, counting blank rows', () => {
+  const { problems } = previewRegistrations(csv);
   // Row 4 is blank in the file, so Cy is row 5 and Dee is row 6.
   assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [
     [5, 'duplicate-bib'],
@@ -60,44 +51,38 @@ test('lists every preview problem with its spreadsheet row', () => {
   assert.match(problems[0].message, /repeats bib 102 from row 3/);
 });
 
+test('rejects malformed quoting instead of guessing', () => {
+  assert.throws(() => previewRegistrations(rows(['Name,Team', 'Ana,"Fixture', 'Ben,Team'])), /Row 2 opens a quoted field that never closes/);
+  assert.throws(() => previewRegistrations(rows(['Name,Category', '"Ana"Rider,W'])), /Row 2 has text after a closing quote/);
+  assert.throws(() => previewRegistrations(rows(['Name,Category', 'Ana"Rider,W'])), /Row 2 has a quote inside an unquoted field/);
+  assert.equal(previewRegistrations(rows(['Name,Category', '"Ana, line\nbreak",W'])).entries[0].name, 'Ana, line\nbreak');
+});
+
 test('a blank licence is never a duplicate', () => {
-  const records = [{ row: 2, cells: ['A', '', 'X'] }, { row: 3, cells: ['B', '', 'X'] }];
-  assert.deepEqual(buildImportPreview(['Name', 'Licence', 'Category'], records, { name: 0, licence: 1, category: 2 }).problems, []);
+  assert.deepEqual(previewRegistrations(rows(['Name,License,Category', 'A,,X', 'B,,X'])).problems, []);
 });
 
-test('only an approved header can feed a kept field, so contact columns never can', () => {
-  const headers = ['Rider Name', 'Email', 'Mobile Phone', 'State', 'Country', 'Team'];
-  assert.deepEqual(mapColumns(headers), { name: 0, team: 5 });
-  for (const index of [1, 2, 3, 4]) {
-    assert.throws(() => buildImportPreview(headers, [], { name: 0, team: index }), RangeError);
-  }
-});
-
-test('rejects text after a closing quote instead of guessing', () => {
-  assert.throws(() => parseCsv('Name,Category\n"Ana"Rider,W\n'), /Row 2 has text after a closing quote/);
-  assert.throws(() => parseCsv('Name,Category\nAna"Rider,W\n'), /Row 2 has a quote inside an unquoted field/);
-  assert.deepEqual(parseCsv('"Ana",W\n')[0].cells, ['Ana', 'W']);
-});
-
-test('a row with the wrong number of columns is reported and left out', () => {
-  const [header, ...records] = parseCsv('Name,Email,Team,Category\nana@example.test,Club,Women 1/2/3\nBen,ben@example.test,Club,Men\n');
-  const { entries, problems } = buildImportPreview(header.cells, records, mapColumns(header.cells));
-  assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [[2, 'wrong-column-count']]);
-  assert.deepEqual(entries.map(({ name }) => name), ['Ben']);
-  assert.equal(JSON.stringify(entries).includes('example.test'), false);
-});
-
-test('a birth date with no usable year is reported, not silently dropped', () => {
-  const headers = ['Name', 'Category', 'Date of Birth'];
-  const values = ['not a date', '01/02/90', 'wrong rider, see 1990', '1990-99-99', '2/30/1991', '1990', '1990-04-02', '4/2/1990'];
-  const records = values.map((value, index) => ({ row: index + 2, cells: ['Rider', 'W', value] }));
-  const { entries, problems } = buildImportPreview(headers, records, mapColumns(headers));
-  assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [2, 3, 4, 5, 6, 7].map((row) => [row, 'invalid-birth-year']));
-  assert.deepEqual(entries.map(({ birthYear }) => birthYear), [null, null, null, null, null, null, 1990, 1990]);
-  assert.equal(problems.some(({ message }) => values.some((value) => message.includes(value))), false);
+test('only approved headers feed kept fields, so contact columns never can', () => {
+  const { entries } = previewRegistrations(rows(['Rider Name,Email,Mobile Phone,State,Country,Category', 'Ana,a@example.test,555,CA,USA,W']));
+  assert.deepEqual(entries[0], { row: 2, name: 'Ana', team: null, category: 'W', bib: null, licence: null, birthYear: null });
 });
 
 test('the most explicit header wins and identical headers are rejected as ambiguous', () => {
-  assert.deepEqual(mapColumns(['Number', 'Name', 'Bib', 'Category']), { bib: 2, name: 1, category: 3 });
-  assert.throws(() => mapColumns(['Name', 'Bib', 'bib']), /more than one "Bib" column/);
+  const { entries } = previewRegistrations(rows(['Number,Name,Bib,Race,Race Category', '7,Ana,101,Fixture Crit,Women 1/2/3']));
+  assert.deepEqual([entries[0].bib, entries[0].category], [101, 'Women 1/2/3']);
+  assert.throws(() => previewRegistrations(rows(['Name,Bib,bib', 'Ana,1,2'])), /more than one "Bib" column/);
+});
+
+test('a row with the wrong number of columns is reported and left out', () => {
+  const { entries, problems } = previewRegistrations(rows(['Name,Email,Team,Category', 'ana@example.test,Club,Women 1/2/3', 'Ben,ben@example.test,Club,Men']));
+  assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [[2, 'wrong-column-count']]);
+  assert.deepEqual(entries.map(({ name }) => name), ['Ben']);
+});
+
+test('birth dates count only as real dates and are never repeated in messages', () => {
+  const values = ['not a date', '01/02/90', 'wrong rider, see 1990', '1990-99-99', '2/30/1991', '1990', '1990-04-02', '4/2/1990'];
+  const { entries, problems } = previewRegistrations(rows(['Name,Category,Date of Birth', ...values.map((value) => `Rider,W,"${value}"`)]));
+  assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [2, 3, 4, 5, 6, 7].map((row) => [row, 'invalid-birth-year']));
+  assert.deepEqual(entries.map(({ birthYear }) => birthYear), [null, null, null, null, null, null, 1990, 1990]);
+  assert.equal(problems.some(({ message }) => values.some((value) => message.includes(value))), false);
 });

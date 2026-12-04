@@ -2,9 +2,9 @@
 // fields below leave this module; email, phone, address and every other column are dropped
 // before anything can be stored (club MVP design D8).
 
-export type ImportField = 'name' | 'firstName' | 'lastName' | 'team' | 'category' | 'bib' | 'licence' | 'birthYear' | 'birthDate';
+type ImportField = 'name' | 'firstName' | 'lastName' | 'team' | 'category' | 'bib' | 'licence' | 'birthYear' | 'birthDate';
 
-export type ColumnMapping = Partial<Record<ImportField, number>>;
+type ColumnMapping = Partial<Record<ImportField, number>>;
 
 export type ImportedEntry = {
   row: number;
@@ -29,7 +29,7 @@ const aliases: Record<ImportField, string[]> = {
   firstName: ['first name', 'first'],
   lastName: ['last name', 'last'],
   team: ['team', 'team name', 'club', 'team/club'],
-  category: ['category', 'category entered', 'race', 'race category'],
+  category: ['race category', 'category entered', 'category', 'race'],
   bib: ['bib', 'bib number', 'race number', 'number'],
   licence: ['license', 'license number', 'license #', 'usac license', 'licence', 'licence number'],
   birthYear: ['birth year', 'year of birth'],
@@ -38,10 +38,10 @@ const aliases: Record<ImportField, string[]> = {
 
 // One CSV record with its spreadsheet row number (row 1 is the header). Blank rows are skipped
 // but still counted, so problems point at the row a promoter sees.
-export type CsvRecord = { row: number; cells: string[] };
+type CsvRecord = { row: number; cells: string[] };
 
 // RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes, CRLF or LF.
-export function parseCsv(text: string): CsvRecord[] {
+function parseCsv(text: string): CsvRecord[] {
   const records: CsvRecord[] = [];
   let row: string[] = [];
   let quoteStartRow = 0;
@@ -102,7 +102,7 @@ function normalise(header: string): string {
 // Maps known headers to fields. Only headers on a field's approved list can feed it, so a contact
 // column can never reach a kept field. Manual mapping for unknown headers is Planned with the
 // import screen.
-export function mapColumns(headers: readonly string[]): ColumnMapping {
+function mapColumns(headers: readonly string[]): ColumnMapping {
   const mapping: ColumnMapping = {};
   const normalised = headers.map(normalise);
   for (const field of Object.keys(aliases) as ImportField[]) {
@@ -120,14 +120,6 @@ export function mapColumns(headers: readonly string[]): ColumnMapping {
   return mapping;
 }
 
-function checkMapping(headers: readonly string[], mapping: ColumnMapping): void {
-  for (const [field, index] of Object.entries(mapping) as [ImportField, number | undefined][]) {
-    if (index !== undefined && !aliases[field].includes(normalise(headers[index] ?? ''))) {
-      throw new RangeError(`Column ${index + 1} isn't an approved source for ${field}.`);
-    }
-  }
-}
-
 // The year from a birth date in YYYY-MM-DD or M/D/YYYY form, only if the date exists.
 function birthDateYear(text: string): string {
   const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -142,7 +134,7 @@ function cell(cells: readonly string[], index: number | undefined): string {
   return index === undefined ? '' : (cells[index] ?? '').trim();
 }
 
-export function buildImportPreview(headers: readonly string[], records: readonly CsvRecord[], mapping: ColumnMapping): {
+function buildImportPreview(headers: readonly string[], records: readonly CsvRecord[], mapping: ColumnMapping): {
   entries: ImportedEntry[];
   problems: ImportProblem[];
 } {
@@ -151,7 +143,6 @@ export function buildImportPreview(headers: readonly string[], records: readonly
   const bibRows = new Map<number, number>();
   const licenceRows = new Map<string, number>();
 
-  checkMapping(headers, mapping);
   for (const { row, cells } of records) {
     // A row with missing or extra delimiters would shift values into the wrong fields.
     if (cells.length !== headers.length) {
@@ -208,4 +199,12 @@ export function buildImportPreview(headers: readonly string[], records: readonly
   }
 
   return { entries, problems };
+}
+
+// The only way in: raw cells, contact columns and full birth dates stay inside this module.
+// Throws a SyntaxError for malformed CSV and a RangeError for ambiguous headers.
+export function previewRegistrations(text: string): { entries: ImportedEntry[]; problems: ImportProblem[] } {
+  const [header, ...records] = parseCsv(text);
+  if (!header) return { entries: [], problems: [] };
+  return buildImportPreview(header.cells, records, mapColumns(header.cells));
 }
