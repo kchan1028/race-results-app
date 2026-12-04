@@ -40,9 +40,11 @@ export async function verifyStaffCode(
     return await withLock(async (): Promise<CodeCheck> => {
       if (signOutCount() !== signOutsBefore) return { superseded: true };
       const { data: saved, error: saveError } = await main.auth.setSession(verified);
-      // A sign-out can steal the lock while the session is being saved. Undo the save.
+      // A sign-out can steal the lock while the session is being saved. Undo this save, but only
+      // if it is still the stored session, so a newer timer's session is never cleared.
       if (signOutCount() !== signOutsBefore) {
-        await main.auth.signOut({ scope: 'local' });
+        const { data: stored } = await main.auth.getSession();
+        if (stored.session?.access_token === verified.access_token) await main.auth.signOut({ scope: 'local' });
         return { superseded: true };
       }
       return saveError || !saved.session ? { error: saveError } : { session: saved.session };

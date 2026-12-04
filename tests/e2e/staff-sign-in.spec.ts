@@ -15,7 +15,7 @@ const userId = '00000000-0000-4000-8000-000000000001';
 function accessToken() {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + 3600;
-  return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: userId, exp, role: 'authenticated' })}.fixture`;
+  return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: userId, exp, role: 'authenticated', jti: crypto.randomUUID() })}.fixture`;
 }
 
 function user() {
@@ -41,9 +41,9 @@ async function fakeAuth(page: Page, options: { otp?: number; verify?: number; lo
   const { otp = 200, verify = 200, logoutOffline = false, verifyOffline = false } = options;
   const requests: { path: string; body: unknown }[] = [];
   await page.route(`${auth}/**`, async (route) => {
-    if (await answerUser(route)) return;
     const url = new URL(route.request().url());
     requests.push({ path: url.pathname, body: route.request().postDataJSON() });
+    if (await answerUser(route)) return;
     if (url.pathname.endsWith('/otp')) {
       await route.fulfill(otp === 200
         ? { json: {} }
@@ -309,11 +309,15 @@ test('a session in a link URL does not replace the signed-in account', async ({ 
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 
+  const storedSession = () => page.evaluate(() =>
+    Object.entries(localStorage).find(([key]) => key.includes('auth-token'))?.[1]);
+  const sessionBefore = await storedSession();
   const before = requests.length;
   await page.goto('about:blank');
-  await page.goto('/sign-in#access_token=other-token&refresh_token=other-refresh&expires_in=3600&token_type=bearer&type=magiclink');
+  await page.goto(`/sign-in#access_token=${accessToken()}&refresh_token=other-refresh&expires_in=3600&token_type=bearer&type=magiclink`);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
   expect(requests.slice(before).map(({ path }) => path)).not.toContain('/auth/v1/user');
+  expect(await storedSession()).toBe(sessionBefore);
 });
 
 test('a code check that cannot reach the server says to check the connection', async ({ page }) => {
@@ -555,4 +559,37 @@ test('a stale code check never replaces the timer who signed in after a sign-out
   await expect(other.getByText(`Signed in as ${email}`)).toBeVisible();
   expect(await other.evaluate(() =>
     Object.entries(localStorage).find(([key]) => key.includes('auth-token'))?.[1])).toBe(secondSession);
+});
+
+test('a sign-out during a session save undoes that save', async ({ page, context }) => {
+  const heldUser: (() => void)[] = [];
+  await page.route(`${auth}/**`, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/user')) {
+      await new Promise<void>((resolve) => heldUser.push(resolve));
+      await route.fulfill({ json: user() });
+    } else if (path.endsWith('/verify')) {
+      await route.fulfill({ json: session() });
+    } else {
+      await route.fulfill(path.endsWith('/logout') ? { status: 204 } : { json: {} });
+    }
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect.poll(() => heldUser.length).toBe(1);
+
+  // Sign out from another tab while this tab's save waits on its user lookup.
+  const other = await context.newPage();
+  await fakeAuth(other);
+  await other.goto('/sign-in');
+  await other.evaluate(() => localStorage.setItem('race-results-sign-outs', String(Number(localStorage.getItem('race-results-sign-outs') ?? 0) + 1)));
+
+  heldUser.shift()!();
+  await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('auth-token')))).toEqual([]);
 });
