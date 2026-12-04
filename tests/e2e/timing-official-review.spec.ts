@@ -409,3 +409,32 @@ test('a wave with no accepted crossings cannot place a rider yet', async ({ page
   await expect(page.getByLabel('Rider bib')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Finish order' })).toHaveCount(0);
 });
+
+test('a close pair counts as crossings to fix and the choices show time after the gun @smoke', async ({ page }) => {
+  await signIn(page);
+  const waveId = 'wave-close-pair';
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    gun_time_ms: 1_000,
+    lap_confirmation: 'stale',
+    wave_bibs: [101],
+    crossings: [
+      crossing(waveId, 101, 'cross-101-early', 2_001),
+      crossing(waveId, 101, 'cross-101-late', 3_500),
+    ],
+  })));
+
+  await page.goto(`/time/${waveId}/review`);
+  await expect(page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem')).toHaveText([
+    'Gun time: Recorded',
+    '2 crossings to fix',
+    'Lap confirmation: stale',
+    '0 of 0 device reports matched',
+  ]);
+  await expect(page.getByRole('list', { name: 'Finish evidence by device' }).getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText(['Bib 101']);
+  await expect(page.getByLabel('Place before').getByRole('option')).toHaveText([
+    'Select a measured crossing',
+    'Bib 101 · Crossing 1 · 1.001 s',
+    'Bib 101 · Crossing 2 · 2.500 s',
+  ]);
+});
