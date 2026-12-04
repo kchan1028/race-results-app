@@ -89,11 +89,11 @@ test('a wrong or expired code says so and offers a new code', async ({ page }) =
   await expect(page.getByLabel('Email')).toBeVisible();
 });
 
-test('the sign-in screen fits a 320 px phone with large enough targets', async ({ page }) => {
+test('the sign-in screen fits a 320 px phone with large enough targets, even with a long email', async ({ page }) => {
   await fakeAuth(page);
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Email').fill('fixture.timer.with.a.very.long.unbroken.address.name@timing-volunteers.example.test');
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect(page.getByLabel('6-digit code')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

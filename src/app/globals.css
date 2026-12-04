@@ -52,6 +52,8 @@ h1 {
 p {
   max-width: 40ch;
   line-height: 1.6;
+  /* Long email addresses must wrap on a 320 px phone. */
+  overflow-wrap: anywhere;
 }
 
 a {
