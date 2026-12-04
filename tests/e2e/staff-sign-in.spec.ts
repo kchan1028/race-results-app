@@ -158,11 +158,13 @@ test('a code request that finishes after another tab signs in keeps the signed-i
   await other.getByLabel('6-digit code').fill('123456');
   await other.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  // The stalled code request must not block signing out here.
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled();
 
   await expect.poll(() => heldOtp.length).toBe(1);
   heldOtp.shift()!();
-  // Sign out stays disabled until this tab's own code request has finished.
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+  // The form reports busy until this tab's own code request has finished.
+  await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
   await expect(page.getByRole('status')).toHaveText('');
   await expect(page.getByLabel('6-digit code')).toHaveCount(0);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();

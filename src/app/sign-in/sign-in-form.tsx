@@ -23,6 +23,8 @@ export function SignInForm() {
   const supabase = browserSupabase();
   const [step, setStep] = useState<Step>({ name: 'loading' });
   const [pending, setPending] = useState(false);
+  // Sign-out has its own busy state, so a stalled code request never blocks it.
+  const [signingOut, setSigningOut] = useState(false);
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   // Set straight from auth events, so a request that finishes after another tab signs in can
@@ -101,7 +103,9 @@ export function SignInForm() {
   }
 
   function signOut() {
-    void run(async () => {
+    setSigningOut(true);
+    setMessage(null);
+    void (async () => {
       // A local sign-out clears this device even when the server can't be reached: supabase-js
       // 2.119.2 removes the stored session before it sends the logout request (auth-js
       // GoTrueClient _signOut). Trust what is still stored, not the response, so a shared device
@@ -114,11 +118,11 @@ export function SignInForm() {
       }
       setStep({ name: 'email' });
       setMessage({ kind: 'info', text: 'You’re signed out.' });
-    });
+    })().finally(() => setSigningOut(false));
   }
 
   return (
-    <div className="stack">
+    <div className="stack" aria-busy={pending || signingOut}>
       {step.name === 'email' && (
         <form className="stack" onSubmit={onEmail}>
           <label htmlFor="email">Email</label>
@@ -151,7 +155,7 @@ export function SignInForm() {
       {step.name === 'signed-in' && (
         <div className="stack">
           <p className="status">Signed in as <strong>{step.email}</strong></p>
-          <button type="button" className="secondary" disabled={pending} onClick={signOut}>Sign out</button>
+          <button type="button" className="secondary" disabled={signingOut} onClick={signOut}>Sign out</button>
         </div>
       )}
 
