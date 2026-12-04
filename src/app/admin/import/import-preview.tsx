@@ -57,7 +57,7 @@ export function ImportPreview() {
             </ul>
           )}
 
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Start list preview (scrolls sideways on small screens)">
             <table>
               <caption className="hint">Rows match the spreadsheet; row 1 is the header.</caption>
               <thead>

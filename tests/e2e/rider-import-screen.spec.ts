@@ -51,6 +51,12 @@ test('the import screen fits a 320 px phone; the table scrolls inside its own bo
   await choose(page, 'fixture-export.csv', bikeRegExport);
   await expect(page.getByRole('table')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  // Keyboard users can focus the scroll box and reach the last column.
+  const scroller = page.getByRole('region', { name: /Start list preview/ });
+  await scroller.focus();
+  await expect(scroller).toBeFocused();
+  for (let press = 0; press < 10; press += 1) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => scroller.evaluate((box) => box.scrollLeft)).toBeGreaterThan(0);
 });
 
 test('a slow earlier file never replaces the preview of a later one', async ({ page }) => {
