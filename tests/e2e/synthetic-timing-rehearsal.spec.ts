@@ -42,7 +42,7 @@ type ServerRow = Record<string, unknown> & { client_id: string };
 // The fake server keeps the first row per client ID, like the sender's ignore-duplicates upsert.
 // Routes still see requests while the context is offline, so the server refuses them itself.
 async function startFakeServer(page: Page, { loseFirstReply = false } = {}) {
-  const server = { rows: new Map<string, ServerRow>(), offline: false };
+  const server = { rows: new Map<string, ServerRow>(), attempts: [] as string[], offline: false };
   const { rows } = server;
   let replyLost = !loseFirstReply;
   await page.route('**/rehearsal-api/crossings', async (route) => {
@@ -51,6 +51,7 @@ async function startFakeServer(page: Page, { loseFirstReply = false } = {}) {
       return;
     }
     const row = route.request().postDataJSON() as ServerRow;
+    server.attempts.push(row.client_id);
     if (!rows.has(row.client_id)) rows.set(row.client_id, row);
     if (!replyLost) {
       replyLost = true;
@@ -148,8 +149,11 @@ test('the synthetic criterium finish survives offline timing and places the vide
 
   await test.step('2. back online, the queue drains and each crossing is stored once', async () => {
     await setOffline(false);
+    const [first, second] = rehearsal.measured.map(({ crossingId }) => `${crossingId}-capture`);
     expect(await flush(page)).toBe('blocked');
+    expect(await pendingClientIds(page)).toEqual([first, second]);
     expect(await flush(page)).toBe('complete');
+    expect(server.attempts).toEqual([first, first, second]);
     expect(await pendingClientIds(page)).toEqual([]);
     expect([...server.rows.values()].map(({ bib }) => bib)).toEqual([101, 103]);
   });
