@@ -71,7 +71,8 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('Timing write timed out')), sendTimeoutMs);
     });
-    return Promise.race([send(write), timeout]).finally(() => clearTimeout(timer));
+    const sending = Promise.resolve().then(() => send(write));
+    return Promise.race([sending, timeout]).finally(() => clearTimeout(timer));
   });
 
   async function attempt(requestedIn: number): Promise<SignedInSyncStatus> {

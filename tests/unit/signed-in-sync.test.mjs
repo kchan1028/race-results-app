@@ -43,7 +43,7 @@ function harness({ send = async () => {}, pendingError } = {}) {
   const statuses = [];
   const timing = startSignedInTimingSync({
     auth, outbox, connection,
-    send: async (write) => { sent.push(write.clientId); await send(write); },
+    send: (write) => { sent.push(write.clientId); return send(write); },
     onStatus: (status) => statuses.push(status),
   });
   return { auth, connection, queue, sent, statuses, timing };
@@ -298,4 +298,13 @@ test('a sign-out is reported at once, and a send that never answers times out an
   await settle();
   auth.listener('SIGNED_OUT', null);
   assert.deepEqual(statuses.at(-1), { status: 'signed-out' });
+});
+
+test('a send that throws synchronously is reported and leaves no pending timeout', async () => {
+  const error = new Error('bad write');
+  const { auth, queue, statuses } = harness({ send: () => { throw error; } });
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  assert.deepEqual(statuses.at(-1), { status: 'blocked', acknowledged: 0, clientId: 'first', error });
+  assert.deepEqual(queue, ['first', 'second']);
 });
