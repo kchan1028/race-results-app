@@ -223,3 +223,98 @@ test('device windows keep the handoff boundary and leave a deleted placement anc
     gunTimeMs: gun,
   })).toThrow(/placement anchor/);
 });
+
+test('places use the corrected crossing inside the device window @smoke', () => {
+  const versions = [
+    { ...crossing('primary-tap', 1, 2_800), clock_offset_ms: -300 },
+    { ...crossing('replacement-tap', 1, 3_600), device_id: 'replacement', clock_offset_ms: 100 },
+    crossing('video-on-old', 2, null, 'primary-tap'),
+    crossing('leader', 3, 2_000),
+  ];
+  const devices = [
+    { device_id: 'primary', active_from_ms: gun, active_to_ms: 3_000 },
+    { device_id: 'replacement', active_from_ms: 3_000, active_to_ms: null },
+  ];
+  const roster = [entry(1, 'A'), entry(2, 'A'), entry(3, 'A')];
+  const results = [
+    { bib: 3, categoryId: 'A', lapsDown: 0, finishOrder: 1, elapsedMs: 1_000, status: 'OK', place: 1 },
+    { bib: 1, categoryId: 'A', lapsDown: 0, finishOrder: 2, elapsedMs: 2_500, status: 'OK', place: 2 },
+  ];
+
+  expect(scoringCrossingsInDeviceWindows(wave, versions, devices)).toMatchObject([
+    { crossing_id: 'leader', crossed_at_ms: 2_000 },
+    { crossing_id: 'replacement-tap', crossed_at_ms: 3_500 },
+  ]);
+  expect(computeCriteriumResults({
+    roster, crossings: scoringCrossingsInDeviceWindows(wave, versions, devices), rulings: [], lapCount: 24, gunTimeMs: gun,
+  })).toEqual(results);
+  expect(computeCriteriumResults({
+    roster: [...roster].reverse(),
+    crossings: scoringCrossingsInDeviceWindows(wave, [...versions].reverse(), devices),
+    rulings: [],
+    lapCount: 24,
+    gunTimeMs: gun,
+  })).toEqual(results);
+});
+
+test('identical pulls and statuses place by bib, and equal times follow crossing id', () => {
+  const roster = [entry(20, 'A'), entry(10, 'A'), entry(4, 'B'), entry(3, 'B'), entry(8, 'A'), entry(7, 'A')];
+  const crossings = [crossing('m-late', 4, 5_000), crossing('m-early', 3, 5_000)];
+  const rulings = [
+    ruling(20, 'pulled', { pull_lap: 12, pull_order: 1 }),
+    ruling(10, 'pulled', { pull_lap: 12, pull_order: 1 }),
+    ruling(8, 'dns'),
+    ruling(7, 'dns'),
+  ];
+  const results = [
+    { bib: 3, categoryId: 'B', lapsDown: 0, finishOrder: 1, elapsedMs: 4_000, status: 'OK', place: 1 },
+    { bib: 4, categoryId: 'B', lapsDown: 0, finishOrder: 2, elapsedMs: 4_000, status: 'OK', place: 2 },
+    { bib: 10, categoryId: 'A', place: 1, status: 'PULLED', lapsDown: 12, finishOrder: null, elapsedMs: null },
+    { bib: 20, categoryId: 'A', place: 2, status: 'PULLED', lapsDown: 12, finishOrder: null, elapsedMs: null },
+    { bib: 7, categoryId: 'A', place: null, status: 'DNS', lapsDown: null, finishOrder: null, elapsedMs: null },
+    { bib: 8, categoryId: 'A', place: null, status: 'DNS', lapsDown: null, finishOrder: null, elapsedMs: null },
+  ];
+
+  expect(computeCriteriumResults({ roster, crossings, rulings, lapCount: 24, gunTimeMs: gun })).toEqual(results);
+  expect(computeCriteriumResults({
+    roster: [...roster].reverse(),
+    crossings: [...crossings].reverse(),
+    rulings: [...rulings].reverse(),
+    lapCount: 24,
+    gunTimeMs: gun,
+  })).toEqual(results);
+});
+
+test('an unmeasured placement replaces an earlier tap, and a later tap replaces an unmeasured placement', () => {
+  const roster = [entry(1, 'A'), entry(2, 'A')];
+
+  expect(computeCriteriumResults({
+    roster,
+    crossings: [
+      crossing('tap', 1, 4_000),
+      crossing('anchor', 2, 8_000),
+      crossing('video', 1, null, 'anchor'),
+    ],
+    rulings: [],
+    lapCount: 24,
+    gunTimeMs: gun,
+  })).toEqual([
+    { bib: 1, categoryId: 'A', lapsDown: 0, finishOrder: 2, elapsedMs: null, status: 'OK', place: 1 },
+    { bib: 2, categoryId: 'A', lapsDown: 0, finishOrder: 3, elapsedMs: 7_000, status: 'OK', place: 2 },
+  ]);
+
+  expect(computeCriteriumResults({
+    roster,
+    crossings: [
+      crossing('video', 1, null, 'mid'),
+      crossing('mid', 2, 5_000),
+      crossing('late', 1, 8_000),
+    ],
+    rulings: [],
+    lapCount: 24,
+    gunTimeMs: gun,
+  })).toEqual([
+    { bib: 2, categoryId: 'A', lapsDown: 0, finishOrder: 2, elapsedMs: 4_000, status: 'OK', place: 1 },
+    { bib: 1, categoryId: 'A', lapsDown: 0, finishOrder: 3, elapsedMs: 7_000, status: 'OK', place: 2 },
+  ]);
+});
