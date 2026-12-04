@@ -271,3 +271,31 @@ test('signing out and back in as the same timer ends the running flush', async (
   // The new session's own flush sends the remaining write once.
   assert.deepEqual(sent.filter((id) => id === 'second'), ['second']);
 });
+
+test('a sign-out is reported at once, and a send that never answers times out and stays queued', async () => {
+  const auth = { onAuthStateChange: (listener) => { auth.listener = listener; return { data: { subscription: { unsubscribe() {} } } }; } };
+  const connection = new EventTarget();
+  connection.navigator = { onLine: true };
+  const queue = ['first'];
+  const outbox = {
+    async pending() { return queue.map(queuedWrite); },
+    async removeAcknowledged(clientId) { queue.splice(queue.indexOf(clientId), 1); },
+  };
+  const statuses = [];
+  startSignedInTimingSync({
+    auth, outbox, connection, sendTimeoutMs: 20,
+    send: () => new Promise(() => {}),
+    onStatus: (status) => statuses.push(status),
+  });
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(statuses.at(-1).status, 'blocked');
+  assert.equal(statuses.at(-1).error.message, 'Timing write timed out');
+  assert.deepEqual(queue, ['first']);
+
+  auth.listener('SIGNED_IN', session);
+  await settle();
+  auth.listener('SIGNED_OUT', null);
+  assert.deepEqual(statuses.at(-1), { status: 'signed-out' });
+});

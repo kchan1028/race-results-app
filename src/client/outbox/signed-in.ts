@@ -36,12 +36,14 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
   send,
   connection = window,
   onStatus = () => {},
+  sendTimeoutMs = 15_000,
 }: {
   auth: TimingAuth;
   outbox: Parameters<typeof createTimingSync<Write>>[0];
   send: (write: Write) => Promise<void>;
   connection?: TimingConnection;
   onStatus?: (status: SignedInSyncStatus) => void;
+  sendTimeoutMs?: number;
 }) {
   let stopped = false;
   let account: string | null = null;
@@ -63,7 +65,13 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
   // when the timer signs out, another account signs in, or the device goes offline.
   const sync = createTimingSync(accountOutbox, (write: Write) => {
     if (stopped || flushGeneration !== generation || !connection.navigator.onLine) return Promise.reject(paused);
-    return send(write);
+    // A request that never answers would hold the queue, so give up after a while and keep the
+    // write queued. The retry is safe because the database skips a stored duplicate.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Timing write timed out')), sendTimeoutMs);
+    });
+    return Promise.race([send(write), timeout]).finally(() => clearTimeout(timer));
   });
 
   async function attempt(requestedIn: number): Promise<SignedInSyncStatus> {
@@ -111,6 +119,15 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
     const next = session?.user.id ?? null;
     if (next !== account || next === null) generation += 1;
     account = next;
+    // Report a sign-out at once rather than after any send still in flight.
+    if (next === null) {
+      try {
+        if (!stopped) onStatus({ status: 'signed-out' });
+      } catch {
+        // A failing status listener must not break the auth client's event handling.
+      }
+      return;
+    }
     sendQueued();
   });
   connection.addEventListener('online', sendQueued);
