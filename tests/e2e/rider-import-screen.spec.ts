@@ -1,0 +1,54 @@
+// @covers src/app/admin/import/**
+import { expect, test, type Page } from '@playwright/test';
+
+// All riders, licences and contact details below are fictional.
+const bikeRegExport = [
+  'First Name,Last Name,Email,Phone,Team,Category Entered,Bib,License Number,Date of Birth,Emergency Contact',
+  'Ana,Rider,ana@example.test,555-0101,"Fixture Team, East",Women 1/2/3,101,F100001,1990-04-02,Pat 555-0199',
+  'Ben,Rider,ben@example.test,555-0102,,Men 4/5,102,,1985-11-30,',
+  'Cy,Rider,cy@example.test,555-0103,Fixture Team,,102,F100001,1991-06-07,Sam',
+].join('\n') + '\n';
+
+async function choose(page: Page, name: string, text: string) {
+  await page.getByLabel('Registration CSV').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+}
+
+test('a promoter previews a registration CSV with problems marked and no contact details @smoke', async ({ page }) => {
+  await page.goto('/admin/import');
+  await expect(page.getByRole('heading', { level: 1, name: 'Import riders' })).toBeVisible();
+  await choose(page, 'fixture-export.csv', bikeRegExport);
+
+  await expect(page.getByRole('heading', { name: 'fixture-export.csv' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('3 riders · 3 problems to fix');
+  await expect(page.getByRole('listitem')).toHaveText([
+    'Row 4 has no category.',
+    'Row 4 repeats bib 102 from row 3.',
+    'Row 4 repeats licence F100001 from row 2.',
+  ]);
+
+  const rows = page.getByRole('row');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(1)).toContainText(['2', '101', 'Ana Rider', 'Fixture Team, East', 'Women 1/2/3', 'F100001', '1990', 'OK'].join(''));
+  await expect(rows.nth(3).getByRole('cell').last()).toHaveText('Fix');
+
+  const text = await page.getByRole('main').innerText();
+  for (const secret of ['example.test', '555-01', 'Pat', 'Sam', '1990-04-02']) expect(text).not.toContain(secret);
+});
+
+test('a malformed or ambiguous file shows what to fix and no preview', async ({ page }) => {
+  await page.goto('/admin/import');
+  await choose(page, 'broken.csv', 'Name,Category\nAna,"Women\n');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Row 2 opens a quoted field that never closes');
+  await expect(page.getByRole('table')).toHaveCount(0);
+
+  await choose(page, 'twice.csv', 'Name,Bib,bib\nAna,1,2\n');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('more than one "Bib" column');
+});
+
+test('the import screen fits a 320 px phone; the table scrolls inside its own box', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/admin/import');
+  await choose(page, 'fixture-export.csv', bikeRegExport);
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
