@@ -11,6 +11,7 @@ src/client/outbox/**=tests/e2e/timing-outbox.spec.ts
 src/client/outbox/**=tests/e2e/timing-sync.spec.ts
 src/client/outbox/supabase.ts=tests/e2e/timing-supabase-sender.spec.ts
 src/client/outbox/sync.ts=tests/e2e/timing-supabase-sender.spec.ts
+src/shared/engine/crossing-order.ts=tests/e2e/crossing-order.spec.ts
 src/shared/engine/race-readiness.ts=tests/e2e/race-readiness.spec.ts
 src/shared/engine/result-inputs.ts=tests/e2e/race-readiness.spec.ts
 supabase/migrations/20261201180000_device_wave_events.sql=tests/e2e/device-wave-events.spec.ts

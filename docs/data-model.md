@@ -76,7 +76,7 @@ The [crossing migration](../supabase/migrations/20261201140000_crossing_history.
 | `unresolved_sprint` | Defaults to false, including on existing rows. A later accepted manual version with no bib can record an unresolved sprint while the crossing is active. A version that adds the bib clears the flag. |
 | `insert_before_crossing_id`, `insert_before_version`, `has_measured_time`, `anchor_is_measured` | A live row with no measured time needs a different crossing's measured version in the same wave as its placement reference. The two generated flags let the database enforce the measured reference. |
 
-The planned results engine will select the latest version of each crossing and include it only if accepted and active. The database stores placement references for unmeasured crossings and leaves placing calculation to the engine.
+The planned results engine will select the latest version of each crossing and include it only if accepted and active. The database stores placement references for unmeasured crossings. The [crossing order](../src/shared/engine/crossing-order.ts) places each one just before its measured anchor.
 
 The [sprint migration](../supabase/migrations/20261203113000_crossing_unresolved_sprint.sql) adds the flag, and the [timing sender](../src/client/outbox/supabase.ts) maps `unresolvedSprint` from queued corrections to the database column. The console action and signed-in sync are Planned.
 
