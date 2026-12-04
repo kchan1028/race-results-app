@@ -134,3 +134,28 @@ test('signing out in another tab clears the signed-in view here', async ({ page,
   await expect(other.getByLabel('Email')).toBeVisible();
   await expect(page.getByLabel('Email')).toBeVisible();
 });
+
+test('a code request that finishes after another tab signs in keeps the signed-in view', async ({ page, context }) => {
+  let releaseOtp: () => void = () => {};
+  await page.route(`${auth}/otp`, async (route) => {
+    await new Promise<void>((resolve) => { releaseOtp = resolve; });
+    await route.fulfill({ json: {} });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+
+  const other = await context.newPage();
+  await fakeAuth(other);
+  await other.goto('/sign-in');
+  await other.getByLabel('Email').fill(email);
+  await other.getByRole('button', { name: 'Send code' }).click();
+  await other.getByLabel('6-digit code').fill('123456');
+  await other.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+
+  releaseOtp();
+  await expect(page.getByRole('status')).toHaveText(`We sent a 6-digit code to ${email}.`);
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+});

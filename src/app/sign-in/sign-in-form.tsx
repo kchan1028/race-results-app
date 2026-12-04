@@ -53,7 +53,8 @@ export function SignInForm() {
       setMessage({ kind: 'error', text: sendFailed });
       return;
     }
-    setStep({ name: 'code', email });
+    // Another tab may have signed in while the request ran; keep that signed-in view.
+    setStep((current) => (current.name === 'signed-in' ? current : { name: 'code', email }));
     setMessage({ kind: 'info', text: `We sent a 6-digit code to ${email}.` });
   }
 
@@ -80,8 +81,10 @@ export function SignInForm() {
 
   function signOut() {
     void run(async () => {
-      // A local sign-out clears this device even when the server can't be reached. Trust what is
-      // still stored, not the response, so a shared device is never told it is signed out wrongly.
+      // A local sign-out clears this device even when the server can't be reached: supabase-js
+      // 2.119.2 removes the stored session before it sends the logout request (auth-js
+      // GoTrueClient _signOut). Trust what is still stored, not the response, so a shared device
+      // is never told it is signed out wrongly. The offline sign-out browser test covers this.
       await supabase!.auth.signOut({ scope: 'local' });
       const { data } = await supabase!.auth.getSession();
       if (data.session) {
