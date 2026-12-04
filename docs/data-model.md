@@ -139,3 +139,7 @@ The database prevents updates, deletes and truncation. Row-level security is ena
 The [snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) adds `result_snapshots`. Each wave has a series of immutable rows keyed by `(race_id, seq)`. A row records the official, freeze time in UTC epoch milliseconds, engine version, gun time version, crossing and ruling version maps, optional lap confirmation, whether official results were already loaded, and device evidence at freeze.
 
 An insert copies the wave’s entry IDs, rider IDs, category IDs and bibs into `scoring_roster`, ordered by bib. Live roster edits cannot change that copy. The gun time version and any confirmation must belong to the same wave. API roles have no direct table access. The server freeze route and snapshot comparison remain Planned. The [snapshot tests](../supabase/tests/result_snapshots.sql) cover roster isolation, later edits, and append-only history.
+
+## Official comparison rows
+
+The [official-results migration](../supabase/migrations/20261204135500_official_result_loads.sql) stores each normalized load in `official_result_loads`. The load belongs to a wave and a snapshot taken before the first official load. Bibs match the snapshot roster. The table retains scoring fields such as status, place and elapsed time. It drops other source fields before storage. Rows and loads are append-only and private. The same migration adds the wave’s preselection flag for the shadow trial. The manual entry and file import interfaces are Planned.

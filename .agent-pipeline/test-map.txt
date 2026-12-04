@@ -41,5 +41,6 @@ supabase/migrations/20261204132000_official_video_placement.sql=tests/e2e/offici
 supabase/migrations/20261204133000_official_wave_review.sql=tests/e2e/device-wave-events.spec.ts
 supabase/migrations/20261204134000_result_snapshots.sql=tests/e2e/result-snapshots.spec.ts
 supabase/migrations/20261204135000_read_freeze_inputs.sql=tests/e2e/freeze-inputs.spec.ts
+supabase/migrations/20261204135500_official_result_loads.sql=tests/e2e/official-result-loads.spec.ts
 supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts
 supabase/tests/fixtures/schema-bootstrap.sql=tests/e2e/device-wave-events.spec.ts
