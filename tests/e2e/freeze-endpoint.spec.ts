@@ -27,11 +27,11 @@ type FreezeBody = {
   results?: {
     bib: number;
     categoryId: string;
-    lapsDown: number;
-    finishOrder: number;
+    lapsDown: number | null;
+    finishOrder: number | null;
     elapsedMs: number | null;
     status: string;
-    place: number;
+    place: number | null;
   }[] | null;
   deviceEvidenceComplete?: boolean;
   deviceEvidence?: { device_id: string; status: string }[];
@@ -77,6 +77,16 @@ const invalidEntryId = randomUUID();
 const invalidDeviceId = randomUUID();
 const invalidCrossingId = randomUUID();
 const invalidConfirmationId = randomUUID();
+const rulingWaveId = randomUUID();
+const rulingCategoryId = randomUUID();
+const rulingRiderAId = randomUUID();
+const rulingRiderBId = randomUUID();
+const rulingEntryAId = randomUUID();
+const rulingEntryBId = randomUUID();
+const rulingDeviceId = randomUUID();
+const rulingCrossingAId = randomUUID();
+const rulingCrossingBId = randomUUID();
+const rulingConfirmationId = randomUUID();
 
 function docker(args: string[], input?: string, env?: NodeJS.ProcessEnv): CommandResult {
   const result = spawnSync('docker', args, { input, encoding: 'utf8', env });
@@ -163,10 +173,37 @@ test('the freeze route requires a staff session and a reviewed revision @smoke',
   expect(guessedReview.status()).toBe(401);
   expect(await guessedReview.json()).toEqual({ error: 'sign-in-required' });
 
+  const upperReview = await request.post(`/api/waves/${raceId}/freeze`, {
+    data: { reviewedInput: 'A'.repeat(64) },
+  });
+  expect(upperReview.status()).toBe(400);
+  expect(upperReview.headers()['cache-control']).toBe('private, no-store');
+  expect(await upperReview.json()).toEqual({ error: 'review-required' });
+
+  const numericReview = await request.post(`/api/waves/${raceId}/freeze`, {
+    data: { reviewedInput: 64 },
+  });
+  expect(numericReview.status()).toBe(400);
+  expect(await numericReview.json()).toEqual({ error: 'review-required' });
+
+  const invalidJson = await request.post(`/api/waves/${raceId}/freeze`, {
+    headers: { 'content-type': 'application/json' },
+    data: '{',
+  });
+  expect(invalidJson.status()).toBe(400);
+  expect(await invalidJson.json()).toEqual({ error: 'review-required' });
+
   const invalidWave = await request.get('/api/waves/not-a-wave/freeze');
   expect(invalidWave.status()).toBe(400);
   expect(invalidWave.headers()['cache-control']).toBe('private, no-store');
   expect(await invalidWave.json()).toEqual({ error: 'invalid-wave' });
+
+  const invalidWaveReview = await request.post('/api/waves/not-a-wave/freeze', {
+    data: { reviewedInput: 'ab'.repeat(32) },
+  });
+  expect(invalidWaveReview.status()).toBe(400);
+  expect(invalidWaveReview.headers()['cache-control']).toBe('private, no-store');
+  expect(await invalidWaveReview.json()).toEqual({ error: 'invalid-wave' });
 
   const unreachableSignIn = await request.get(`/api/waves/${raceId}/freeze`, {
     headers: bearer('fixture-token'),
@@ -279,6 +316,31 @@ test.describe('freeze endpoint', () => {
         ('${pinnedConfirmationId}'::uuid, '${pinnedWaveId}'::uuid),
         ('${invalidConfirmationId}'::uuid, '${invalidWaveId}'::uuid)
       ) as confirmation(id, race_id);
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters) values
+        ('${rulingWaveId}', '${critEventId}', 'Ruling crit wave', ${gunMs}, 1, null);
+      insert into public.categories (id, race_id, name) values
+        ('${rulingCategoryId}', '${rulingWaveId}', 'A');
+      insert into public.riders (id, name) values
+        ('${rulingRiderAId}', 'Ruling finisher'),
+        ('${rulingRiderBId}', 'Ruling non-finisher');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib) values
+        ('${rulingEntryAId}', '${critEventId}', '${rulingWaveId}', '${rulingCategoryId}', '${rulingRiderAId}', 21),
+        ('${rulingEntryBId}', '${critEventId}', '${rulingWaveId}', '${rulingCategoryId}', '${rulingRiderBId}', 22);
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values
+        ('${rulingWaveId}', 1, ${gunMs}, 'starter_phone', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms) values
+        ('${rulingWaveId}', '${rulingDeviceId}', 'primary', ${gunMs}, null);
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values
+        ('${rulingCrossingAId}', 1, '${randomUUID()}', '${rulingWaveId}', 21, ${finishMs}, ${finishMs},
+          0, 'manual', 'accepted', '${rulingDeviceId}', '${officialId}'),
+        ('${rulingCrossingBId}', 1, '${randomUUID()}', '${rulingWaveId}', 22, ${gunMs + 8_000}, ${gunMs + 8_000},
+          0, 'manual', 'accepted', '${rulingDeviceId}', '${officialId}');
+      insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
+      select '${rulingConfirmationId}', '${rulingWaveId}', 'Fixture Observer', '${officialId}',
+        timing_private.current_ruling_watermark('${rulingWaveId}'::uuid);
     `);
 
     const listed = docker(['port', containerId, '5432/tcp']);
@@ -475,17 +537,52 @@ test.describe('freeze endpoint', () => {
     expect(malformed.status).toBe(401);
     expect(malformed.body).toEqual({ error: 'sign-in-required' });
 
+    const rejected = await freezeResponse(request, waveId, { token: 'rejected' });
+    expect(rejected.status).toBe(401);
+    expect(rejected.cacheControl).toBe('private, no-store');
+    expect(rejected.body).toEqual({ error: 'sign-in-required' });
+
+    const badRequest = await freezeResponse(request, waveId, { token: 'bad-request' });
+    expect(badRequest.status).toBe(401);
+    expect(badRequest.body).toEqual({ error: 'sign-in-required' });
+
     const unavailable = await freezeResponse(request, waveId, { token: 'down' });
     expect(unavailable.status).toBe(503);
     expect(unavailable.body).toEqual({ error: 'freeze-unavailable' });
+
+    const preview = await freezeResponse(request, waveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    const timerPost = await freezeResponse(request, waveId, {
+      token: 'timer',
+      reviewedInput: preview.body.revision,
+    });
+    expect(timerPost.status).toBe(403);
+    expect(timerPost.cacheControl).toBe('private, no-store');
+    expect(timerPost.body).toEqual({ status: 'forbidden' });
+
+    const timerReplay = await freezeResponse(request, waveId, { token: 'timer', snapshot: '1' });
+    expect(timerReplay.status).toBe(404);
+    expect(timerReplay.body).toEqual({ status: 'missing-snapshot' });
+
+    const lowercase = await request.get(freezeUrl(waveId), {
+      headers: { authorization: 'bearer official' },
+    });
+    expect(lowercase.status()).toBe(200);
+    expect(lowercase.headers()['cache-control']).toBe('private, no-store');
+    expect(await lowercase.json()).toMatchObject({ status: 'preview', snapshotSeq: 1 });
   });
 
   test('an empty wave stays blocked and a road wave is unsupported', async ({ request }) => {
-    for (const snapshot of ['0', '01', '1.5', '-1', '2147483648']) {
+    for (const snapshot of ['', '0', '01', '1.5', '-1', '2147483648']) {
       const invalid = await freezeResponse(request, waveId, { token: 'official', snapshot });
       expect(invalid.status, snapshot).toBe(400);
       expect(invalid.body).toEqual({ error: 'invalid-snapshot' });
     }
+
+    const maxSnapshot = await freezeResponse(request, waveId, { token: 'official', snapshot: '2147483647' });
+    expect(maxSnapshot.status).toBe(404);
+    expect(maxSnapshot.cacheControl).toBe('private, no-store');
+    expect(maxSnapshot.body).toEqual({ status: 'missing-snapshot' });
 
     const preview = await freezeResponse(request, emptyWaveId, { token: 'official' });
     expect(preview.status).toBe(200);
@@ -639,5 +736,137 @@ test.describe('freeze endpoint', () => {
     expect(rejected.cacheControl).toBe('private, no-store');
     expect(rejected.body).toEqual({ status: 'invalid-results' });
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${invalidWaveId}'`)).toBe('0');
+  });
+
+  test('a stale confirmation blocks the freeze and replay keeps the ruled result', async ({ request }) => {
+    const ruledResults = [
+      {
+        bib: 21,
+        categoryId: rulingCategoryId,
+        lapsDown: 0,
+        finishOrder: 1,
+        elapsedMs: 5_000,
+        status: 'OK',
+        place: 1,
+      },
+      {
+        bib: 22,
+        categoryId: rulingCategoryId,
+        lapsDown: null,
+        finishOrder: null,
+        elapsedMs: null,
+        status: 'DNF',
+        place: null,
+      },
+    ];
+    const clearedResults = [
+      ruledResults[0],
+      {
+        bib: 22,
+        categoryId: rulingCategoryId,
+        lapsDown: 0,
+        finishOrder: 2,
+        elapsedMs: 8_000,
+        status: 'OK',
+        place: 2,
+      },
+    ];
+
+    psql(`
+      insert into public.entry_rulings (
+        entry_id, version, client_id, kind, source, made_by, made_at_ms
+      ) values (
+        '${rulingEntryBId}', 1, '${randomUUID()}', 'dnf', 'judge', '${officialId}', ${gunMs}
+      );
+    `);
+
+    const stalePreview = await freezeResponse(request, rulingWaveId, { token: 'official' });
+    expect(stalePreview.status).toBe(200);
+    expect(stalePreview.body.status).toBe('preview');
+    expect(stalePreview.body.results).toEqual(ruledResults);
+    expect(stalePreview.body.readiness?.canFreeze).toBe(false);
+    expect(stalePreview.body.readiness?.freezeBlockers).toEqual(['rider_results', 'stale_lap_confirmation']);
+
+    const staleFreeze = await freezeResponse(request, rulingWaveId, {
+      token: 'official',
+      reviewedInput: stalePreview.body.revision,
+    });
+    expect(staleFreeze.status).toBe(409);
+    expect(staleFreeze.cacheControl).toBe('private, no-store');
+    expect(staleFreeze.body.status).toBe('blocked');
+    expect(staleFreeze.body.results).toEqual(ruledResults);
+    expect(staleFreeze.body.readiness?.freezeBlockers).toEqual(['stale_lap_confirmation']);
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${rulingWaveId}'`)).toBe('0');
+
+    const freshConfirmationId = randomUUID();
+    psql(`
+      insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
+      select '${freshConfirmationId}', '${rulingWaveId}', 'Fixture Observer', '${officialId}',
+        timing_private.current_ruling_watermark('${rulingWaveId}'::uuid);
+    `);
+
+    const preview = await freezeResponse(request, rulingWaveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    expect(preview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
+    const frozen = await freezeResponse(request, rulingWaveId, {
+      token: 'official',
+      reviewedInput: preview.body.revision,
+    });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body.snapshotSeq).toBe(1);
+    expect(frozen.body.results).toEqual(ruledResults);
+    expect(psql(`
+      select rulings_watermark ->> '${rulingEntryBId}'
+        || ' ' || confirmation_id::text
+        || ' ' || created_after_official_load::text
+        || ' ' || engine_version
+      from public.result_snapshots
+      where race_id = '${rulingWaveId}' and seq = 1;
+    `)).toBe(`1 ${freshConfirmationId} false criterium-finish-v1`);
+
+    psql(`
+      insert into public.entry_rulings (
+        entry_id, version, client_id, kind, source, made_by, made_at_ms
+      ) values (
+        '${rulingEntryBId}', 2, '${randomUUID()}', 'clear', 'judge', '${officialId}', ${gunMs}
+      );
+      insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
+      select '${randomUUID()}', '${rulingWaveId}', 'Fixture Observer', '${officialId}',
+        timing_private.current_ruling_watermark('${rulingWaveId}'::uuid);
+    `);
+
+    const live = await freezeResponse(request, rulingWaveId, { token: 'official' });
+    expect(live.status).toBe(200);
+    expect(live.body.snapshotSeq).toBe(1);
+    expect(live.body.results).toEqual(clearedResults);
+
+    const replay = await freezeResponse(request, rulingWaveId, { token: 'official', snapshot: '1' });
+    expect(replay.status).toBe(200);
+    expect(replay.cacheControl).toBe('private, no-store');
+    expect(replay.body.status).toBe('replayed');
+    expect(replay.body.snapshotSeq).toBe(1);
+    expect(replay.body.results).toEqual(ruledResults);
+    expect(replay.body.deviceEvidence).toEqual([{ device_id: rulingDeviceId, status: 'missing' }]);
+
+    const again = await freezeResponse(request, rulingWaveId, {
+      token: 'official',
+      reviewedInput: live.body.revision,
+    });
+    expect(again.status).toBe(201);
+    expect(again.body.snapshotSeq).toBe(2);
+    expect(again.body.results).toEqual(clearedResults);
+    expect(psql(`
+      select rulings_watermark ->> '${rulingEntryBId}'
+      from public.result_snapshots
+      where race_id = '${rulingWaveId}' and seq = 2;
+    `)).toBe('2');
+
+    const stillRuled = await freezeResponse(request, rulingWaveId, { token: 'official', snapshot: '1' });
+    expect(stillRuled.status).toBe(200);
+    expect(stillRuled.body.results).toEqual(ruledResults);
+    const cleared = await freezeResponse(request, rulingWaveId, { token: 'official', snapshot: '2' });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.status).toBe('replayed');
+    expect(cleared.body.results).toEqual(clearedResults);
   });
 });

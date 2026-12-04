@@ -31,6 +31,16 @@ const auth = createServer((request, response) => {
     response.end('unavailable');
     return;
   }
+  if (token === 'rejected') {
+    response.writeHead(403);
+    response.end('{}');
+    return;
+  }
+  if (token === 'bad-request') {
+    response.writeHead(400);
+    response.end('{}');
+    return;
+  }
   if (token === 'malformed-id') {
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ id: 'not-a-user' }));
