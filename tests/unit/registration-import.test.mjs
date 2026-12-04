@@ -11,12 +11,13 @@ const registrations = await import('data:text/javascript;base64,' + Buffer.from(
 const { previewRegistrations } = registrations;
 
 // All riders, licences and contact details below are fictional.
+const futureYear = new Date().getUTCFullYear() + 1;
 const csv = [
   '﻿First Name,Last Name,Email,Phone,Team,Category Entered,Bib,License Number,Date of Birth,Emergency Contact',
   'Ana,Rider,ana@example.test,555-0101,"Fixture Team, East",Women 1/2/3,101,F100001,1990-04-02,Pat 555-0199',
   'Ben,"Quote ""BQ"" Rider",ben@example.test,555-0102,,Men 4/5,102,,1985-11-30,',
   '',
-  'Cy,Rider,cy@example.test,555-0103,Fixture Team,Men 4/5,102,f100001,2031-01-01,Sam\r\nDee,,dee@example.test,,,,x7,,,',
+  `Cy,Rider,cy@example.test,555-0103,Fixture Team,Men 4/5,102,f100001,${futureYear}-01-01,Sam\r\nDee,,dee@example.test,,,,x7,,,`,
 ].join('\n');
 
 const rows = (lines) => lines.join('\n') + '\n';
