@@ -7,6 +7,7 @@ import { startSignedInTimingSync, type SignedInSyncStatus } from '../../client/o
 import { createSupabaseTimingSender } from '../../client/outbox/supabase';
 import { browserSupabase } from '../../client/supabase';
 import { CaptureForm } from './capture-form';
+import { clearTimingContext, primeTimingShell, readTimingContext, writeTimingContext } from './timing-offline';
 
 type TimingAssignment = {
   race_id: string;
@@ -16,11 +17,13 @@ type TimingAssignment = {
   active_from_ms: number;
 };
 
+type TimingContext = { waves: TimingAssignment[]; offsetMs: number };
+
 export function TimingConsole({ raceId }: { raceId?: string }) {
   const [operatorId, setOperatorId] = useState<string | null>();
   const [loaded, setLoaded] = useState<{
     owner: string;
-    timing: { waves: TimingAssignment[]; offsetMs: number } | null;
+    timing: TimingContext | null;
   }>();
   const [unconfigured, setUnconfigured] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SignedInSyncStatus>();
@@ -33,9 +36,12 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
       setUnconfigured(true);
       return;
     }
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
       setOperatorId(session?.user.id ?? null);
-      if (!session) setLoaded(undefined);
+      if (!session) {
+        setLoaded(undefined);
+        if (event === 'SIGNED_OUT') clearTimingContext();
+      }
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -46,30 +52,50 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     let cancelled = false;
     const owner = operatorId;
     const signedInClient = client;
+    let latestRequest = 0;
+
+    function retainTiming() {
+      const cached = readTimingContext<TimingContext>(owner) ?? null;
+      setLoaded((current) => current?.owner === owner && current.timing
+        ? current
+        : { owner, timing: cached });
+    }
 
     async function load() {
+      const request = ++latestRequest;
+      if (!navigator.onLine) {
+        retainTiming();
+        return;
+      }
       const before = Date.now();
       try {
         const [waveReply, clockReply] = await Promise.all([
           signedInClient.rpc('list_my_timing_assignments'),
           signedInClient.rpc('timing_server_epoch_ms').then((reply) => ({ ...reply, receivedAt: Date.now() })),
         ]);
-        if (cancelled) return;
+        if (cancelled || request !== latestRequest) return;
         if (waveReply.error || clockReply.error || typeof clockReply.data !== 'number') {
-          setLoaded({ owner, timing: null });
+          retainTiming();
           return;
         }
-        setLoaded({ owner, timing: {
+        const timing: TimingContext = {
           waves: waveReply.data as TimingAssignment[],
           offsetMs: Math.round((before + clockReply.receivedAt) / 2 - clockReply.data),
-        } });
+        };
+        writeTimingContext(owner, timing);
+        setLoaded({ owner, timing });
       } catch {
-        if (!cancelled) setLoaded({ owner, timing: null });
+        if (!cancelled && request === latestRequest) retainTiming();
       }
     }
 
-    void load();
-    return () => { cancelled = true; };
+    const refresh = () => { void load(); };
+    refresh();
+    window.addEventListener('online', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', refresh);
+    };
   }, [operatorId]);
 
   useEffect(() => {
@@ -112,6 +138,10 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
 
   const timing = loaded?.owner === operatorId ? loaded?.timing : undefined;
   const assignment = timing?.waves.find((wave) => wave.race_id === raceId);
+
+  useEffect(() => {
+    if (assignment && navigator.onLine) void primeTimingShell().catch(() => {});
+  }, [assignment]);
 
   return (
     <main>

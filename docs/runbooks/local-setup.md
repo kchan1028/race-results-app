@@ -50,3 +50,14 @@ With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types >
 ## Common problems
 
 See [troubleshooting.md](troubleshooting.md).
+
+## Offline timing reload check
+
+Build the timing console with the synthetic Auth fixture address before running the local production-server rehearsal.
+
+```sh
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-publishable-key npm run build
+npx playwright test --config playwright.offline.config.ts
+```
+
+Open the assigned wave while connected to prepare the page and clock offset. The browser can reopen the prepared page in the same tab while the original local session is available. The rehearsal uses a production build because the development client needs a live-reload connection when it starts.
