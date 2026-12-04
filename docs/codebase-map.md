@@ -37,6 +37,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Crossing order | [Placement order](../src/shared/engine/crossing-order.ts) | [Results rules](../product.md#results-rules) | [Order tests](../tests/unit/crossing-order.test.mjs) |
 | Shared result inputs | [Version selection](../src/shared/engine/result-inputs.ts) | [Results rules](../product.md#results-rules) | [Selection tests](../tests/unit/result-inputs.test.mjs) |
 | Crossing review | [Crossing selection](../src/shared/engine/result-inputs.ts) | [Club trial timing rules](../product.md#timing-console-p0) | [Selection tests](../tests/unit/result-inputs.test.mjs), [readiness checks](../tests/e2e/race-readiness.spec.ts) |
+| Freeze transaction | [Server database client](../src/server/freeze-database.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | Disposable Postgres transaction check |
 | Wave wrap-up readiness | [Readiness function](../src/shared/engine/race-readiness.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [Readiness tests](../tests/unit/race-readiness.test.mjs) |
 | Wave wrap-up evidence | [Private query](../supabase/migrations/20261203110000_wave_wrap_up_evidence.sql) | [Data model](data-model.md#wave-wrap-up-evidence) | [SQL tests](../supabase/tests/race_confirmations.sql) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
