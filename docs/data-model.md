@@ -114,6 +114,8 @@ The [confirmation migration](../supabase/migrations/20261203103000_race_confirma
 
 The [private query](../supabase/migrations/20261203110000_wave_wrap_up_evidence.sql) returns the wave discipline, latest recorded gun time, criterium confirmation status and each registered device’s finish evidence status. It returns no row for an unknown wave. API roles cannot call it. The [database tests](../supabase/tests/race_confirmations.sql) cover missing evidence, corrected gun times, confirmation freshness and wave isolation.
 
+The [official review query](../supabase/migrations/20261204133000_official_wave_review.sql) adds the wave’s bibs and crossing versions to those facts for an official assigned to the event. This is a live view used for corrections and readiness checks.
+
 ## Race start history
 
 The [race start migration](../supabase/migrations/20261201160000_race_start_history.sql) stores the actual start separately from the scheduled start.

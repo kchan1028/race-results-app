@@ -24,10 +24,13 @@ The timing assignment query returns only the signed-in timer’s own open device
 
 Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
 
-The server freeze client reads its connection string from `RACE_FREEZE_DATABASE_URL`. Keep this credential out of browser environment variables and client code. The freeze route is Planned.
+The official wave review query returns live timing and roster bibs only to officials assigned to the event.
+
 
 ## Security requirements the product is held to (Planned)
 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).
 - Public pages show only name, team and category; licence numbers and birth years stay private ([product.md](product.md#quality-requirements)).
 - Secrets come from the environment and are never committed ([coding guide](docs/coding-guide.md#roles-privacy-secrets-and-audit-history)).
+
+The server freeze client reads its connection string from `RACE_FREEZE_DATABASE_URL`. Keep this credential out of browser environment variables and client code. The freeze route is Planned.

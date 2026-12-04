@@ -62,7 +62,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Timing device bindings | An unregistered device or a timer from another event is bound, or a revoked assignment leaves a binding | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) for eligibility, revocation and preserved crossing history |
 | Timing operator identity | A session claims another operator or uses an unbound wave or device | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) for matching, absent and mismatched account IDs and API-role permissions |
 | Official finish placement | A timer can record an official placement, an invalid anchor is accepted, a retry adds a second placement, or the placement gains a measured time | [Disposable Postgres tests](../../supabase/tests/official_video_placement.sql) |
-| Freeze transaction | A concurrent roster edit changes the inputs mid-freeze, a failed write commits, or a failure leaves the pooled connection unusable | Author check in disposable Postgres |
+| Official wrap-up review | An unassigned user or timer can read official review inputs, or an assigned official receives the wrong wave data | [Disposable Postgres tests](../../supabase/tests/race_confirmations.sql) |
 | Timing-write policies | A timer writes as another operator, from another timer's device, sets the receipt time, records a judge placement, revises another device's crossing, supersedes a judge's version, has a reused client ID acknowledged, or reads other timers' rows or assignments; a timer can load a closed device assignment; a retry fails instead of being skipped | [Disposable Postgres tests](../../supabase/tests/timing_write_policies.sql) run as the signed-in and anonymous API roles |
 | Roles and row-level security (Planned) | Public or timer sees or changes what it should not | Policy tests per role |
 | Public results pages (Planned) | Private fields shown; stale live results | Playwright specs in `tests/e2e/` |
@@ -159,3 +159,7 @@ Every change reviews this plan and updates it in the same pull request when it i
 - Required coverage, verification responsibilities, or release gates.
 
 Individual results stay in the pull request or a linked report. Every pull request's `Test plan` line says **Test plan updated:** what and why, or **No test plan update needed:** why.
+
+## Freeze transaction
+
+The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
