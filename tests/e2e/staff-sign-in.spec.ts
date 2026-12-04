@@ -1,5 +1,6 @@
 // @covers src/app/sign-in/**
 // @covers src/client/supabase.ts
+// @covers src/client/staff-session.ts
 // @covers src/app/page.tsx
 // @covers src/app/globals.css
 // Staff sign-in with an email one-time code, against a fake Supabase Auth server
@@ -561,15 +562,17 @@ test('a stale code check never replaces the timer who signed in after a sign-out
     Object.entries(localStorage).find(([key]) => key.includes('auth-token'))?.[1])).toBe(secondSession);
 });
 
-test('a sign-out during a session save undoes that save', async ({ page, context }) => {
+test('a real sign-out during a stalled session save leaves the device signed out', async ({ page, context }) => {
+  const heldVerify: (() => void)[] = [];
   const heldUser: (() => void)[] = [];
   await page.route(`${auth}/**`, async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/user')) {
+    if (path.endsWith('/verify')) {
+      await new Promise<void>((resolve) => heldVerify.push(resolve));
+      await route.fulfill({ json: session() });
+    } else if (path.endsWith('/user')) {
       await new Promise<void>((resolve) => heldUser.push(resolve));
       await route.fulfill({ json: user() });
-    } else if (path.endsWith('/verify')) {
-      await route.fulfill({ json: session() });
     } else {
       await route.fulfill(path.endsWith('/logout') ? { status: 204 } : { json: {} });
     }
@@ -579,17 +582,30 @@ test('a sign-out during a session save undoes that save', async ({ page, context
   await page.getByRole('button', { name: 'Send code' }).click();
   await page.getByLabel('6-digit code').fill('123456');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect.poll(() => heldUser.length).toBe(1);
+  await expect.poll(() => heldVerify.length).toBe(1);
 
-  // Sign out from another tab while this tab's save waits on its user lookup.
+  // Another timer signs in while this tab's code check is still running.
   const other = await context.newPage();
   await fakeAuth(other);
   await other.goto('/sign-in');
-  await other.evaluate(() => localStorage.setItem('race-results-sign-outs', String(Number(localStorage.getItem('race-results-sign-outs') ?? 0) + 1)));
+  await other.getByLabel('Email').fill(email);
+  await other.getByRole('button', { name: 'Send code' }).click();
+  await other.getByLabel('6-digit code').fill('123456');
+  await other.getByRole('button', { name: 'Sign in' }).click();
+  await expect(other.getByText(`Signed in as ${email}`)).toBeVisible();
+
+  // This tab's check finishes and its save stalls on the user lookup; the other tab signs out,
+  // taking the lock from the stalled save.
+  heldVerify.shift()!();
+  await expect.poll(() => heldUser.length).toBe(1);
+  await other.getByRole('button', { name: 'Sign out' }).click();
+  await expect(other.getByRole('status')).toHaveText('You’re signed out.');
 
   heldUser.shift()!();
   await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
-  await page.reload();
-  await expect(page.getByLabel('Email')).toBeVisible();
+  for (const tab of [page, other]) {
+    await tab.reload();
+    await expect(tab.getByLabel('Email')).toBeVisible();
+  }
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('auth-token')))).toEqual([]);
 });
