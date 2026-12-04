@@ -231,11 +231,16 @@ test('a code request that cannot reach the server stays on the email step', asyn
 });
 
 test('the buttons show they are working while a request is in flight', async ({ page }) => {
-  let release: () => void = () => {};
+  // Each held request waits here; release() lets the oldest one answer once it has arrived.
+  const held: (() => void)[] = [];
+  const release = async () => {
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    held.shift()!();
+  };
   await page.route(`${auth}/**`, async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/otp') || url.pathname.endsWith('/verify')) {
-      await new Promise<void>((resolve) => { release = resolve; });
+      await new Promise<void>((resolve) => held.push(resolve));
       await route.fulfill(url.pathname.endsWith('/verify') ? { json: session() } : { json: {} });
       return;
     }
@@ -245,11 +250,11 @@ test('the buttons show they are working while a request is in flight', async ({ 
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect(page.getByRole('button', { name: 'Sending…' })).toBeDisabled();
-  release();
+  await release();
   await page.getByLabel('6-digit code').fill('123456');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: 'Checking…' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Send a new code' })).toBeDisabled();
-  release();
+  await release();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 });
