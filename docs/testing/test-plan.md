@@ -81,6 +81,8 @@ The [fixture module](../../tests/fixtures/synthetic-races.mjs) models the two Be
 
 Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The road fixture includes a bunch well inside the example gap in the product brief. Test the exact boundary once the group gap rule is settled.
 
+The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) check corrected device handoff times, unmeasured placement, lap deficits and pull order.
+
 ### Official timing review
 
 The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, adds an unmeasured video placement, and compares the preview with the fixture order.
