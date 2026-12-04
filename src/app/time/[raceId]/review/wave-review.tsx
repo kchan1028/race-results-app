@@ -83,7 +83,11 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
   const anchorIds = new Set(anchors.map((row) => row.crossing_id));
   const missingAnchor = scoring.some((row) =>
     row.crossed_at_ms === null && !anchorIds.has(row.insert_before_crossing_id ?? ''));
-  const finish = missingAnchor ? [] : orderCrossings(scoring);
+  const ordered = missingAnchor ? [] : orderCrossings(scoring);
+  const lastByBib = new Map(ordered.map((row) => [row.bib, row.crossing_id]));
+  const finish = ordered.filter((row) => row.bib === null || lastByBib.get(row.bib) === row.crossing_id);
+  const anchorCounts = new Map<number | null, number>();
+  for (const row of anchors) anchorCounts.set(row.bib, (anchorCounts.get(row.bib) ?? 0) + 1);
 
   async function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -160,9 +164,17 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
           <label htmlFor="placement-anchor">Place before</label>
           <select id="placement-anchor" name="anchor" required defaultValue="">
             <option value="" disabled>Select a measured crossing</option>
-            {anchors.map((row) => (
-              <option key={row.crossing_id} value={row.crossing_id}>{row.bib === null ? 'Unknown rider' : `Bib ${row.bib}`}</option>
-            ))}
+            {anchors.map((row, index) => {
+              const rider = row.bib === null ? 'Unknown rider' : `Bib ${row.bib}`;
+              const elapsed = wave.gun_time_ms === null ? null : row.crossed_at_ms! - wave.gun_time_ms;
+              const repeated = (anchorCounts.get(row.bib) ?? 0) > 1;
+              const label = repeated ? `${rider} · Crossing ${index + 1}` : rider;
+              return (
+                <option key={row.crossing_id} value={row.crossing_id}>
+                  {label}{repeated && elapsed !== null ? ` · ${(elapsed / 1_000).toFixed(3)} s` : ''}
+                </option>
+              );
+            })}
           </select>
           <label htmlFor="placement-evidence">Evidence</label>
           <select id="placement-evidence" name="evidence" required defaultValue="">

@@ -85,7 +85,7 @@ The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) c
 
 ### Official timing review
 
-The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, adds an unmeasured video placement, and compares the preview with the fixture order.
+The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order.
 
 ### Automated timing rehearsal
 

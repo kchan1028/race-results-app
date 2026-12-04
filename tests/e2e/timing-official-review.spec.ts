@@ -16,7 +16,8 @@ test('an official checks wave evidence and places a rider without a time', async
     state: 'accepted', deleted: false, captured_at_ms: time ?? 10_000,
     crossed_at_ms: time, insert_before_crossing_id: anchor,
   });
-  const crossings = [crossing(101, 1_000), crossing(103, 2_000)];
+  const crossings = [{ ...crossing(103, 750), crossing_id: 'fixture-103-earlier' },
+    crossing(101, 1_000), crossing(103, 2_000)];
   await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.fulfill({
     json: [{
       discipline: 'criterium', gun_time_ms: 0, lap_confirmation: 'missing',
@@ -39,7 +40,9 @@ test('an official checks wave evidence and places a rider without a time', async
   await expect(page.getByText('0 of 1 device reports matched')).toBeVisible();
   await expect(page.getByText('Lap confirmation: missing')).toBeVisible();
   await page.getByLabel('Rider bib').fill('102');
-  await page.getByLabel('Place before').selectOption({ label: 'Bib 103' });
+  const anchor = page.getByLabel('Place before');
+  await expect(anchor.getByRole('option', { name: 'Bib 103 · Crossing 1 · 0.750 s' })).toHaveCount(1);
+  await anchor.selectOption({ label: 'Bib 103 · Crossing 3 · 2.000 s' });
   await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
   await page.getByRole('button', { name: 'Save placement' }).click();
   await expect(page.getByRole('status')).toHaveText('Bib 102 placed without a measured time.');
