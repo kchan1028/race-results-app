@@ -444,4 +444,100 @@ test.describe('official unmeasured placement', () => {
       },
     });
   });
+
+  test('a lost reply retries after the anchor is corrected, and a different capture is refused', () => {
+    const writeId = randomUUID();
+    const secondOfficialId = randomUUID();
+    const otherRiderId = randomUUID();
+    const anchorRevisionId = randomUUID();
+
+    const observed = JSON.parse(psql(`
+      begin;
+      insert into auth.users (id) values ('${secondOfficialId}');
+      insert into public.event_staff_assignments (event_id, user_id, role)
+        values ('${eventId}', '${secondOfficialId}', 'official');
+      insert into public.riders (id, name) values ('${otherRiderId}', 'Second fixture rider');
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select '${eventId}', '${waveId}', category.id, '${otherRiderId}', 109
+      from public.categories as category
+      where category.race_id = '${waveId}'
+      limit 1;
+
+      set local role authenticated;
+      do $body$
+      declare
+        err text;
+        returned uuid;
+      begin
+        perform set_config('request.jwt.claims', json_build_object('sub', '${officialId}')::text, true);
+        returned := ${place(writeId, 102, anchorId, 1, "'video'")};
+        perform set_config('fixture.placed', case when returned = '${writeId}'::uuid then 'accepted' else 'wrong-id' end, true);
+      end
+      $body$;
+
+      reset role;
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values (
+        '${anchorId}', 2, '${anchorRevisionId}', '${waveId}', 103, ${waveStartMs + 2800}, ${waveStartMs + 2800},
+        0, 'manual', 'accepted', '${deviceId}', '${timerId}'
+      );
+
+      set local role authenticated;
+      do $body$
+      declare
+        err text;
+        returned uuid;
+      begin
+        perform set_config('request.jwt.claims', json_build_object('sub', '${officialId}')::text, true);
+        returned := ${place(writeId, 102, anchorId, 1, "'video'")};
+        perform set_config('fixture.retry', case when returned = '${writeId}'::uuid then 'accepted' else 'wrong-id' end, true);
+        ${capture('other_bib', `perform ${place(writeId, 109, anchorId, 1, "'video'")}`)}
+        ${capture('other_anchor', `perform ${place(writeId, 102, staleAnchorId, 2, "'video'")}`)}
+        ${asUser(secondOfficialId, 'other_official', `perform ${place(writeId, 102, anchorId, 1, "'video'")}`)}
+      end
+      $body$;
+
+      reset role;
+      select json_build_object(
+        'placed', current_setting('fixture.placed'),
+        'retry', current_setting('fixture.retry'),
+        'otherBib', current_setting('fixture.other_bib'),
+        'otherAnchor', current_setting('fixture.other_anchor'),
+        'otherOfficial', current_setting('fixture.other_official'),
+        'copies', (select count(*) from public.crossings where client_id = '${writeId}'),
+        'row', (
+          select json_build_object(
+            'bib', bib,
+            'crossedAtMs', crossed_at_ms,
+            'deviceSeq', device_seq,
+            'evidence', placement_evidence,
+            'operatorId', operator_id,
+            'anchorId', insert_before_crossing_id,
+            'anchorVersion', insert_before_version
+          )
+          from public.crossings where client_id = '${writeId}'
+        )
+      )::text;
+    `));
+
+    expect(observed).toEqual({
+      placed: 'accepted',
+      retry: 'accepted',
+      otherBib: '23505',
+      otherAnchor: '23505',
+      otherOfficial: '23505',
+      copies: 1,
+      row: {
+        bib: 102,
+        crossedAtMs: null,
+        deviceSeq: null,
+        evidence: 'video',
+        operatorId: officialId,
+        anchorId,
+        anchorVersion: 1,
+      },
+    });
+  });
 });
