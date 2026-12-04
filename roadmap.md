@@ -32,6 +32,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
 | Criterium lap confirmation storage | Implemented | [Confirmation migration and tests](docs/data-model.md#criterium-lap-confirmations) |
 | Wave wrap-up readiness rules | Implemented | [Readiness tests](tests/unit/race-readiness.test.mjs) |
+| Registration CSV preview (rider import, no storage yet) | Implemented | [Import tests](tests/unit/registration-import.test.mjs) |
 | Crossing placement order | Implemented | [Order tests](tests/unit/crossing-order.test.mjs) |
 | Crossing review selection | Implemented | [Result input tests](tests/unit/result-inputs.test.mjs) |
 | Unresolved sprint storage | Implemented | [Crossing history](docs/data-model.md#crossing-history) |
