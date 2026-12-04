@@ -10,6 +10,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Product brief approved from the spec | Implemented (2026-11-30) | [product.md](product.md) |
 | Stack decision | Accepted (2026-11-30) | [ADR 0001](docs/decisions/0001-stack.md) |
 | Phase 0 club scope and synthetic fixtures | Verified | [Scope PR](https://github.com/kchan1028/race-results-app/pull/7) and [fixture PR](https://github.com/kchan1028/race-results-app/pull/8) |
+| Synthetic timing rehearsal (modules) | Implemented | [Rehearsal spec](tests/e2e/synthetic-timing-rehearsal.spec.ts) |
 | Automated console rehearsal | Planned | [Production Playwright scenario](docs/testing/test-plan.md#automated-timing-rehearsal) |
 | Local app scaffold | Implemented | [Setup runbook](docs/runbooks/local-setup.md) and [home smoke test](tests/e2e/home.spec.ts) |
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
@@ -99,4 +100,4 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 1. Use the operator check in timing-write access policies and connect the signed-in sync client. Add the console action for unresolved sprints. Connect crossing review, the private evidence query and the remaining readiness inputs to wrap-up and freeze. Preserve the evidence used at freeze.
 2. Confirm the Omnium group gap rule before building the road engine.
-3. Add the automated finish scenario to the console’s Playwright tests.
+3. Run the [synthetic rehearsal](tests/e2e/synthetic-timing-rehearsal.spec.ts) through the console's screens once the console exists.
