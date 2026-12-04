@@ -9,6 +9,7 @@ declare
   other_phone uuid := gen_random_uuid();
   timer uuid := gen_random_uuid();
   other_timer uuid := gen_random_uuid();
+  other_crossing uuid := gen_random_uuid();
   start_ms bigint := 1901808000000;
 begin
   insert into auth.users (id) values (timer), (other_timer);
@@ -26,6 +27,12 @@ begin
   insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
   values (wave, phone, road_day, timer), (wave, other_phone, road_day, other_timer);
 
+  insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+  values (other_crossing, 1, gen_random_uuid(), wave, 104, 6000, 6000, 0, 'manual', 'accepted',
+    other_phone, other_timer);
+
+  perform set_config('fixture.other_crossing', other_crossing::text, true);
   perform set_config('fixture.wave', wave::text, true);
   perform set_config('fixture.phone', phone::text, true);
   perform set_config('fixture.other_phone', other_phone::text, true);
@@ -45,6 +52,7 @@ declare
   other_timer uuid := current_setting('fixture.other_timer')::uuid;
   capture uuid := gen_random_uuid();
   captured_crossing uuid := gen_random_uuid();
+  other_crossing uuid := current_setting('fixture.other_crossing')::uuid;
   report uuid := gen_random_uuid();
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
@@ -99,6 +107,20 @@ begin
   exception when insufficient_privilege then null;
   end;
 
+  insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+  values (captured_crossing, 2, gen_random_uuid(), wave, 105, 1500, 1000, 0, 'manual', 'accepted',
+    phone, timer);
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, deleted)
+    values (other_crossing, 2, gen_random_uuid(), wave, 104, 7000, 6000, 0, 'manual', 'accepted',
+      phone, timer, true);
+    raise exception 'A timer revised a crossing captured on another device';
+  exception when insufficient_privilege then null;
+  end;
+
   begin
     insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
       clock_offset_ms, source, state, device_id, operator_id, insert_before_crossing_id,
@@ -125,10 +147,12 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  if (select array_agg(client_id) from public.crossings) is distinct from array[capture]
+  if (select count(*) from public.crossings) <> 2
+    or not exists (select from public.crossings where client_id = capture)
     or (select array_agg(client_id) from public.device_wave_events) is distinct from array[report] then
     raise exception 'A timer should see only the retry keys of its own writes';
   end if;
+
 
   begin
     perform bib from public.crossings;
@@ -137,7 +161,7 @@ begin
   end;
 
   perform set_config('request.jwt.claims', json_build_object('sub', other_timer)::text, true);
-  if exists (select from public.crossings) or exists (select from public.device_wave_events) then
+  if (select count(*) from public.crossings) <> 1 or exists (select from public.device_wave_events) then
     raise exception 'A timer saw another timer''s writes';
   end if;
 
@@ -172,16 +196,17 @@ reset role;
 
 do $$
 begin
-  if (select count(*) from public.crossings where race_id = current_setting('fixture.wave')::uuid) <> 1
+  if (select count(*) from public.crossings where race_id = current_setting('fixture.wave')::uuid) <> 3
     or (select count(*) from public.device_wave_events
         where race_id = current_setting('fixture.wave')::uuid) <> 1 then
-    raise exception 'Only the bound timer''s capture and finish report should be stored, once each';
+    raise exception 'Only the fixture crossing and the bound timer''s capture, correction and finish report should be stored';
   end if;
 
   if exists (
     select from (values ('anon'), ('service_role')) as roles(role_name)
     where has_schema_privilege(role_name, 'timing_private', 'usage')
       or has_function_privilege(role_name, 'timing_private.is_bound_timing_operator(uuid, uuid, uuid)', 'execute')
+      or has_function_privilege(role_name, 'timing_private.revises_same_device_crossing(uuid, uuid, integer, uuid)', 'execute')
       or has_any_column_privilege(role_name, 'public.crossings', 'insert')
       or has_any_column_privilege(role_name, 'public.device_wave_events', 'insert')
   ) then

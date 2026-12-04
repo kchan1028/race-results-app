@@ -5,6 +5,34 @@ alter function timing_private.is_bound_timing_operator(uuid, uuid, uuid) securit
 grant usage on schema timing_private to authenticated;
 grant execute on function timing_private.is_bound_timing_operator(uuid, uuid, uuid) to authenticated;
 
+-- A timer may revise only crossings first captured on the same device. The lookup runs with the
+-- owner's privileges because timers cannot read other crossing columns.
+create function timing_private.revises_same_device_crossing(
+  write_race_id uuid,
+  write_crossing_id uuid,
+  write_version integer,
+  write_device_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select write_version = 1 or exists (
+    select from public.crossings as prior
+    where prior.race_id = write_race_id
+      and prior.crossing_id = write_crossing_id
+      and prior.version = write_version - 1
+      and prior.device_id = write_device_id
+  );
+$$;
+
+revoke all on function timing_private.revises_same_device_crossing(uuid, uuid, integer, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function timing_private.revises_same_device_crossing(uuid, uuid, integer, uuid)
+  to authenticated;
+
 -- received_at keeps the database clock, and placement references are for judges, so both are
 -- left out of the column grants. A retry uses
 -- insert ... on conflict (client_id) do nothing, which needs SELECT on client_id and a SELECT
@@ -21,6 +49,7 @@ create policy crossings_insert_bound_timer on public.crossings
   with check (
     source = 'manual'
     and timing_private.is_bound_timing_operator(race_id, device_id, operator_id)
+    and timing_private.revises_same_device_crossing(race_id, crossing_id, version, device_id)
   );
 
 create policy crossings_select_bound_timer_retry_keys on public.crossings
