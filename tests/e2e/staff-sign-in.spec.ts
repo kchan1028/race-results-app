@@ -16,7 +16,7 @@ function session() {
   };
 }
 
-async function fakeAuth(page: Page, { otp = 200, verify = 200 } = {}) {
+async function fakeAuth(page: Page, { otp = 200, verify = 200, logout = 204 } = {}) {
   const requests: { path: string; body: unknown }[] = [];
   await page.route(`${auth}/**`, async (route) => {
     const url = new URL(route.request().url());
@@ -30,7 +30,7 @@ async function fakeAuth(page: Page, { otp = 200, verify = 200 } = {}) {
         ? { json: session() }
         : { status: verify, json: { code: 'otp_expired', msg: 'Token has expired or is invalid' } });
     } else if (url.pathname.endsWith('/logout')) {
-      await route.fulfill({ status: 204 });
+      await route.fulfill(logout === 204 ? { status: 204 } : { status: logout, json: { msg: 'Server error' } });
     } else {
       await route.fulfill({ status: 404, json: {} });
     }
@@ -100,4 +100,18 @@ test('the sign-in screen fits a 320 px phone with large enough targets', async (
     const box = await control.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+test('sign-out clears this device even when the server cannot be reached', async ({ page }) => {
+  await fakeAuth(page, { logout: 500 });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('status')).toHaveText('You’re signed out.');
+  await page.reload();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('auth-token')))).toEqual([]);
 });

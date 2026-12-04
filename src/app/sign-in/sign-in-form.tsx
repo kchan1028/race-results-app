@@ -75,7 +75,14 @@ export function SignInForm() {
 
   function signOut() {
     void run(async () => {
+      // A local sign-out clears this device even when the server can't be reached. Trust what is
+      // still stored, not the response, so a shared device is never told it is signed out wrongly.
       await supabase!.auth.signOut({ scope: 'local' });
+      const { data } = await supabase!.auth.getSession();
+      if (data.session) {
+        setMessage({ kind: 'error', text: 'Sign-out didn’t finish, so you’re still signed in. Check the connection and try again.' });
+        return;
+      }
       setStep({ name: 'email' });
       setMessage({ kind: 'info', text: 'You’re signed out.' });
     });
