@@ -83,7 +83,7 @@ Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integ
 
 ### Timing console capture
 
-The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that both crossings stay queued when the page is reopened.
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that both crossings stay queued when the page is reopened after reconnecting. Reopening while offline remains Planned.
 
 ### Automated timing rehearsal
 

@@ -2,7 +2,7 @@
 // @covers src/client/outbox/**
 import { expect, test } from '@playwright/test';
 
-test('offline captures stay queued after reopening the capture screen', async ({ page, context }) => {
+test('offline captures stay queued when the timer reopens the screen after reconnecting', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.addInitScript(() => {
     const user = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated' };
