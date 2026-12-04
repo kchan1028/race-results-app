@@ -15,12 +15,17 @@ export function SignInForm() {
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const codeInput = useRef<HTMLInputElement>(null);
 
+  // Follow the auth client, so a sign-out in another tab or an expired session shows here too.
   useEffect(() => {
     if (!supabase) return;
-    void supabase.auth.getSession().then(({ data }) => {
-      const email = data.session?.user.email;
-      setStep(email ? { name: 'signed-in', email } : { name: 'email' });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const email = session?.user.email;
+      setStep((current) => {
+        if (email) return { name: 'signed-in', email };
+        return current.name === 'code' || current.name === 'email' ? current : { name: 'email' };
+      });
     });
+    return () => data.subscription.unsubscribe();
   }, [supabase]);
 
   useEffect(() => {
