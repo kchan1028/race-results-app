@@ -38,13 +38,10 @@ begin
     raise exception 'An assigned official must freeze this wave' using errcode = '42501';
   end if;
 
-  -- Updating the wave serializes the snapshot and load transactions in both directions.
-  update public.races set preselected_for_shadow = preselected_for_shadow where id = wave_id;
-
   next_seq := (inputs ->> 'head')::integer + 1;
   insert into public.result_snapshots (
     race_id, seq, frozen_by, engine_version, gun_time_version, crossings_watermark,
-    rulings_watermark, confirmation_id, device_evidence,
+    rulings_watermark, confirmation_id, created_after_official_load, device_evidence,
     scoring_context
   ) values (
     wave_id, next_seq, official_id, engine, (inputs #>> '{gunTime,version}')::integer,
@@ -57,9 +54,9 @@ begin
       from jsonb_array_elements(inputs -> 'rulings') as ruling
     ), '{}'::jsonb),
     (inputs ->> 'confirmationId')::uuid,
+    false,
     inputs -> 'deviceEvidence',
-    jsonb_build_object('lapCount', inputs -> 'lapCount', 'devices', inputs -> 'devices',
-      'preselected', (select preselected_for_shadow from public.races where id = wave_id))
+    jsonb_build_object('lapCount', inputs -> 'lapCount', 'devices', inputs -> 'devices')
   );
   return next_seq;
 end;
