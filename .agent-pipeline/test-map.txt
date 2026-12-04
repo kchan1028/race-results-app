@@ -22,6 +22,7 @@ src/client/staff-session.ts=tests/e2e/staff-sign-in.spec.ts
 src/client/supabase.ts=tests/e2e/staff-sign-in.spec.ts
 src/server/freeze-database.ts=tests/e2e/freeze-transaction.spec.ts
 src/shared/engine/**=tests/e2e/synthetic-timing-rehearsal.spec.ts
+src/shared/engine/criterium-results.ts=tests/e2e/criterium-frozen-results.spec.ts
 src/shared/engine/crossing-order.ts=tests/e2e/crossing-order.spec.ts
 src/shared/engine/race-readiness.ts=tests/e2e/race-readiness.spec.ts
 src/shared/engine/result-inputs.ts=tests/e2e/race-readiness.spec.ts
