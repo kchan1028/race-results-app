@@ -28,6 +28,7 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
     });
   });
   await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => offline ? route.abort() : route.fulfill({ json: Date.now() }));
+  await page.route('**/rest/v1/crossings?*', (route) => route.abort());
   await page.goto('/time');
   await page.getByRole('link', { name: 'Fixture Criterium · Junior wave' }).click();
   await expect(page.getByRole('heading', { name: 'Junior wave' })).toBeVisible();
@@ -44,6 +45,9 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
   offline = false;
   await context.setOffline(false);
   await (await failedRefresh).finished();
+  await expect(page.getByRole('heading', { name: 'Junior wave' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Junior wave' })).toBeVisible();
 
   const capture = page.getByRole('region', { name: 'Record a crossing' });
   const bib = capture.getByRole('textbox', { name: 'Bib number' });

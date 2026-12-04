@@ -55,7 +55,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     let latestRequest = 0;
 
     function retainTiming() {
-      const cached = navigator.onLine ? null : (readTimingContext<TimingContext>(owner) ?? null);
+      const cached = readTimingContext<TimingContext>(owner) ?? null;
       setLoaded((current) => current?.owner === owner && current.timing
         ? current
         : { owner, timing: cached });
