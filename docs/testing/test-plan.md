@@ -87,7 +87,7 @@ The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) c
 
 ### Timing console capture
 
-The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that both crossings stay queued when the page is reopened after reconnecting. A production-build [offline reload spec](../../tests/rehearsal/timing-offline-reload.spec.ts) opens an assigned wave while connected, then reloads and records another capture offline. It also checks that a different timer cannot reopen the cached assignment.
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that both crossings stay queued when the page is reopened after reconnecting. A production-build [offline reload spec](../../tests/rehearsal/timing-offline-reload.spec.ts) opens an assigned wave while connected, then reloads and records another capture offline. It checks that a failed refresh after reconnect leaves capture available and that a different timer cannot reopen the cached assignment.
 
 ### Automated timing rehearsal
 

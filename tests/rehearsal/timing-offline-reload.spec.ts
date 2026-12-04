@@ -16,12 +16,17 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
     }));
   });
   let offline = false;
-  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => offline ? route.abort() : route.fulfill({
-    json: [{
-      race_id: 'fixture-wave', device_id: 'fixture-device', event_name: 'Fixture Criterium',
-      wave_name: 'Junior wave', active_from_ms: 0,
-    }],
-  }));
+  let assignmentsUnavailable = false;
+  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => {
+    if (offline) return route.abort();
+    if (assignmentsUnavailable) return route.fulfill({ status: 503, json: { message: 'unavailable' } });
+    return route.fulfill({
+      json: [{
+        race_id: 'fixture-wave', device_id: 'fixture-device', event_name: 'Fixture Criterium',
+        wave_name: 'Junior wave', active_from_ms: 0,
+      }],
+    });
+  });
   await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => offline ? route.abort() : route.fulfill({ json: Date.now() }));
   await page.goto('/time');
   await page.getByRole('link', { name: 'Fixture Criterium · Junior wave' }).click();
@@ -33,6 +38,13 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
   })).toBe(true);
   offline = true;
   await context.setOffline(true);
+  assignmentsUnavailable = true;
+  const failedRefresh = page.waitForResponse((response) =>
+    response.url().endsWith('/rpc/list_my_timing_assignments') && response.status() === 503);
+  offline = false;
+  await context.setOffline(false);
+  await (await failedRefresh).finished();
+
   const capture = page.getByRole('region', { name: 'Record a crossing' });
   const bib = capture.getByRole('textbox', { name: 'Bib number' });
   await bib.fill('101');
@@ -41,6 +53,8 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
   await page.getByRole('button', { name: 'Unknown rider' }).click();
   await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
   await expect(page.getByText('2 waiting to sync')).toBeVisible();
+  offline = true;
+  await context.setOffline(true);
   await expect(bib).toBeFocused();
   await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -62,5 +76,4 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
   await page.reload();
   await expect(page.getByText('Couldn’t load timing assignments. Reconnect and reload.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
-
 });

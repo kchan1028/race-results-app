@@ -46,10 +46,19 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     let cancelled = false;
     const owner = operatorId;
     const signedInClient = client;
+    let latestRequest = 0;
+
+    function retainTiming() {
+      const cached = navigator.onLine ? null : (readTimingContext<TimingContext>(owner) ?? null);
+      setLoaded((current) => current?.owner === owner && current.timing
+        ? current
+        : { owner, timing: cached });
+    }
 
     async function load() {
+      const request = ++latestRequest;
       if (!navigator.onLine) {
-        if (!cancelled) setLoaded({ owner, timing: readTimingContext<TimingContext>(owner) ?? null });
+        retainTiming();
         return;
       }
       const before = Date.now();
@@ -58,9 +67,9 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
           signedInClient.rpc('list_my_timing_assignments'),
           signedInClient.rpc('timing_server_epoch_ms').then((reply) => ({ ...reply, receivedAt: Date.now() })),
         ]);
-        if (cancelled) return;
+        if (cancelled || request !== latestRequest) return;
         if (waveReply.error || clockReply.error || typeof clockReply.data !== 'number') {
-          setLoaded({ owner, timing: navigator.onLine ? null : (readTimingContext<TimingContext>(owner) ?? null) });
+          retainTiming();
           return;
         }
         const timing: TimingContext = {
@@ -70,7 +79,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
         writeTimingContext(owner, timing);
         setLoaded({ owner, timing });
       } catch {
-        if (!cancelled) setLoaded({ owner, timing: navigator.onLine ? null : (readTimingContext<TimingContext>(owner) ?? null) });
+        if (!cancelled && request === latestRequest) retainTiming();
       }
     }
 
