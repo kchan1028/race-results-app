@@ -1,8 +1,54 @@
 // @covers src/app/time/**
 // @covers src/client/outbox/**
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('offline captures stay queued when the timer reopens the screen after reconnecting', async ({ page, context }) => {
+const operatorId = '00000000-0000-4000-8000-000000000001';
+
+const juniorWave = {
+  race_id: 'fixture-wave',
+  device_id: 'fixture-device',
+  event_name: 'Fixture Criterium',
+  wave_name: 'Junior wave',
+  active_from_ms: 0,
+};
+
+async function signInTimer(page: Page) {
+  await page.addInitScript((id: string) => {
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({
+      access_token: 'fixture-access-token',
+      refresh_token: 'fixture-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id, aud: 'authenticated' },
+    }));
+  }, operatorId);
+}
+
+async function stubTiming(page: Page, waves: unknown, serverEpochMs: number) {
+  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({ json: waves }));
+  await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: serverEpochMs }));
+}
+
+async function queuedPayloads(page: Page) {
+  return page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('race-results-timing-outbox');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    try {
+      const rows = await new Promise<Array<{ payload: Record<string, unknown> }>>((resolve, reject) => {
+        const request = database.transaction('writes', 'readonly').objectStore('writes').getAll();
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      });
+      return rows.map((row) => row.payload);
+    } finally {
+      database.close();
+    }
+  });
+}
+
+test('offline captures stay queued when the timer reopens the screen after reconnecting @smoke', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.addInitScript(() => {
     const user = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated' };
@@ -40,4 +86,169 @@ test('offline captures stay queued when the timer reopens the screen after recon
   await page.reload();
   await expect(page.getByText('2 waiting to sync')).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
+});
+
+test('a signed-out timer is sent to sign in before any wave opens @smoke', async ({ page }) => {
+  await page.goto('/time');
+  const signIn = page.getByRole('link', { name: 'Sign in to time a wave' });
+  await expect(signIn).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
+  await signIn.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Staff sign-in' })).toBeVisible();
+});
+
+test('a clock more than 200 ms off warns the timer and is stored with the crossing', async ({ page }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], 0);
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByRole('heading', { level: 1, name: 'Junior wave' })).toBeVisible();
+  await expect(page.getByText('Fixture Criterium', { exact: true })).toBeVisible();
+  const warning = page.getByText(/Clock offset \d+ ms\. Check the device clock\./);
+  await expect(warning).toBeVisible();
+  const displayedOffset = Number((await warning.innerText()).match(/\d+/)?.[0]);
+  expect(displayedOffset).toBeGreaterThan(200);
+
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await capture.getByRole('textbox', { name: 'Bib number' }).fill('15');
+  await capture.getByRole('button', { name: 'Record bib' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Bib 15 saved on this device.');
+
+  const [payload] = await queuedPayloads(page);
+  expect(payload).toMatchObject({
+    bib: 15,
+    deviceId: juniorWave.device_id,
+    operatorId,
+    source: 'manual',
+    version: 1,
+    state: 'accepted',
+    deleted: false,
+    deviceSeq: 1,
+    clockOffsetMs: displayedOffset,
+  });
+  expect(payload.crossedAtMs).toBe(payload.capturedAtMs);
+  expect(payload.crossingId).toEqual(expect.any(String));
+});
+
+test('a capture before the device window starts stays out of the queue', async ({ page }) => {
+  await signInTimer(page);
+  await stubTiming(page, [{ ...juniorWave, active_from_ms: 9_000_000_000_000 }], Date.now());
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const bib = capture.getByRole('textbox', { name: 'Bib number' });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await bib.fill('7');
+  await bib.press('Enter');
+  await expect(capture.getByRole('status')).toHaveText(
+    'This device window hasn’t started. Check the device clock and try again.',
+  );
+  await capture.getByRole('button', { name: 'Unknown rider' }).click();
+  await expect(capture.getByRole('status')).toHaveText(
+    'This device window hasn’t started. Check the device clock and try again.',
+  );
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  expect(await queuedPayloads(page)).toEqual([]);
+});
+
+test('an invalid bib cannot be recorded, and the phone targets stay easy to tap', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const bib = capture.getByRole('textbox', { name: 'Bib number' });
+  const record = capture.getByRole('button', { name: 'Record bib' });
+  const unknown = capture.getByRole('button', { name: 'Unknown rider' });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(record).toBeDisabled();
+  await expect(unknown).toBeEnabled();
+  expect((await bib.boundingBox())?.height).toBeGreaterThanOrEqual(56);
+  expect((await record.boundingBox())?.height).toBeGreaterThanOrEqual(56);
+  expect((await unknown.boundingBox())?.height).toBeGreaterThanOrEqual(56);
+
+  for (const value of ['0', '2147483648', '12a']) {
+    await bib.fill(value);
+    await expect(record).toBeDisabled();
+  }
+  await bib.press('Enter');
+  await expect(capture.getByRole('status')).toHaveText('');
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await bib.fill('2147483647');
+  await expect(record).toBeEnabled();
+  await record.click();
+  await expect(capture.getByRole('status')).toHaveText('Bib 2147483647 saved on this device.');
+  await expect(bib).toHaveValue('');
+  await expect(bib).toBeFocused();
+  await unknown.click();
+  await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
+  await expect(page.getByText('2 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 2147483647']);
+});
+
+test('only the eight newest queued crossings are listed', async ({ page }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const bib = capture.getByRole('textbox', { name: 'Bib number' });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  for (let number = 1; number <= 9; number += 1) {
+    await bib.fill(String(number));
+    await bib.press('Enter');
+    await expect(capture.getByRole('status')).toHaveText(`Bib ${number} saved on this device.`);
+  }
+  await expect(page.getByText('9 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveText(
+    ['Bib 9', 'Bib 8', 'Bib 7', 'Bib 6', 'Bib 5', 'Bib 4', 'Bib 3', 'Bib 2'],
+  );
+});
+
+test('a queued crossing stays on its own wave', async ({ page }) => {
+  await signInTimer(page);
+  await stubTiming(page, [
+    juniorWave,
+    { ...juniorWave, race_id: 'other-wave', device_id: 'other-device', wave_name: 'Senior wave' },
+  ], Date.now());
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const bib = capture.getByRole('textbox', { name: 'Bib number' });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await bib.fill('5');
+  await bib.press('Enter');
+  await expect(capture.getByRole('status')).toHaveText('Bib 5 saved on this device.');
+
+  await page.goto('/time/other-wave');
+  await expect(page.getByRole('heading', { level: 1, name: 'Senior wave' })).toBeVisible();
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveText(['Bib 5']);
+});
+
+test('no assignment, a failed load, or another wave’s address does not open the capture form', async ({ page }) => {
+  await signInTimer(page);
+  await stubTiming(page, [], Date.now());
+  await page.goto('/time');
+  await expect(page.getByText('You have no open timing assignments.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
+
+  await page.unroute('**/rest/v1/rpc/list_my_timing_assignments');
+  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({
+    status: 500,
+    json: { message: 'unavailable' },
+  }));
+  await page.goto('/time');
+  await expect(page.getByText('Couldn’t load timing assignments. Reconnect and reload.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
+
+  await page.unroute('**/rest/v1/rpc/list_my_timing_assignments');
+  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({ json: [juniorWave] }));
+  await page.goto('/time/not-this-wave');
+  await expect(page.getByRole('heading', { level: 1, name: 'Timing console' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Fixture Criterium · Junior wave' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
 });
