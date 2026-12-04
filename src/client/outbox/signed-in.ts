@@ -18,6 +18,7 @@ export type SignedInSyncStatus =
   | TimingSyncResult
   | { status: 'signed-out' }
   | { status: 'offline' }
+  | { status: 'stopped' }
   | { status: 'failed'; error: unknown };
 
 // Sends queued timing writes only while a timer is signed in and the device is online. The
@@ -34,8 +35,13 @@ export function startSignedInTimingSync({
   onStatus?: (status: SignedInSyncStatus) => void;
 }) {
   let signedIn = false;
+  let stopped = false;
+  // Changes on every auth event, so a send that outlives its session cannot report over newer state.
+  let sessionChanges = 0;
 
   async function flush(): Promise<SignedInSyncStatus> {
+    if (stopped) return { status: 'stopped' };
+    const startedUnder = sessionChanges;
     let status: SignedInSyncStatus;
     if (!signedIn) {
       status = { status: 'signed-out' };
@@ -48,13 +54,14 @@ export function startSignedInTimingSync({
         status = { status: 'failed', error };
       }
     }
-    onStatus(status);
+    if (!stopped && startedUnder === sessionChanges) onStatus(status);
     return status;
   }
 
   const sendQueued = () => { void flush(); };
   const { data } = auth.onAuthStateChange((_event, session) => {
     signedIn = session !== null;
+    sessionChanges += 1;
     sendQueued();
   });
   connection.addEventListener('online', sendQueued);
@@ -62,6 +69,7 @@ export function startSignedInTimingSync({
   return {
     flush,
     stop(): void {
+      stopped = true;
       data.subscription.unsubscribe();
       connection.removeEventListener('online', sendQueued);
     },

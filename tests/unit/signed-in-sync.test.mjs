@@ -78,5 +78,18 @@ test('stop removes the auth and connection listeners', async () => {
   connection.dispatchEvent(new Event('online'));
   await settle();
   assert.equal(auth.unsubscribed, true);
+  assert.deepEqual(await timing.flush(), { status: 'stopped' });
   assert.equal(sync.calls, 1);
+});
+
+test('a send that finishes after sign-out does not report over the signed-out status', async () => {
+  let finish;
+  const { auth, statuses } = harness({ flush: () => new Promise((resolve) => { finish = resolve; }) });
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  auth.listener('SIGNED_OUT', null);
+  await settle();
+  finish({ status: 'complete', acknowledged: 1 });
+  await settle();
+  assert.deepEqual(statuses, [{ status: 'signed-out' }]);
 });
