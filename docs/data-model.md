@@ -116,6 +116,8 @@ The [private query](../supabase/migrations/20261203110000_wave_wrap_up_evidence.
 
 The [official review query](../supabase/migrations/20261204133000_official_wave_review.sql) adds the wave’s bibs and crossing versions to those facts for an official assigned to the event. This is a live view used for corrections and readiness checks.
 
+The [private freeze query](../supabase/migrations/20261204135000_read_freeze_inputs.sql) assembles the selected wave’s roster, latest crossing and ruling versions, start, lap confirmation, and device windows. It checks the supplied official’s event assignment. API accounts cannot execute the query.
+
 ## Race start history
 
 The [race start migration](../supabase/migrations/20261201160000_race_start_history.sql) stores the actual start separately from the scheduled start.
