@@ -48,24 +48,27 @@ async function queuedPayloads(page: Page) {
   });
 }
 
-test('offline captures stay queued when the timer reopens the screen after reconnecting @smoke', async ({ page, context }) => {
+test.beforeEach(async ({ page }) => {
+  // Keep queued captures available for the form assertions unless a test handles sync.
+  await page.route('**/rest/v1/crossings?*', (route) => route.abort('connectionreset'));
+});
+
+test('offline captures survive reopening and sync once after a lost reply @smoke', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await page.addInitScript(() => {
-    const user = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated' };
-    localStorage.setItem('sb-127-auth-token', JSON.stringify({
-      access_token: 'fixture-access-token',
-      refresh_token: 'fixture-refresh-token',
-      expires_at: Math.floor(Date.now() / 1000) + 3600,
-      user,
-    }));
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  const bodies = new Map<string, { client_id: string; bib: number | null }>();
+  const attempts: string[] = [];
+  await page.route('**/rest/v1/crossings?*', async (route) => {
+    const row = route.request().postDataJSON();
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('on_conflict')).toBe('client_id,race_id,device_id,operator_id');
+    expect(route.request().headers().prefer).toContain('resolution=ignore-duplicates');
+    attempts.push(row.client_id);
+    if (!bodies.has(row.client_id)) bodies.set(row.client_id, row);
+    if (attempts.length === 1) await route.abort('connectionreset');
+    else await route.fulfill({ status: 201 });
   });
-  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({
-    json: [{
-      race_id: 'fixture-wave', device_id: 'fixture-device', event_name: 'Fixture Criterium',
-      wave_name: 'Junior wave', active_from_ms: 0,
-    }],
-  }));
-  await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: Date.now() }));
   await page.goto('/time');
   await page.getByRole('link', { name: 'Fixture Criterium · Junior wave' }).click();
   await expect(page.getByRole('heading', { name: 'Junior wave' })).toBeVisible();
@@ -81,11 +84,16 @@ test('offline captures stay queued when the timer reopens the screen after recon
   await expect(page.getByText('2 waiting to sync')).toBeVisible();
   await expect(bib).toBeFocused();
   await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
+  expect(attempts).toHaveLength(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await context.setOffline(false);
-  await page.reload();
+  await expect(page.getByRole('button', { name: 'Retry sync' })).toBeVisible();
   await expect(page.getByText('2 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
+  await page.reload();
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  expect(attempts).toHaveLength(3);
+  expect(attempts[0]).toBe(attempts[1]);
+  expect([...bodies.values()].map((row) => row.bib)).toEqual([101, null]);
 });
 
 test('a signed-out timer is sent to sign in before any wave opens @smoke', async ({ page }) => {

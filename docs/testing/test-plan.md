@@ -87,7 +87,7 @@ The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) c
 
 ### Timing console capture
 
-The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that both crossings stay queued when the page is reopened after reconnecting. Reopening while offline remains Planned.
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. Reopening while offline remains Planned.
 
 ### Automated timing rehearsal
 

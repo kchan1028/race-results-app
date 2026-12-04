@@ -18,7 +18,11 @@ function pendingCrossings(writes: PendingTimingWrite[], context: CaptureContext)
       && payload.deviceId === context.deviceId && payload.operatorId === context.operatorId);
 }
 
-export function CaptureForm({ context }: { context: CaptureContext }) {
+export function CaptureForm({ context, queueRevision, onRecorded }: {
+  context: CaptureContext;
+  queueRevision: number;
+  onRecorded: () => void;
+}) {
   const [bib, setBib] = useState('');
   const [crossings, setCrossings] = useState<PendingTimingWrite[]>();
   const [busy, setBusy] = useState(false);
@@ -46,7 +50,7 @@ export function CaptureForm({ context }: { context: CaptureContext }) {
 
     void load();
     return () => { cancelled = true; };
-  }, [context]);
+  }, [context, queueRevision]);
 
   async function capture(riderBib: number | null) {
     if (saving.current || !crossings) return;
@@ -82,6 +86,7 @@ export function CaptureForm({ context }: { context: CaptureContext }) {
           },
         });
         saved = true;
+        onRecorded();
         setBib('');
         setCrossings(pendingCrossings(await outbox.pending(), context));
         setMessage(riderBib === null ? 'Unknown rider saved on this device.' : `Bib ${riderBib} saved on this device.`);
