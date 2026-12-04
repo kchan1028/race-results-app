@@ -128,4 +128,10 @@ The [race start migration](../supabase/migrations/20261201160000_race_start_hist
 | `gun_ms` | Actual start in UTC epoch milliseconds. |
 | `source`, `entered_by` | Evidence came from the starter's phone or a radio call. The actor is recorded as a UUID. Actor authorization comes with the access policies. |
 
-The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The planned snapshot will reference the version it used. The [SQL tests](../supabase/tests/race_start_history.sql) check start corrections and the evidence source.
+The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. Each snapshot references the gun time version it used. The [SQL tests](../supabase/tests/race_start_history.sql) check start corrections and the evidence source.
+
+## Frozen result snapshots
+
+The [snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) adds `result_snapshots`. Each wave has a series of immutable rows keyed by `(race_id, seq)`. A row records the official, freeze time in UTC epoch milliseconds, engine version, gun time version, crossing and ruling version maps, optional lap confirmation, whether official results were already loaded, and device evidence at freeze.
+
+An insert copies the wave’s entry IDs, rider IDs, category IDs and bibs into `scoring_roster`, ordered by bib. Live roster edits cannot change that copy. The gun time version and any confirmation must belong to the same wave. API roles have no direct table access. The server freeze route and snapshot comparison remain Planned. The [snapshot tests](../supabase/tests/result_snapshots.sql) cover roster isolation, later edits, and append-only history.

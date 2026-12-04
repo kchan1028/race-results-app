@@ -335,7 +335,7 @@ test.describe('device finish evidence', () => {
       ) as cases(name, kind, observer, watermark);
 
       insert into attempt (name, sqlstate) values
-        ('truncate', pg_temp.rejected($stmt$truncate public.race_confirmations$stmt$));
+        ('truncate', pg_temp.rejected($stmt$truncate public.race_confirmations cascade$stmt$));
 
       select json_build_object(
         'attempts', (select json_object_agg(name, sqlstate) from attempt),

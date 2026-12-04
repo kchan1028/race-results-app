@@ -26,6 +26,7 @@ Only an official assigned to the event can record a finish placement through the
 
 The official wave review query returns live timing and roster bibs only to officials assigned to the event.
 
+Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table.
 
 ## Security requirements the product is held to (Planned)
 
