@@ -19,6 +19,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Official timing review screen | [Wave review](../src/app/time/[raceId]/review/wave-review.tsx) | [Wrap-up requirements](../product.md#timing-console-p0) | [Review browser test](../tests/e2e/timing-official-review.spec.ts) |
 | Timing console capture | [Timing console](../src/app/time/timing-console.tsx) | [Timing console requirements](../product.md#timing-console-p0) | [Offline capture browser test](../tests/e2e/timing-console-capture.spec.ts) |
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
+| Criterium comparison | [Verdict rules](../src/shared/diff/criterium-comparison.ts) | [Trial success criteria](designs/club-mvp-shadow-mode.md#success-criteria) | [Comparison tests](../tests/unit/criterium-comparison.test.mjs) |
 | Criterium replay | [Scoring inputs and places](../src/shared/engine/criterium-results.ts) | [Results rules](../product.md#results-rules) | [Scoring tests](../tests/e2e/criterium-frozen-results.spec.ts) |
 | Criterium finisher ranking | [Ranking](../src/shared/engine/criterium-finishers.ts) | [Results rules](../product.md#results-rules) | [Ranking tests](../tests/unit/criterium-finishers.test.mjs) |
 | Race roster schema | [Roster migration](../supabase/migrations/20261201130000_race_roster.sql) | [Data model](data-model.md) | [Database test](../supabase/tests/race_roster.sql) |
@@ -39,6 +40,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Entry rulings | [Ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) | [Data model](data-model.md#entry-rulings) | [Ruling tests](../supabase/tests/entry_rulings.sql) |
 | Criterium lap confirmations | [Confirmation migration](../supabase/migrations/20261203103000_race_confirmations.sql) | [Data model](data-model.md#criterium-lap-confirmations) | [SQL tests](../supabase/tests/race_confirmations.sql) |
 | Race start history | [Race start migration](../supabase/migrations/20261201160000_race_start_history.sql) | [Data model](data-model.md#race-start-history) | [Race start tests](../supabase/tests/race_start_history.sql) |
+| Registration import preview | [CSV parser and allowlist](../src/shared/import/registrations.ts) | [Events requirement](../product.md#events-p0), [club design D8](designs/club-mvp-shadow-mode.md) | [Import tests](../tests/unit/registration-import.test.mjs) |
 | Crossing order | [Placement order](../src/shared/engine/crossing-order.ts) | [Results rules](../product.md#results-rules) | [Order tests](../tests/unit/crossing-order.test.mjs) |
 | Shared result inputs | [Version selection](../src/shared/engine/result-inputs.ts) | [Results rules](../product.md#results-rules) | [Selection tests](../tests/unit/result-inputs.test.mjs) |
 | Crossing review | [Crossing selection](../src/shared/engine/result-inputs.ts) | [Club trial timing rules](../product.md#timing-console-p0) | [Selection tests](../tests/unit/result-inputs.test.mjs), [readiness checks](../tests/e2e/race-readiness.spec.ts) |
