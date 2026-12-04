@@ -30,6 +30,9 @@ export function SignInForm() {
   // Set straight from auth events, so a request that finishes after another tab signs in can
   // tell and stay quiet.
   const signedIn = useRef(false);
+  // Counts sign-out clicks in this tab. A code check that started before one must not sign the
+  // device back in.
+  const signOuts = useRef(0);
 
   // Follow the auth client, so a sign-out in another tab or an expired session shows here too.
   useEffect(() => {
@@ -91,8 +94,14 @@ export function SignInForm() {
     const { email } = step;
     void run(async () => {
       // A verification finishes only because the person here typed their code, so signing in is
-      // the outcome they asked for, even if another tab signed out while it ran.
+      // the outcome they asked for, even if another tab signed out while it ran. A sign-out
+      // clicked in this tab after the check started wins instead.
+      const signOutsBefore = signOuts.current;
       const { data, error } = await supabase!.auth.verifyOtp({ email, token, type: 'email' });
+      if (signOuts.current !== signOutsBefore) {
+        if (data.session) await supabase!.auth.signOut({ scope: 'local' });
+        return;
+      }
       if (error || !data.session) {
         if (signedIn.current) return;
         setMessage({ kind: 'error', text: failureText(error, codeFailed) });
@@ -103,6 +112,7 @@ export function SignInForm() {
   }
 
   function signOut() {
+    signOuts.current += 1;
     setSigningOut(true);
     setMessage(null);
     void (async () => {

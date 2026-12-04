@@ -444,3 +444,41 @@ test('sign-out finishes while a code request is still in flight', async ({ page,
   await expect(page.getByLabel('6-digit code')).toBeVisible();
   await expect(page.getByText(`Signed in as ${email}`)).toHaveCount(0);
 });
+
+test('signing out while this tab\'s code check is still running keeps the device signed out', async ({ page, context }) => {
+  const heldVerify: (() => void)[] = [];
+  await page.route(`${auth}/**`, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/verify')) {
+      await new Promise<void>((resolve) => heldVerify.push(resolve));
+      await route.fulfill({ json: session() });
+    } else if (path.endsWith('/logout')) {
+      await route.fulfill({ status: 204 });
+    } else {
+      await route.fulfill({ json: {} });
+    }
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect.poll(() => heldVerify.length).toBe(1);
+
+  const other = await context.newPage();
+  await fakeAuth(other);
+  await other.goto('/sign-in');
+  await other.getByLabel('Email').fill(email);
+  await other.getByRole('button', { name: 'Send code' }).click();
+  await other.getByLabel('6-digit code').fill('123456');
+  await other.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('status')).toHaveText('You’re signed out.');
+  heldVerify.shift()!();
+  await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('auth-token')))).toEqual([]);
+});
