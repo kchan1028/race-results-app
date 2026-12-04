@@ -67,11 +67,17 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
     if (stopped || flushGeneration !== generation || !connection.navigator.onLine) return Promise.reject(paused);
     // A request that never answers would hold the queue, so give up after a while and keep the
     // write queued. The retry is safe because the database skips a stored duplicate.
+    // Send in the same turn as the checks above. A synchronous throw becomes a rejection.
+    let sending: Promise<void>;
+    try {
+      sending = Promise.resolve(send(write));
+    } catch (error) {
+      return Promise.reject(error);
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('Timing write timed out')), sendTimeoutMs);
     });
-    const sending = Promise.resolve().then(() => send(write));
     return Promise.race([sending, timeout]).finally(() => clearTimeout(timer));
   });
 
