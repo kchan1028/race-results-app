@@ -14,6 +14,7 @@ src/client/outbox/signed-in.ts=tests/e2e/signed-in-timing-sync.spec.ts
 src/client/outbox/supabase.ts=tests/e2e/timing-supabase-sender.spec.ts
 src/client/outbox/sync.ts=tests/e2e/timing-supabase-sender.spec.ts
 src/shared/engine/**=tests/e2e/synthetic-timing-rehearsal.spec.ts
+src/shared/engine/criterium-results.ts=tests/e2e/criterium-frozen-results.spec.ts
 src/shared/engine/crossing-order.ts=tests/e2e/crossing-order.spec.ts
 src/shared/engine/race-readiness.ts=tests/e2e/race-readiness.spec.ts
 src/shared/engine/result-inputs.ts=tests/e2e/race-readiness.spec.ts
