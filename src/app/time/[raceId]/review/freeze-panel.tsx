@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
 import type { computeCriteriumResults } from '../../../../shared/engine/criterium-results';
 import styles from './wave-review.module.css';
+import { OfficialResultsPanel } from './official-results-panel';
 
 type Result = ReturnType<typeof computeCriteriumResults>[number];
 type Preview = {
@@ -119,6 +120,7 @@ export function FreezePanel({ raceId }: { raceId: string }) {
         </div>
       )}
       <p aria-live="polite">{message}</p>
+      {snapshot && <OfficialResultsPanel key={snapshot.snapshotSeq} raceId={raceId} snapshotSeq={snapshot.snapshotSeq} />}
     </section>
   );
 }

@@ -193,3 +193,5 @@ The [criterium comparison tests](../../tests/unit/criterium-comparison.test.mjs)
 The endpoint test checks that only the assigned official can load rows, a retry stores one load, and missing device evidence returns UNVERIFIED. A disposable comparison rehearsal freezes 12 synthetic finishers, loads the official rows, and checks PASS, a greater-than-one-second solo-time FAIL, an idempotent retry, and a later snapshot’s post-load marker.
 
 The [freeze panel test](../../tests/e2e/official-freeze-panel.spec.ts) confirms the reviewed revision, shows the saved result from the response, and reopens the snapshot after reload. It checks the incomplete-device-evidence message.
+
+The [comparison panel test](../../tests/e2e/official-comparison-panel.spec.ts) checks pasted official rows, duplicate-bib feedback, and reuse of the same load ID after a lost reply.
