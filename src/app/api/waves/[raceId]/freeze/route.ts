@@ -1,30 +1,13 @@
 import { prepareWaveFreeze, replayWaveFreeze } from '../../../../../server/prepare-wave-freeze';
 
+import { staffAccountFromRequest, uuid } from '../../../../../server/staff-session';
+
 export const runtime = 'nodejs';
 
-const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 type RouteContext = { params: Promise<{ raceId: string }> };
 
 function reply(body: unknown, status: number) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
-}
-
-async function officialFromSession(request: Request): Promise<string | null> {
-  const authorization = request.headers.get('authorization');
-  if (!authorization?.match(/^Bearer [^\s]+$/i)) return null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) throw new Error('Staff sign-in is not configured');
-
-  const response = await fetch(new URL('/auth/v1/user', url), {
-    headers: { apikey: key, authorization },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(5_000),
-  });
-  if ([400, 401, 403].includes(response.status)) return null;
-  if (!response.ok) throw new Error('Staff sign-in is unavailable');
-  const { id } = await response.json();
-  return typeof id === 'string' && uuid.test(id) ? id : null;
 }
 
 async function respond(request: Request, { params }: RouteContext, reviewedInput?: string) {
@@ -32,7 +15,7 @@ async function respond(request: Request, { params }: RouteContext, reviewedInput
   if (!uuid.test(raceId)) return reply({ error: 'invalid-wave' }, 400);
 
   try {
-    const official = await officialFromSession(request);
+    const official = await staffAccountFromRequest(request);
     if (!official) return reply({ error: 'sign-in-required' }, 401);
 
     const snapshot = request.method === 'GET' ? new URL(request.url).searchParams.get('snapshot') : null;
