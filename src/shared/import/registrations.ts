@@ -22,14 +22,15 @@ export type ImportProblem = {
   message: string;
 };
 
-// Header names matched case-insensitively. Proposed: confirm against a real BikeReg export.
+// Header names matched case-insensitively, most explicit first. Proposed: confirm against a real
+// BikeReg export.
 const aliases: Record<ImportField, string[]> = {
   name: ['name', 'rider name', 'full name'],
   firstName: ['first name', 'first'],
   lastName: ['last name', 'last'],
   team: ['team', 'team name', 'club', 'team/club'],
   category: ['category', 'category entered', 'race', 'race category'],
-  bib: ['bib', 'bib number', 'number', 'race number'],
+  bib: ['bib', 'bib number', 'race number', 'number'],
   licence: ['license', 'license number', 'license #', 'usac license', 'licence', 'licence number'],
   birthYear: ['birth year', 'year of birth'],
   birthDate: ['birth date', 'date of birth', 'dob', 'birthdate'],
@@ -105,8 +106,16 @@ export function mapColumns(headers: readonly string[]): ColumnMapping {
   const mapping: ColumnMapping = {};
   const normalised = headers.map(normalise);
   for (const field of Object.keys(aliases) as ImportField[]) {
-    const index = normalised.findIndex((header) => aliases[field].includes(header));
-    if (index !== -1) mapping[field] = index;
+    // The most explicit matching header wins ("Bib" over "Number"); two identical headers are
+    // ambiguous and stop the import.
+    for (const alias of aliases[field]) {
+      const matches = normalised.flatMap((header, index) => (header === alias ? [index] : []));
+      if (matches.length > 1) throw new RangeError(`The file has more than one "${headers[matches[0]]}" column.`);
+      if (matches.length === 1) {
+        mapping[field] = matches[0];
+        break;
+      }
+    }
   }
   return mapping;
 }
@@ -155,8 +164,9 @@ export function buildImportPreview(headers: readonly string[], records: readonly
     const bibText = cell(cells, mapping.bib);
     const licence = cell(cells, mapping.licence) || null;
     const birthDate = cell(cells, mapping.birthDate);
-    // An unreadable date keeps its text so the check below reports it (without echoing it).
-    const yearText = cell(cells, mapping.birthYear) || (birthDate && (birthDateYear(birthDate) || birthDate));
+    // A birth year column is checked as a year; a birth date column only as a full date.
+    const yearColumn = cell(cells, mapping.birthYear);
+    const yearText = yearColumn || (birthDate ? birthDateYear(birthDate) || 'unreadable' : '');
 
     if (!name) problems.push({ row, kind: 'missing-name', message: `Row ${row} has no rider name.` });
     if (!category) problems.push({ row, kind: 'missing-category', message: `Row ${row} has no category.` });
