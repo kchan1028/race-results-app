@@ -55,7 +55,7 @@ begin
 
   begin
     -- Include the referencing table so the append-only trigger is exercised.
-    truncate public.race_starts, public.result_snapshots;
+    truncate public.race_starts cascade;
     raise exception 'Truncated race start history';
   exception when object_not_in_prerequisite_state then null;
   end;
