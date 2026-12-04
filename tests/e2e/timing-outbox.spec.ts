@@ -497,7 +497,7 @@ test('a capture past the safe sequence limit is aborted and leaves the queue unc
     });
     outbox.close();
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open('race-results-timing-outbox', 2);
+      const request = indexedDB.open('race-results-timing-outbox');
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const database = request.result;
@@ -531,4 +531,97 @@ test('a capture past the safe sequence limit is aborted and leaves the queue unc
     ['kept', 1, 1],
     ['other-device', 1, 3],
   ]);
+});
+
+test('the first capture after an acknowledged finish queues one resume before the crossing', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const outbox = await window.openTimingOutbox();
+    const report = { raceId: 'wave', deviceId: 'phone', enteredBy: 'timer', capturedAtMs: 1_000, clientId: 'end' };
+    await outbox.appendDeviceFinishReport(report);
+    await outbox.removeAcknowledged('end');
+    outbox.close();
+
+    const reopened = await window.openTimingOutbox();
+    const ended = await reopened.deviceFinish('wave', 'phone');
+    const capture = {
+      raceId: 'wave', clientId: 'crossing', kind: 'crossing' as const,
+      payload: { deviceId: 'phone', source: 'manual' as const, version: 1 as const,
+        operatorId: 'timer', capturedAtMs: 2_000 },
+    };
+    const resume = { clientId: 'resume', enteredBy: 'timer', capturedAtMs: 2_000 };
+    await reopened.appendCapture(capture, resume);
+    await reopened.appendCapture(capture, resume);
+    await reopened.appendCapture({ ...capture, clientId: 'next' }, { ...resume, clientId: 'unused-resume' });
+    const pending = await reopened.pending();
+    const finish = await reopened.deviceFinish('wave', 'phone');
+    reopened.close();
+    return { ended, pending, finish };
+  });
+
+  expect(result.ended).toMatchObject({ clientId: 'end', crossingCount: 0 });
+  expect(result.pending.map(({ clientId }) => clientId)).toEqual(['resume', 'crossing', 'next']);
+  expect(result.pending[0].payload).toEqual({
+    deviceId: 'phone', enteredBy: 'timer', capturedAtMs: 2_000, source: 'device', kind: 'resume',
+  });
+  expect(result.pending[1].payload.deviceSeq).toBe(1);
+  expect(result.pending[2].payload.deviceSeq).toBe(2);
+  expect(result.finish).toBeUndefined();
+});
+
+test('an explicit resume clears only its wave and device and queues once across tabs', async ({ page }) => {
+  const pending = await page.evaluate(async () => {
+    const outbox = await window.openTimingOutbox();
+    const secondConnection = await window.openTimingOutbox();
+    const report = { raceId: 'wave', deviceId: 'phone', enteredBy: 'timer', capturedAtMs: 1_000, clientId: 'end' };
+    await outbox.appendDeviceFinishReport(report);
+    await outbox.appendDeviceFinishReport({ ...report, deviceId: 'other-phone', clientId: 'other-end' });
+    const resume = { ...report, clientId: 'resume', capturedAtMs: 2_000 };
+    await Promise.all([
+      outbox.appendDeviceResume(resume),
+      secondConnection.appendDeviceResume({ ...resume, clientId: 'duplicate-resume' }),
+    ]);
+    const writes = await outbox.pending();
+    const otherFinish = await outbox.deviceFinish('wave', 'other-phone');
+    outbox.close();
+    secondConnection.close();
+    return { writes, otherFinish };
+  });
+
+  expect(pending.writes.map(({ clientId }) => clientId)).toEqual(['end', 'other-end', 'resume']);
+  expect(pending.otherFinish).toMatchObject({ clientId: 'other-end' });
+});
+
+test('an upgrade from version two keeps a pending finish and its capture', async ({ page }) => {
+  const upgraded = await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('race-results-timing-outbox', 2);
+      request.onerror = () => reject(request.error);
+      request.onupgradeneeded = () => {
+        const writes = request.result.createObjectStore('writes', { keyPath: 'sequence', autoIncrement: true });
+        writes.createIndex('by-client-id', 'clientId', { unique: true });
+        writes.add({ clientId: 'end', raceId: 'wave', kind: 'device_wave_event',
+          payload: { deviceId: 'phone', kind: 'end', source: 'device', crossingCount: 1, lastSeq: 1 } });
+        const captures = request.result.createObjectStore('captures', { keyPath: 'clientId' });
+        captures.createIndex('by-wave-device-sequence', ['raceId', 'deviceId', 'sequence'], { unique: true });
+        captures.add({ clientId: 'first', raceId: 'wave', deviceId: 'phone', sequence: 1 });
+      };
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+    });
+    const outbox = await window.openTimingOutbox();
+    const finish = await outbox.deviceFinish('wave', 'phone');
+    await outbox.appendCapture({
+      clientId: 'second', raceId: 'wave', kind: 'crossing',
+      payload: { deviceId: 'phone', source: 'manual', version: 1, operatorId: 'timer', capturedAtMs: 2_000 },
+    }, { clientId: 'resume', enteredBy: 'timer', capturedAtMs: 2_000 });
+    const pending = await outbox.pending();
+    outbox.close();
+    return { finish, pending };
+  });
+
+  expect(upgraded.finish).toMatchObject({ clientId: 'end', crossingCount: 1 });
+  expect(upgraded.pending.map(({ clientId }) => clientId)).toEqual(['end', 'resume', 'second']);
+  expect(upgraded.pending[2].payload.deviceSeq).toBe(2);
 });
