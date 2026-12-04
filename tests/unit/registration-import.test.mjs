@@ -60,19 +60,22 @@ test('lists every preview problem with its spreadsheet row', () => {
   assert.match(problems[0].message, /repeats bib 102 from row 3/);
 });
 
-test('a blank licence is never a duplicate, and a manual mapping wins over the automatic one', () => {
+test('a blank licence is never a duplicate', () => {
   const records = [{ row: 2, cells: ['A', '', 'X'] }, { row: 3, cells: ['B', '', 'X'] }];
   assert.deepEqual(buildImportPreview(['Name', 'Licence', 'Category'], records, { name: 0, licence: 1, category: 2 }).problems, []);
-  assert.deepEqual(mapColumns(['Name', 'Race', 'Wave'], { category: 2 }), { name: 0, category: 2 });
 });
 
-test('a manual mapping can never send a contact column into a kept field', () => {
-  const headers = ['Rider', 'Email', 'Mobile Phone', 'Emergency Contact Name', 'Home Address', 'E Mail', 'Tel'];
-  for (const index of [1, 2, 3, 4, 5, 6]) {
-    assert.throws(() => mapColumns(headers, { team: index }), RangeError);
+test('only an approved header can feed a kept field, so contact columns never can', () => {
+  const headers = ['Rider Name', 'Email', 'Mobile Phone', 'State', 'Country', 'Team'];
+  assert.deepEqual(mapColumns(headers), { name: 0, team: 5 });
+  for (const index of [1, 2, 3, 4]) {
     assert.throws(() => buildImportPreview(headers, [], { name: 0, team: index }), RangeError);
   }
-  assert.deepEqual(mapColumns(headers, { name: 0 }), { name: 0 });
+});
+
+test('rejects text after a closing quote instead of guessing', () => {
+  assert.throws(() => parseCsv('Name,Category\n"Ana"Rider,W\n'), /Row 2 has text after a closing quote/);
+  assert.deepEqual(parseCsv('"Ana",W\n')[0].cells, ['Ana', 'W']);
 });
 
 test('a row with the wrong number of columns is reported and left out', () => {
@@ -89,4 +92,5 @@ test('a birth date with no usable year is reported, not silently dropped', () =>
   const { entries, problems } = buildImportPreview(headers, records, mapColumns(headers));
   assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [[2, 'invalid-birth-year'], [3, 'invalid-birth-year']]);
   assert.deepEqual(entries.map(({ birthYear }) => birthYear), [null, null]);
+  assert.equal(problems.some(({ message }) => message.includes('01/02/90') || message.includes('not a date')), false);
 });

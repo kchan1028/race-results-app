@@ -46,6 +46,7 @@ export function parseCsv(text: string): CsvRecord[] {
   let quoteStartRow = 0;
   let field = '';
   let quoted = false;
+  let closedQuote = false;
   const input = text.startsWith('﻿') ? text.slice(1) : text;
   for (let index = 0; index < input.length; index += 1) {
     const char = input[index];
@@ -55,21 +56,27 @@ export function parseCsv(text: string): CsvRecord[] {
         index += 1;
       } else if (char === '"') {
         quoted = false;
+        closedQuote = true;
       } else {
         field += char;
       }
+    } else if (closedQuote && char !== ',' && char !== '\n' && char !== '\r') {
+      // Text after a closing quote ("Ana"Rider) means the file is malformed; don't guess.
+      throw new SyntaxError(`Row ${records.length + 1} has text after a closing quote. Check the file and export it again.`);
     } else if (char === '"' && field === '') {
       quoted = true;
       quoteStartRow = records.length + 1;
     } else if (char === ',') {
       row.push(field);
       field = '';
+      closedQuote = false;
     } else if (char === '\n' || char === '\r') {
       if (char === '\r' && input[index + 1] === '\n') index += 1;
       row.push(field);
       records.push({ row: records.length + 1, cells: row });
       row = [];
       field = '';
+      closedQuote = false;
     } else {
       field += char;
     }
@@ -85,33 +92,29 @@ export function parseCsv(text: string): CsvRecord[] {
   return records.filter(({ cells }) => cells.some((cell) => cell.trim() !== ''));
 }
 
-// Columns that hold contact details. They can never feed a kept field, even by manual mapping.
-// Headers are compared with spaces and punctuation removed, so "E Mail" and "e-mail" both match.
-const contactWords = ['mail', 'phone', 'tel', 'mobile', 'cell', 'address', 'street', 'city', 'zip', 'postal', 'emergency', 'contact'];
-
-function isContactColumn(header: string): boolean {
-  const compact = header.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return contactWords.some((word) => compact.includes(word));
+function normalise(header: string): string {
+  return header.trim().toLowerCase();
 }
 
-function checkMapping(headers: readonly string[], mapping: ColumnMapping): void {
-  for (const [field, index] of Object.entries(mapping)) {
-    if (index !== undefined && isContactColumn(headers[index] ?? '')) {
-      throw new RangeError(`"${headers[index]}" holds contact details and can't be imported as ${field}.`);
-    }
-  }
-}
-
-// Maps known headers to fields. A promoter's manual choices replace the automatic ones.
-export function mapColumns(headers: readonly string[], manual: ColumnMapping = {}): ColumnMapping {
+// Maps known headers to fields. Only headers on a field's approved list can feed it, so a contact
+// column can never reach a kept field. Manual mapping for unknown headers is Planned with the
+// import screen.
+export function mapColumns(headers: readonly string[]): ColumnMapping {
   const mapping: ColumnMapping = {};
-  const normalised = headers.map((header) => header.trim().toLowerCase());
+  const normalised = headers.map(normalise);
   for (const field of Object.keys(aliases) as ImportField[]) {
     const index = normalised.findIndex((header) => aliases[field].includes(header));
     if (index !== -1) mapping[field] = index;
   }
-  checkMapping(headers, manual);
-  return { ...mapping, ...manual };
+  return mapping;
+}
+
+function checkMapping(headers: readonly string[], mapping: ColumnMapping): void {
+  for (const [field, index] of Object.entries(mapping) as [ImportField, number | undefined][]) {
+    if (index !== undefined && !aliases[field].includes(normalise(headers[index] ?? ''))) {
+      throw new RangeError(`Column ${index + 1} isn't an approved source for ${field}.`);
+    }
+  }
 }
 
 function cell(cells: readonly string[], index: number | undefined): string {
@@ -172,7 +175,8 @@ export function buildImportPreview(headers: readonly string[], records: readonly
     if (yearText) {
       birthYear = Number(yearText);
       if (!/^\d{4}$/.test(yearText) || birthYear < 1900 || birthYear > new Date().getUTCFullYear()) {
-        problems.push({ row, kind: 'invalid-birth-year', message: `Row ${row} has birth year "${yearText}".` });
+        // Don't repeat the value: a full birth date must not leave this module.
+        problems.push({ row, kind: 'invalid-birth-year', message: `Row ${row} has a birth year or date that can't be read.` });
         birthYear = null;
       }
     }
