@@ -47,6 +47,8 @@ export function SignInForm() {
     }
   }
 
+  // Refusing unknown emails reveals which addresses are staff. The project owner accepted this
+  // for the club trial (SECURITY.md); Supabase Auth returns the refusal, so the page cannot hide it.
   async function sendCode(email: string) {
     const { error } = await supabase!.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     if (error) {
