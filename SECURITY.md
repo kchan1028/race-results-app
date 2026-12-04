@@ -20,6 +20,8 @@ The project owner acknowledges a report within 7 days, coordinates the fix priva
 
 The [roster, staff assignment and timing tables](docs/data-model.md), including [device bindings](docs/data-model.md#timing-device-bindings) and [lap confirmations](docs/data-model.md#criterium-lap-confirmations), have row-level security enabled and API-role grants revoked. The exception is [timing writes](docs/data-model.md#timing-device-bindings): a signed-in timer can insert manual crossings and device finish reports only for the wave and device it is bound to, and can read back only its own retry IDs. Other access policies and the sign-in screen are Planned. Staff will sign in with an email one-time code ([product.md](product.md#roles-p0)). Use synthetic data for local testing.
 
+The official wave review query returns live timing and roster bibs only to officials assigned to the event.
+
 ## Security requirements the product is held to (Planned)
 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).
