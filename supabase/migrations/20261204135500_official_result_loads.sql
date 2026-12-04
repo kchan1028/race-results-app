@@ -6,13 +6,28 @@ create table public.official_result_loads (
   seq integer not null check (seq > 0),
   snapshot_seq integer not null,
   loaded_by uuid not null,
+  request_id uuid not null default gen_random_uuid(),
   loaded_at_ms bigint not null
     default floor(extract(epoch from clock_timestamp()) * 1000)::bigint
     check (loaded_at_ms >= 0),
   rows jsonb not null check (jsonb_typeof(rows) = 'array' and jsonb_array_length(rows) > 0),
   primary key (race_id, seq),
+  unique (race_id, request_id),
   foreign key (race_id, snapshot_seq) references public.result_snapshots (race_id, seq)
 );
+
+create function timing_private.normalize_official_rows(source_rows jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(to_jsonb(row) order by row.bib), '[]'::jsonb)
+  from jsonb_to_recordset(source_rows) as row(
+    bib integer, status text, place integer, laps_down integer, elapsed_ms bigint,
+    finish text, group_elapsed_ms bigint, place_changed_after_protest boolean
+  );
+$$;
 
 create function timing_private.check_official_result_load()
 returns trigger
@@ -52,12 +67,7 @@ begin
 
   -- Retain scoring fields only. The organizer may need to remove personal details from a source
   -- file before uploading, and the database does not preserve the original file.
-  select coalesce(jsonb_agg(to_jsonb(row) order by row.bib), '[]'::jsonb)
-  into new.rows
-  from jsonb_to_recordset(new.rows) as row(
-    bib integer, status text, place integer, laps_down integer, elapsed_ms bigint,
-    finish text, group_elapsed_ms bigint, place_changed_after_protest boolean
-  );
+  new.rows := timing_private.normalize_official_rows(new.rows);
   return new;
 end;
 $$;
@@ -82,5 +92,6 @@ for each statement execute function timing_private.reject_official_result_mutati
 
 alter table public.official_result_loads enable row level security;
 revoke all on public.official_result_loads from public, anon, authenticated, service_role;
-revoke all on function timing_private.check_official_result_load(), timing_private.reject_official_result_mutation()
+revoke all on function timing_private.normalize_official_rows(jsonb),
+  timing_private.check_official_result_load(), timing_private.reject_official_result_mutation()
   from public, anon, authenticated, service_role;
