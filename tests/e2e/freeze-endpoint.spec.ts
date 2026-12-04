@@ -1,5 +1,8 @@
 // @covers src/app/api/waves/**/freeze/route.ts
 // @covers src/server/prepare-wave-freeze.ts
+// @covers src/app/api/waves/**/official-results/route.ts
+// @covers src/server/compare-official-wave.ts
+// @covers supabase/migrations/20261204138000_record_official_results.sql
 // @covers supabase/migrations/20261204136000_freeze_server_access.sql
 // @covers supabase/migrations/20261204137000_replay_frozen_wave.sql
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -260,6 +263,7 @@ test.describe('freeze endpoint', () => {
         ('${waveId}', '${critEventId}', 'Fixture crit wave', ${gunMs}, 1, null),
         ('${emptyWaveId}', '${critEventId}', 'Empty crit wave', ${gunMs}, 12, null),
         ('${roadWaveId}', '${roadEventId}', 'Fixture road wave', ${gunMs}, null, 1000);
+      update public.races set preselected_for_shadow = true where id = '${waveId}';
       insert into public.categories (id, race_id, name) values ('${categoryId}', '${waveId}', 'A');
       insert into public.riders (id, name) values ('${riderId}', 'Fixture rider'), ('${addedRiderId}', 'Added rider');
       insert into public.entries (id, event_id, race_id, category_id, rider_id, bib) values
@@ -506,6 +510,34 @@ test.describe('freeze endpoint', () => {
       place: 1,
     }]);
     expect(replay.body.deviceEvidence).toEqual([{ device_id: deviceId, status: 'missing' }]);
+
+    const officialResultsUrl = `${driverOrigin}/api/waves/${waveId}/official-results`;
+    const data = {
+      snapshotSeq: 1,
+      loadId: randomUUID(),
+      rows: [{ bib: 7, status: 'OK', place: 1, laps_down: 0, elapsed_ms: 5_000, finish: 'solo' }],
+    };
+    const timerLoad = await request.post(officialResultsUrl, { headers: bearer('timer'), data });
+    expect(timerLoad.status()).toBe(404);
+    const officialLoad = await request.post(officialResultsUrl, { headers: bearer('official'), data });
+    expect(officialLoad.status()).toBe(201);
+    expect(officialLoad.headers()['cache-control']).toBe('private, no-store');
+    const report = await officialLoad.json();
+    expect(report).toEqual({
+      status: 'compared',
+      snapshotSeq: 1,
+      officialLoad: 1,
+      report: { verdict: 'UNVERIFIED', reason: 'device-evidence' },
+    });
+    const retry = await request.post(officialResultsUrl, { headers: bearer('official'), data });
+    expect(retry.status()).toBe(201);
+    expect(await retry.json()).toEqual(report);
+    const differentLoad = await request.post(officialResultsUrl, {
+      headers: bearer('official'),
+      data: { ...data, rows: [{ ...data.rows[0], elapsed_ms: 5_001 }] },
+    });
+    expect(differentLoad.status()).toBe(409);
+    expect(psql(`select count(*) from public.official_result_loads where race_id = '${waveId}'`)).toBe('1');
 
     const laterSnapshot = await freezeResponse(request, waveId, { token: 'official', snapshot: '2' });
     expect(laterSnapshot.status).toBe(404);
