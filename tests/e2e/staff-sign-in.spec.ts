@@ -161,7 +161,10 @@ test('a code request that finishes after another tab signs in keeps the signed-i
 
   await expect.poll(() => heldOtp.length).toBe(1);
   heldOtp.shift()!();
-  await expect(page.getByRole('status')).toHaveText(`We sent a 6-digit code to ${email}.`);
+  await expect.poll(() => heldOtp.length).toBe(0);
+  await page.waitForTimeout(200);
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(page.getByLabel('6-digit code')).toHaveCount(0);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
@@ -269,4 +272,20 @@ test('a rate-limited code request says to wait, not to ask the organizer', async
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect(page.getByRole('status')).toContainText('Too many attempts');
   await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('a session in a link URL does not replace the signed-in account', async ({ page }) => {
+  const requests = await fakeAuth(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+
+  const before = requests.length;
+  await page.goto('about:blank');
+  await page.goto('/sign-in#access_token=other-token&refresh_token=other-refresh&expires_in=3600&token_type=bearer&type=magiclink');
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  expect(requests.slice(before).map(({ path }) => path)).not.toContain('/auth/v1/user');
 });

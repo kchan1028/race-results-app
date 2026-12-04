@@ -25,12 +25,17 @@ export function SignInForm() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const codeInput = useRef<HTMLInputElement>(null);
+  // Set straight from auth events, so a request that finishes after another tab signs in can
+  // tell and stay quiet.
+  const signedIn = useRef(false);
 
   // Follow the auth client, so a sign-out in another tab or an expired session shows here too.
   useEffect(() => {
     if (!supabase) return;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       const email = session?.user.email;
+      signedIn.current = Boolean(email);
+      if (email) setMessage(null);
       setStep((current) => {
         if (email) return { name: 'signed-in', email };
         return current.name === 'code' || current.name === 'email' ? current : { name: 'email' };
@@ -62,12 +67,12 @@ export function SignInForm() {
   // for the club trial (SECURITY.md); Supabase Auth returns the refusal, so the page cannot hide it.
   async function sendCode(email: string) {
     const { error } = await supabase!.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    if (signedIn.current) return;
     if (error) {
       setMessage({ kind: 'error', text: failureText(error, sendFailed) });
       return;
     }
-    // Another tab may have signed in while the request ran; keep that signed-in view.
-    setStep((current) => (current.name === 'signed-in' ? current : { name: 'code', email }));
+    setStep({ name: 'code', email });
     setMessage({ kind: 'info', text: `We sent a 6-digit code to ${email}.` });
   }
 
@@ -85,6 +90,7 @@ export function SignInForm() {
     void run(async () => {
       const { data, error } = await supabase!.auth.verifyOtp({ email, token, type: 'email' });
       if (error || !data.session) {
+        if (signedIn.current) return;
         setMessage({ kind: 'error', text: failureText(error, codeFailed) });
         return;
       }
