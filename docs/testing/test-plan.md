@@ -90,6 +90,8 @@ The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) c
 
 The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. Reopening while offline remains Planned.
 
+The [End Wave browser test](../../tests/e2e/timing-end-wave.spec.ts) checks that a short press cancels, holding with a pointer or keyboard saves a report, and a new capture or explicit reopen queues Resume.
+
 ### Automated timing rehearsal
 
 Use the criterium fixture above to rehearse a synthetic finish in Chromium. Playwright acts as the timer and simulated judge.
