@@ -9,7 +9,12 @@ export function browserSupabase(): SupabaseClient | null {
     // Next.js inlines these only when they are read by their literal names.
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-    client = url && key ? createClient(url, key) : null;
+    try {
+      client = url && key ? createClient(url, key) : null;
+    } catch {
+      // A malformed URL is a setup problem too; screens show the same setup message.
+      client = null;
+    }
   }
   return client;
 }
