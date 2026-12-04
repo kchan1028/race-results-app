@@ -159,3 +159,7 @@ Every change reviews this plan and updates it in the same pull request when it i
 - Required coverage, verification responsibilities, or release gates.
 
 Individual results stay in the pull request or a linked report. Every pull request's `Test plan` line says **Test plan updated:** what and why, or **No test plan update needed:** why.
+
+## Freeze transaction
+
+The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
