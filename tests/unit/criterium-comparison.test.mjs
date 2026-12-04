@@ -60,8 +60,10 @@ test('compares solo times inclusively and reports unmeasured, bunch and protest 
   const input = fixture();
   input.official[0].elapsedMs += 1_000;
   input.snapshot.results[1].elapsedMs = null;
+  input.snapshot.results[1].unmeasuredPlacement = true;
   input.snapshot.unmeasuredRows = 1;
   input.official[2].finish = 'bunch';
+  input.official[2].groupElapsedMs = input.snapshot.results[2].groupElapsedMs = 4_200;
   input.official[2].place += 1;
   input.official[3].placeChangedAfterProtest = true;
   input.official[3].place += 1;
@@ -92,4 +94,21 @@ test('cannot pass an otherwise matching wave when a solo finish lacks an officia
   const report = compareFrozenCriterium(input);
   assert.equal(report.verdict, 'INCONCLUSIVE');
   assert.deepEqual(report.timesNotComparable, [101]);
+});
+
+
+test('a bunch requires matching group times and a null solo time needs placement evidence', () => {
+  const input = fixture();
+  input.official[0].finish = 'bunch';
+  assert.equal(compareFrozenCriterium(input).verdict, 'INCONCLUSIVE');
+  input.official[0].groupElapsedMs = 4_001;
+  input.snapshot.results[0].groupElapsedMs = 4_000;
+  assert.equal(compareFrozenCriterium(input).verdict, 'FAIL');
+  input.official[0].groupElapsedMs = 4_000;
+  input.snapshot.results[1].elapsedMs = null;
+  assert.equal(compareFrozenCriterium(input).verdict, 'INCONCLUSIVE');
+  input.snapshot.results[1].unmeasuredPlacement = true;
+  const report = compareFrozenCriterium(input);
+  assert.equal(report.verdict, 'PASS');
+  assert.equal(report.counts.uncertainRows, 1);
 });

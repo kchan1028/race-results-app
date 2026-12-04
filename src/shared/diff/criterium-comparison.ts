@@ -6,6 +6,8 @@ type Result = {
   place: number | null;
   lapsDown: number | null;
   elapsedMs: number | null;
+  groupElapsedMs?: number | null;
+  unmeasuredPlacement?: boolean;
 };
 
 type OfficialResult = Result & {
@@ -26,7 +28,7 @@ type FrozenCriterium = {
   results: readonly Result[];
 };
 
-type Field = 'status' | 'place' | 'lapsDown' | 'elapsedMs' | 'officialResult';
+type Field = 'status' | 'place' | 'lapsDown' | 'elapsedMs' | 'groupElapsedMs' | 'officialResult';
 type Difference = {
   bib: number;
   field: Field;
@@ -62,7 +64,9 @@ export function compareFrozenCriterium({
   const officialFinishers = official.filter(({ status }) => status === 'OK');
   const capturedBibs = new Set(snapshot.capturedFinisherBibs);
   const capturedFinishers = officialFinishers.filter(({ bib }) => capturedBibs.has(bib)).length;
-  const uncertainRows = snapshot.unresolvedSprintRows + snapshot.unmeasuredRows;
+  const scoredPlacements = snapshot.results.filter(({ status, elapsedMs, unmeasuredPlacement }) =>
+    status === 'OK' && elapsedMs === null && unmeasuredPlacement).length;
+  const uncertainRows = snapshot.unresolvedSprintRows + Math.max(snapshot.unmeasuredRows, scoredPlacements);
   const counts = {
     officialFinishers: officialFinishers.length,
     capturedFinishers,
@@ -114,10 +118,18 @@ export function compareFrozenCriterium({
         differences.push({ bib, field: 'place', shadow: shadow.place, official: reference.place });
       }
     }
-    if (reference.status !== 'OK' || reference.finish === 'bunch') continue;
-    if (shadow.elapsedMs === null) {
+    if (reference.status !== 'OK') continue;
+    if (shadow.elapsedMs === null && shadow.unmeasuredPlacement) {
       explained.push({ bib, field: 'elapsedMs', reason: 'unmeasured' });
-    } else if (reference.finish === null || reference.elapsedMs === null) {
+    } else if (reference.finish === 'bunch') {
+      const shadowGroupTime = shadow.groupElapsedMs ?? null;
+      const officialGroupTime = reference.groupElapsedMs ?? null;
+      if (shadowGroupTime === null || officialGroupTime === null) {
+        timesNotComparable.push(bib);
+      } else if (shadowGroupTime !== officialGroupTime) {
+        differences.push({ bib, field: 'groupElapsedMs', shadow: shadowGroupTime, official: officialGroupTime });
+      }
+    } else if (shadow.elapsedMs === null || reference.finish === null || reference.elapsedMs === null) {
       timesNotComparable.push(bib);
     } else if (Math.abs(shadow.elapsedMs - reference.elapsedMs) > 1_000) {
       differences.push({ bib, field: 'elapsedMs', shadow: shadow.elapsedMs, official: reference.elapsedMs });
@@ -132,6 +144,6 @@ export function compareFrozenCriterium({
 
   const report = { counts, differences, explained, missingBibs, lapsNotComparable, timesNotComparable };
   if (differences.length) return { verdict: 'FAIL', ...report } as const;
-  if (timesNotComparable.length) return { verdict: 'INCONCLUSIVE', reason: 'official-times', ...report } as const;
+  if (timesNotComparable.length) return { verdict: 'INCONCLUSIVE', reason: 'comparison-times', ...report } as const;
   return { verdict: 'PASS', ...report } as const;
 }
