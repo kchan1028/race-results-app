@@ -21,17 +21,21 @@ const csv = [
 ].join('\n');
 
 test('parses quoted fields, doubled quotes, CRLF, a byte-order mark and blank lines', () => {
-  const rows = parseCsv(csv);
-  assert.equal(rows.length, 5);
-  assert.equal(rows[0][0], 'First Name');
-  assert.equal(rows[1][4], 'Fixture Team, East');
-  assert.equal(rows[2][1], 'Quote "BQ" Rider');
-  assert.deepEqual(parseCsv('a,"line\nbreak"\n'), [['a', 'line\nbreak']]);
+  const records = parseCsv(csv);
+  assert.deepEqual(records.map(({ row }) => row), [1, 2, 3, 5, 6]);
+  assert.equal(records[0].cells[0], 'First Name');
+  assert.equal(records[1].cells[4], 'Fixture Team, East');
+  assert.equal(records[2].cells[1], 'Quote "BQ" Rider');
+  assert.deepEqual(parseCsv('a,"line\nbreak"\n'), [{ row: 1, cells: ['a', 'line\nbreak'] }]);
+});
+
+test('rejects a file whose quoted field never closes instead of dropping later riders', () => {
+  assert.throws(() => parseCsv('Name,Team\nAna,"Fixture\nBen,Team\n'), /Row 2 opens a quoted field that never closes/);
 });
 
 test('keeps only the allowlisted fields; contact columns never leave the module', () => {
-  const [headers, ...rows] = parseCsv(csv);
-  const { entries } = buildImportPreview(rows, mapColumns(headers));
+  const [header, ...records] = parseCsv(csv);
+  const { entries } = buildImportPreview(records, mapColumns(header.cells));
   for (const entry of entries) {
     assert.deepEqual(Object.keys(entry).sort(), ['bib', 'birthYear', 'category', 'licence', 'name', 'row', 'team']);
   }
@@ -43,20 +47,29 @@ test('keeps only the allowlisted fields; contact columns never leave the module'
 });
 
 test('lists every preview problem with its spreadsheet row', () => {
-  const [headers, ...rows] = parseCsv(csv);
-  const { problems } = buildImportPreview(rows, mapColumns(headers));
+  const [header, ...records] = parseCsv(csv);
+  const { problems } = buildImportPreview(records, mapColumns(header.cells));
+  // Row 4 is blank in the file, so Cy is row 5 and Dee is row 6.
   assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [
-    [4, 'duplicate-bib'],
-    [4, 'duplicate-licence'],
-    [4, 'invalid-birth-year'],
-    [5, 'missing-category'],
-    [5, 'invalid-bib'],
+    [5, 'duplicate-bib'],
+    [5, 'duplicate-licence'],
+    [5, 'invalid-birth-year'],
+    [6, 'missing-category'],
+    [6, 'invalid-bib'],
   ]);
   assert.match(problems[0].message, /repeats bib 102 from row 3/);
 });
 
 test('a blank licence is never a duplicate, and a manual mapping wins over the automatic one', () => {
-  const rows = [['A', '', 'X'], ['B', '', 'X']];
-  assert.deepEqual(buildImportPreview(rows, { name: 0, licence: 1, category: 2 }).problems, []);
+  const records = [{ row: 2, cells: ['A', '', 'X'] }, { row: 3, cells: ['B', '', 'X'] }];
+  assert.deepEqual(buildImportPreview(records, { name: 0, licence: 1, category: 2 }).problems, []);
   assert.deepEqual(mapColumns(['Name', 'Race', 'Wave'], { category: 2 }), { name: 0, category: 2 });
+});
+
+test('a manual mapping can never send a contact column into a kept field', () => {
+  const headers = ['Rider', 'Email', 'Mobile Phone', 'Emergency Contact Name', 'Home Address'];
+  for (const index of [1, 2, 3, 4]) {
+    assert.throws(() => mapColumns(headers, { name: index }), RangeError);
+  }
+  assert.deepEqual(mapColumns(headers, { name: 0 }), { name: 0 });
 });

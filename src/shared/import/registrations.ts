@@ -35,10 +35,15 @@ const aliases: Record<ImportField, string[]> = {
   birthDate: ['birth date', 'date of birth', 'dob', 'birthdate'],
 };
 
+// One CSV record with its spreadsheet row number (row 1 is the header). Blank rows are skipped
+// but still counted, so problems point at the row a promoter sees.
+export type CsvRecord = { row: number; cells: string[] };
+
 // RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes, CRLF or LF.
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
+export function parseCsv(text: string): CsvRecord[] {
+  const records: CsvRecord[] = [];
   let row: string[] = [];
+  let quoteStartRow = 0;
   let field = '';
   let quoted = false;
   const input = text.startsWith('﻿') ? text.slice(1) : text;
@@ -55,24 +60,37 @@ export function parseCsv(text: string): string[][] {
       }
     } else if (char === '"' && field === '') {
       quoted = true;
+      quoteStartRow = records.length + 1;
     } else if (char === ',') {
       row.push(field);
       field = '';
     } else if (char === '\n' || char === '\r') {
       if (char === '\r' && input[index + 1] === '\n') index += 1;
       row.push(field);
-      rows.push(row);
+      records.push({ row: records.length + 1, cells: row });
       row = [];
       field = '';
     } else {
       field += char;
     }
   }
+  if (quoted) {
+    // Otherwise every later rider would vanish into one field without a warning.
+    throw new SyntaxError(`Row ${quoteStartRow} opens a quoted field that never closes. Check the file and export it again.`);
+  }
   if (field !== '' || row.length > 0) {
     row.push(field);
-    rows.push(row);
+    records.push({ row: records.length + 1, cells: row });
   }
-  return rows.filter((cells) => cells.some((cell) => cell.trim() !== ''));
+  return records.filter(({ cells }) => cells.some((cell) => cell.trim() !== ''));
+}
+
+// Columns that hold contact details. They can never feed a kept field, even by manual mapping.
+const contactWords = ['email', 'e-mail', 'phone', 'mobile', 'address', 'street', 'city', 'zip', 'postal', 'emergency', 'contact'];
+
+function isContactColumn(header: string): boolean {
+  const lower = header.toLowerCase();
+  return contactWords.some((word) => lower.includes(word));
 }
 
 // Maps known headers to fields. A promoter's manual choices replace the automatic ones.
@@ -83,6 +101,11 @@ export function mapColumns(headers: readonly string[], manual: ColumnMapping = {
     const index = normalised.findIndex((header) => aliases[field].includes(header));
     if (index !== -1) mapping[field] = index;
   }
+  for (const [field, index] of Object.entries(manual)) {
+    if (index !== undefined && isContactColumn(headers[index] ?? '')) {
+      throw new RangeError(`"${headers[index]}" holds contact details and can't be imported as ${field}.`);
+    }
+  }
   return { ...mapping, ...manual };
 }
 
@@ -90,7 +113,7 @@ function cell(cells: readonly string[], index: number | undefined): string {
   return index === undefined ? '' : (cells[index] ?? '').trim();
 }
 
-export function buildImportPreview(rows: readonly (readonly string[])[], mapping: ColumnMapping): {
+export function buildImportPreview(records: readonly CsvRecord[], mapping: ColumnMapping): {
   entries: ImportedEntry[];
   problems: ImportProblem[];
 } {
@@ -99,8 +122,7 @@ export function buildImportPreview(rows: readonly (readonly string[])[], mapping
   const bibRows = new Map<number, number>();
   const licenceRows = new Map<string, number>();
 
-  rows.forEach((cells, index) => {
-    const row = index + 2; // Spreadsheet row number: the header is row 1.
+  for (const { row, cells } of records) {
     const name = cell(cells, mapping.name)
       || [cell(cells, mapping.firstName), cell(cells, mapping.lastName)].filter(Boolean).join(' ');
     const category = cell(cells, mapping.category);
@@ -144,7 +166,7 @@ export function buildImportPreview(rows: readonly (readonly string[])[], mapping
     }
 
     entries.push({ row, name, team: cell(cells, mapping.team) || null, category, bib, licence, birthYear });
-  });
+  }
 
   return { entries, problems };
 }
