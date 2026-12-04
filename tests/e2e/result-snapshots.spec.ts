@@ -263,7 +263,7 @@ test.describe('frozen result snapshots', () => {
     // Truncate conflicts with an open read of the same table, so it has to be its own statement.
     expect(psql(`
       ${rejectedFunction}
-      select pg_temp.rejected('truncate public.result_snapshots');
+      select pg_temp.rejected('truncate public.result_snapshots cascade');
     `)).toBe('55000');
   });
 

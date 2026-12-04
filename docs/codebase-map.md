@@ -42,6 +42,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Official wave review | [Official review query](../supabase/migrations/20261204133000_official_wave_review.sql) | [Wave wrap-up evidence](data-model.md#wave-wrap-up-evidence) | [SQL tests](../supabase/tests/race_confirmations.sql) |
 | Frozen result snapshots | [Snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [SQL tests](../supabase/tests/result_snapshots.sql) |
 | Wave wrap-up evidence | [Private query](../supabase/migrations/20261203110000_wave_wrap_up_evidence.sql) | [Data model](data-model.md#wave-wrap-up-evidence) | [SQL tests](../supabase/tests/race_confirmations.sql) |
+| Official comparison loads | [Load migration](../supabase/migrations/20261204135500_official_result_loads.sql) | [Official comparison data](data-model.md#official-comparison-rows) | [SQL tests](../supabase/tests/official_result_loads.sql) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |
