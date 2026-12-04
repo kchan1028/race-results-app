@@ -22,6 +22,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Stored device finish report comparison | Implemented | [Database comparison and tests](docs/data-model.md#device-finish-evidence) |
 | Live device finish evidence status | Implemented | [Evidence rules and tests](docs/data-model.md#device-finish-evidence) |
 | Supabase timing write adapter | Implemented | [Mapping and retry tests](tests/unit/timing-sync.test.mjs) |
+| Signed-in timing sync trigger | Implemented | [Sync trigger tests](tests/unit/signed-in-sync.test.mjs) |
 | Crossing device sequence storage | Implemented | [Device sequence schema and browser outbox](docs/data-model.md#crossing-device-sequence) |
 | Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
 | Timing device binding storage | Implemented | [Binding migration and tests](docs/data-model.md#timing-device-bindings) |
@@ -99,6 +100,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Connect the signed-in sync client to the timing-write policies. Add the console action for unresolved sprints. Connect crossing review, the private evidence query and the remaining readiness inputs to wrap-up and freeze. Preserve the evidence used at freeze.
+1. Build the email one-time code sign-in and connect it to the signed-in timing sync. Add the console action for unresolved sprints. Connect crossing review, the private evidence query and the remaining readiness inputs to wrap-up and freeze. Preserve the evidence used at freeze.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Run the [synthetic rehearsal](tests/e2e/synthetic-timing-rehearsal.spec.ts) through the console's screens once the console exists.
