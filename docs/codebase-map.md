@@ -41,7 +41,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |
 
-The [timing sync routine](../src/client/outbox/sync.ts) and [Supabase sender](../src/client/outbox/supabase.ts) have [unit coverage](../tests/unit/timing-sync.test.mjs) for ordering, acknowledgments, database field mapping and refused writes.
+The [timing sync routine](../src/client/outbox/sync.ts) and [Supabase sender](../src/client/outbox/supabase.ts) have [unit coverage](../tests/unit/timing-sync.test.mjs) for ordering, acknowledgments, database field mapping and refused writes. The [signed-in sync starter](../src/client/outbox/signed-in.ts) sends the queue only while a timer is signed in and the device is online ([tests](../tests/unit/signed-in-sync.test.mjs)).
 
 ## Constraints that are easy to miss
 

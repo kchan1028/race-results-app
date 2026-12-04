@@ -83,6 +83,8 @@ The requirements below describe the broader product. Phase 1.5 adds time trials,
 
 Owner, organizer, timer and official roles sign in. Everyone else reads public pages without signing in.
 
+Staff sign in with an email one-time code: they enter their email and type the 6-digit code they receive. There are no passwords, and staff never leave the installed console to open a link. Decided by the project owner on 2026-12-04. Proposed: staff accounts are created before the event, and an unknown email cannot sign itself up.
+
 ## Results rules
 
 Each discipline sorts finishers differently; non-finishers always rank last, in status order. These rules must be checked against the current USA Cycling rulebook before launch ([launch criteria](#launch-criteria)).
