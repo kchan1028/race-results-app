@@ -133,6 +133,100 @@ begin
     ) then
     raise exception 'Race confirmations, ruling watermarks and wrap-up evidence must remain private';
   end if;
+
+  insert into auth.users (id) values (actor);
+  insert into public.event_staff_assignments (event_id, user_id, role)
+    values (crit_event, actor, 'official'), (road_event, actor, 'timer');
+  insert into public.crossings (
+    crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+    clock_offset_ms, source, state, device_id, operator_id
+  ) values (gen_random_uuid(), 1, gen_random_uuid(), wave, 137, start_ms + 400, start_ms + 400,
+    0, 'manual', 'accepted', phone, actor);
+
+  perform set_config('fixture.review_actor', actor::text, true);
+  perform set_config('fixture.review_wave', wave::text, true);
+  perform set_config('fixture.review_road_wave', road_wave::text, true);
+end
+$$;
+
+set local role authenticated;
+
+do $$
+declare
+  wave uuid := current_setting('fixture.review_wave')::uuid;
+  road_wave uuid := current_setting('fixture.review_road_wave')::uuid;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid())::text, true);
+  if exists (select from public.load_official_wave_review(wave)) then
+    raise exception 'An unassigned account can see official wrap-up inputs';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.review_actor'))::text, true);
+  if not exists (
+    select from public.load_official_wave_review(wave)
+    where discipline = 'criterium' and lap_confirmation = 'current'
+      and wave_bibs = array[137] and jsonb_array_length(crossings) = 1
+      and crossings @> '[{"bib": 137, "state": "accepted", "deleted": false}]'::jsonb
+  ) then
+    raise exception 'The assigned official must receive the wave roster, crossing and wrap-up inputs';
+  end if;
+
+  if exists (select from public.load_official_wave_review(road_wave)) then
+    raise exception 'The same user can read wrap-up inputs while assigned only as timer';
+  end if;
+end
+$$;
+
+reset role;
+do $$
+begin
+  if has_function_privilege('anon', 'public.load_official_wave_review(uuid)', 'execute') then
+    raise exception 'An anonymous account can execute the review query';
+  end if;
+end
+$$;
+
+do $$
+declare
+  wave uuid := current_setting('fixture.review_wave')::uuid;
+  road_wave uuid := current_setting('fixture.review_road_wave')::uuid;
+  official uuid := current_setting('fixture.review_actor')::uuid;
+  inputs jsonb;
+begin
+  insert into public.crossings (
+    crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+    clock_offset_ms, source, state, device_id, operator_id
+  )
+  select crossing_id, 2, gen_random_uuid(), wave, 137, captured_at_ms + 20, crossed_at_ms,
+    20, 'manual', 'accepted', device_id, official
+  from public.crossings where race_id = wave;
+
+  inputs := timing_private.read_freeze_inputs(wave, official);
+  if inputs is null
+    or not inputs @> '{
+      "discipline": "criterium",
+      "lapCount": 24,
+      "gunTime": {"version": 2, "epochMs": 1901808000050},
+      "lapConfirmation": "current",
+      "scoringRoster": [{"bib": 137}],
+      "crossings": [{"version": 2, "bib": 137, "clock_offset_ms": 20}],
+      "rulings": [{"version": 2, "kind": "clear"}]
+    }'::jsonb
+    or inputs ->> 'confirmationId' is null
+    or jsonb_array_length(inputs -> 'devices') <> 1
+    or jsonb_array_length(inputs -> 'crossings') <> 1 then
+    raise exception 'The freeze view must contain the roster and current inputs of the wave';
+  end if;
+  if timing_private.read_freeze_inputs(road_wave, official) is not null
+    or timing_private.read_freeze_inputs(wave, gen_random_uuid()) is not null then
+    raise exception 'A timer or unassigned account can load freeze inputs';
+  end if;
+  if exists (
+    select from (values ('anon'), ('authenticated'), ('service_role')) as roles(role_name)
+    where has_function_privilege(role_name, 'timing_private.read_freeze_inputs(uuid, uuid)', 'execute')
+  ) then
+    raise exception 'API roles can invoke the private freeze view';
+  end if;
 end
 $$;
 

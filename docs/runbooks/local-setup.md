@@ -26,6 +26,16 @@ The local schema fixture supplies a minimal Auth account table and reads synthet
 
 | Setting | Purpose | Where the value comes from | Secret? |
 |---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project address used by [staff sign-in](../../src/app/sign-in/page.tsx) | The project's API settings, in an untracked `.env.local` | No. It is sent to the browser. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable API key for browser requests | The project's API keys page, in `.env.local` | No. It is public by design; row-level security protects the data. Never put the secret key here. |
+
+In the hosted project, edit the Magic Link email template (Authentication, Email Templates) so it shows the code with `{{ .Token }}`. The default template sends a link, which the sign-in page doesn't use. Also turn off self sign-up so only staff accounts created ahead of time can sign in. Without both settings, the sign-in page says sign-in isn't set up. The browser tests point the app at a fake Supabase server and need no project.
+
+## Server freeze database connection
+
+`RACE_FREEZE_DATABASE_URL` is the PostgreSQL connection string for the server freeze path. Keep it in the server environment. Local tests use a disposable Postgres instance. A hosted connection needs certificate verification and a database account limited to freeze operations.
+
+The client opens a connection when a freeze transaction starts. The current app starts without this setting. Freeze route wiring is Planned.
 
 ## Generate database types
 
