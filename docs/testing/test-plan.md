@@ -83,7 +83,7 @@ Use the criterium fixture above to rehearse a synthetic finish in Chromium. Play
 3. Record a simulated video ruling that inserts bib 102 between 101 and 103. Bib 102 must have no measured time.
 4. Compare the finish with the fixture. The first three bibs must be 101, 102 and 103 in that order.
 
-Run this scenario against the production console once implemented. Check persistence across reload, retry after a lost server response, and comparison from a frozen snapshot in the production test. Race-day effort and agreement with official results are measured separately.
+The [synthetic rehearsal spec](../../tests/e2e/synthetic-timing-rehearsal.spec.ts) runs these steps against the browser outbox, sync, Supabase sender and results engine modules, with a simulated server. It also checks that the queue survives a reload while offline and that a lost server reply is retried without a duplicate row. Run this scenario against the production console once implemented. Check persistence across reload, retry after a lost server response, and comparison from a frozen snapshot in the production test. Race-day effort and agreement with official results are measured separately.
 
 ## 3. Independent verification
 
