@@ -1,12 +1,23 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { isAuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
 import { browserSupabase } from '../../client/supabase';
 
 type Step = { name: 'loading' } | { name: 'email' } | { name: 'code'; email: string } | { name: 'signed-in'; email: string };
 
 const sendFailed = 'We couldn’t send a code to that email. Check the address, or ask the race organizer to add you as staff.';
 const codeFailed = 'That code didn’t work. It may have expired. Check the latest email, or send a new code.';
+const unreachable = 'We couldn’t reach the sign-in service. Check your connection and try again.';
+const tooMany = 'Too many attempts. Wait a minute, then try again.';
+
+// Connection problems and rate limits get their own message, so an enrolled timer isn't sent to
+// the organizer or told the code is wrong.
+function failureText(error: AuthError | null, otherwise: string): string {
+  if (error && isAuthRetryableFetchError(error)) return unreachable;
+  if (error?.status === 429) return tooMany;
+  return otherwise;
+}
 
 export function SignInForm() {
   const supabase = browserSupabase();
@@ -52,7 +63,7 @@ export function SignInForm() {
   async function sendCode(email: string) {
     const { error } = await supabase!.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     if (error) {
-      setMessage({ kind: 'error', text: sendFailed });
+      setMessage({ kind: 'error', text: failureText(error, sendFailed) });
       return;
     }
     // Another tab may have signed in while the request ran; keep that signed-in view.
@@ -74,7 +85,7 @@ export function SignInForm() {
     void run(async () => {
       const { data, error } = await supabase!.auth.verifyOtp({ email, token, type: 'email' });
       if (error || !data.session) {
-        setMessage({ kind: 'error', text: codeFailed });
+        setMessage({ kind: 'error', text: failureText(error, codeFailed) });
         return;
       }
       setStep({ name: 'signed-in', email: data.session.user.email ?? email });

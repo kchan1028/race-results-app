@@ -141,9 +141,9 @@ test('signing out in another tab clears the signed-in view here', async ({ page,
 });
 
 test('a code request that finishes after another tab signs in keeps the signed-in view', async ({ page, context }) => {
-  let releaseOtp: () => void = () => {};
+  const heldOtp: (() => void)[] = [];
   await page.route(`${auth}/otp`, async (route) => {
-    await new Promise<void>((resolve) => { releaseOtp = resolve; });
+    await new Promise<void>((resolve) => heldOtp.push(resolve));
     await route.fulfill({ json: {} });
   });
   await page.goto('/sign-in');
@@ -159,7 +159,8 @@ test('a code request that finishes after another tab signs in keeps the signed-i
   await other.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 
-  releaseOtp();
+  await expect.poll(() => heldOtp.length).toBe(1);
+  heldOtp.shift()!();
   await expect(page.getByRole('status')).toHaveText(`We sent a 6-digit code to ${email}.`);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -220,7 +221,7 @@ test('an expired session on this device returns to the email step', async ({ pag
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('auth-token')))).toEqual([]);
 });
 
-test('a code request that cannot reach the server stays on the email step', async ({ page }) => {
+test('a code request that cannot reach the server says to check the connection', async ({ page }) => {
   await page.route(`${auth}/**`, async (route) => {
     if (new URL(route.request().url()).pathname.endsWith('/otp')) await route.abort('internetdisconnected');
     else await route.fulfill({ status: 404, json: {} });
@@ -228,7 +229,7 @@ test('a code request that cannot reach the server stays on the email step', asyn
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();
-  await expect(page.getByRole('status')).toContainText('ask the race organizer to add you as staff');
+  await expect(page.getByRole('status')).toContainText('couldn’t reach the sign-in service');
   await expect(page.getByLabel('Email')).toBeVisible();
 });
 
@@ -259,4 +260,13 @@ test('the buttons show they are working while a request is in flight', async ({ 
   await expect(page.getByRole('button', { name: 'Send a new code' })).toBeDisabled();
   await release();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+});
+
+test('a rate-limited code request says to wait, not to ask the organizer', async ({ page }) => {
+  await fakeAuth(page, { otp: 429 });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByRole('status')).toContainText('Too many attempts');
+  await expect(page.getByLabel('Email')).toBeVisible();
 });
