@@ -88,6 +88,10 @@ The [device-sequence migration](../supabase/migrations/20261201185000_crossing_d
 
 A finish report covers that device's original captures in that wave through the reported sequence. Corrections leave that count intact. The [browser outbox](../src/client/outbox/index.ts) numbers original manual captures from 1 for each device and wave. The [Supabase sender](../src/client/outbox/supabase.ts) maps the saved `deviceSeq` to `device_seq` on every attempt. Signed-in writes remain Planned. The [SQL tests](../supabase/tests/crossing_device_sequence.sql) check the sequence limit and scope.
 
+### Official placements
+
+The [placement migration](../supabase/migrations/20261204132000_official_video_placement.sql) lets an assigned official append an unmeasured finish crossing for a rider in the wave. The placement references the current version of a measured crossing and records the evidence source in `placement_evidence` (`video` or `judge`). A retry with the same write ID and input returns the existing placement. Official placements carry no device sequence.
+
 ## Entry rulings
 
 The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) stores corrections and lap exceptions in `entry_rulings`. Each ruling belongs to a roster entry, including riders who did not start. Writes are append-only. The results engine will use the latest version per entry.
