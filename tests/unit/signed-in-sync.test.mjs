@@ -3,18 +3,22 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 
-const source = readFileSync(new URL('../../src/client/outbox/signed-in.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-});
+function transpile(file) {
+  const source = readFileSync(new URL(`../../src/client/outbox/${file}`, import.meta.url), 'utf8');
+  return ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+}
+const dataUrl = (code) => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 const { startSignedInTimingSync } = await import(
-  'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64')
+  dataUrl(transpile('signed-in.ts').replace("from './sync'", `from '${dataUrl(transpile('sync.ts'))}'`))
 );
 
 const session = { user: { id: 'timer' } };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-function harness({ flush = async () => ({ status: 'complete', acknowledged: 0 }) } = {}) {
+// The fake outbox holds two queued writes; send() stands in for the server.
+function harness({ send = async () => {}, pendingError } = {}) {
   const auth = { listener: null, unsubscribed: false };
   auth.onAuthStateChange = (listener) => {
     auth.listener = listener;
@@ -22,74 +26,109 @@ function harness({ flush = async () => ({ status: 'complete', acknowledged: 0 })
   };
   const connection = new EventTarget();
   connection.navigator = { onLine: true };
-  const sync = { calls: 0, async flush() { sync.calls += 1; return flush(); } };
+  const queue = ['first', 'second'];
+  const outbox = {
+    async pending() {
+      if (pendingError) throw pendingError;
+      return queue.map((clientId) => ({ clientId }));
+    },
+    async removeAcknowledged(clientId) { queue.splice(queue.indexOf(clientId), 1); },
+  };
+  const sent = [];
   const statuses = [];
-  const timing = startSignedInTimingSync({ auth, sync, connection, onStatus: (status) => statuses.push(status) });
-  return { auth, connection, sync, statuses, timing };
+  const timing = startSignedInTimingSync({
+    auth, outbox, connection,
+    send: async (write) => { sent.push(write.clientId); await send(write); },
+    onStatus: (status) => statuses.push(status),
+  });
+  return { auth, connection, queue, sent, statuses, timing };
 }
 
 test('holds queued writes until a timer signs in, then sends them', async () => {
-  const { auth, sync, statuses, timing } = harness();
+  const { auth, queue, sent, statuses, timing } = harness();
   auth.listener('INITIAL_SESSION', null);
   assert.deepEqual(await timing.flush(), { status: 'signed-out' });
-  assert.equal(sync.calls, 0);
+  assert.deepEqual(sent, []);
 
   auth.listener('SIGNED_IN', session);
   await settle();
-  assert.equal(sync.calls, 1);
-  assert.deepEqual(statuses.at(-1), { status: 'complete', acknowledged: 0 });
-
-  auth.listener('SIGNED_OUT', null);
-  await settle();
-  assert.equal(sync.calls, 1);
-  assert.deepEqual(statuses.at(-1), { status: 'signed-out' });
+  assert.deepEqual(sent, ['first', 'second']);
+  assert.deepEqual(queue, []);
+  assert.deepEqual(statuses.at(-1), { status: 'complete', acknowledged: 2 });
 });
 
 test('waits while offline and sends when the connection returns', async () => {
-  const { auth, connection, sync, timing } = harness();
+  const { auth, connection, sent, timing } = harness();
   connection.navigator.onLine = false;
   auth.listener('INITIAL_SESSION', session);
   assert.deepEqual(await timing.flush(), { status: 'offline' });
-  assert.equal(sync.calls, 0);
+  assert.deepEqual(sent, []);
 
   connection.navigator.onLine = true;
   connection.dispatchEvent(new Event('online'));
   await settle();
-  assert.equal(sync.calls, 1);
+  assert.deepEqual(sent, ['first', 'second']);
 });
 
 test('reports a failed attempt and keeps listening', async () => {
-  const error = new Error('outbox unavailable');
-  const { auth, connection, sync, statuses } = harness({ flush: async () => { throw error; } });
+  const pendingError = new Error('outbox unavailable');
+  const { auth, statuses, timing } = harness({ pendingError });
   auth.listener('INITIAL_SESSION', session);
   await settle();
-  assert.deepEqual(statuses.at(-1), { status: 'failed', error });
-
-  connection.dispatchEvent(new Event('online'));
-  await settle();
-  assert.equal(sync.calls, 2);
+  assert.deepEqual(statuses.at(-1), { status: 'failed', error: pendingError });
+  assert.deepEqual(await timing.flush(), { status: 'failed', error: pendingError });
 });
 
-test('stop removes the auth and connection listeners', async () => {
-  const { auth, connection, sync, timing } = harness();
+test('stop removes the auth and connection listeners and refuses later sends', async () => {
+  const { auth, connection, sent, timing } = harness();
+  connection.navigator.onLine = false;
   auth.listener('INITIAL_SESSION', session);
   await settle();
   timing.stop();
+  connection.navigator.onLine = true;
   connection.dispatchEvent(new Event('online'));
   await settle();
   assert.equal(auth.unsubscribed, true);
   assert.deepEqual(await timing.flush(), { status: 'stopped' });
-  assert.equal(sync.calls, 1);
+  assert.deepEqual(sent, []);
+});
+
+test('a session change stops a flush before its next send and hides its result', async () => {
+  const releases = [];
+  let account = 'timer';
+  const bySession = [];
+  const { auth, queue, statuses } = harness({
+    send: (write) => {
+      bySession.push([account, write.clientId]);
+      return new Promise((resolve) => releases.push(resolve));
+    },
+  });
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  account = 'next-timer';
+  auth.listener('SIGNED_IN', { user: { id: account } });
+  while (releases.length) {
+    releases.shift()();
+    await settle();
+  }
+  // The old session's first write was in flight. It never sends the second; the new session does.
+  assert.deepEqual(bySession.filter(([who]) => who === 'timer'), [['timer', 'first']]);
+  assert.ok(bySession.some(([who, id]) => who === 'next-timer' && id === 'second'));
+  assert.deepEqual(queue, []);
+  assert.ok(statuses.every((status) => status.status !== 'blocked'));
 });
 
 test('a send that finishes after sign-out does not report over the signed-out status', async () => {
-  let finish;
-  const { auth, statuses } = harness({ flush: () => new Promise((resolve) => { finish = resolve; }) });
+  let release;
+  const { auth, queue, sent, statuses } = harness({
+    send: () => new Promise((resolve) => { release = resolve; }),
+  });
   auth.listener('INITIAL_SESSION', session);
   await settle();
   auth.listener('SIGNED_OUT', null);
+  release();
   await settle();
-  finish({ status: 'complete', acknowledged: 1 });
-  await settle();
+  assert.deepEqual(sent, ['first']);
+  assert.deepEqual(queue, ['second']);
   assert.deepEqual(statuses, [{ status: 'signed-out' }]);
 });

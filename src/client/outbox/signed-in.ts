@@ -1,4 +1,4 @@
-import type { TimingSyncResult } from './sync';
+import { createTimingSync, type TimingSyncResult } from './sync';
 
 type TimingSession = { user: { id: string } } | null;
 
@@ -23,14 +23,16 @@ export type SignedInSyncStatus =
 
 // Sends queued timing writes only while a timer is signed in and the device is online. The
 // database refuses writes without a session, so sending them would only block the queue.
-export function startSignedInTimingSync({
+export function startSignedInTimingSync<Write extends { clientId: string }>({
   auth,
-  sync,
+  outbox,
+  send,
   connection = window,
   onStatus = () => {},
 }: {
   auth: TimingAuth;
-  sync: { flush(): Promise<TimingSyncResult> };
+  outbox: Parameters<typeof createTimingSync<Write>>[0];
+  send: (write: Write) => Promise<void>;
   connection?: TimingConnection;
   onStatus?: (status: SignedInSyncStatus) => void;
 }) {
@@ -38,6 +40,19 @@ export function startSignedInTimingSync({
   let stopped = false;
   // Changes on every auth event, so a send that outlives its session cannot report over newer state.
   let sessionChanges = 0;
+  let sync = syncForSession();
+
+  // Each session gets its own sync, and every send checks the session is unchanged, so a flush
+  // begun by one account stops before sending anything once that account signs out or changes.
+  function syncForSession() {
+    const session = sessionChanges;
+    return createTimingSync(outbox, (write: Write) => {
+      if (stopped || session !== sessionChanges) {
+        return Promise.reject(new Error('The timing session changed during sync'));
+      }
+      return send(write);
+    });
+  }
 
   async function flush(): Promise<SignedInSyncStatus> {
     if (stopped) return { status: 'stopped' };
@@ -62,6 +77,7 @@ export function startSignedInTimingSync({
   const { data } = auth.onAuthStateChange((_event, session) => {
     signedIn = session !== null;
     sessionChanges += 1;
+    sync = syncForSession();
     sendQueued();
   });
   connection.addEventListener('online', sendQueued);
