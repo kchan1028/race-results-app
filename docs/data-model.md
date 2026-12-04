@@ -64,6 +64,10 @@ The [timing outbox](../src/client/outbox/index.ts) queues a device finish report
 
 The browser retains the most recent device finish for each wave and device after its queued write is acknowledged. The next capture from the console queues a Resume event and the crossing in the same transaction. Reopening explicitly queues only Resume. The local upgrade keeps pending finish reports and capture sequences.
 
+### Timing clock
+
+The [clock query](../supabase/migrations/20261204131000_timing_server_clock.sql) returns server epoch milliseconds to signed-in users. The console compares it with the midpoint of the browser request and stores the estimated device offset with each capture.
+
 ## Crossing history
 
 The [crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) stores one row per version in `crossings`. Each version belongs to a wave through `race_id`. The database rejects updates, deletes and truncation. Corrections and deletions append versions. The browser and sync API are Planned.
@@ -137,3 +141,7 @@ The database prevents updates, deletes and truncation. Row-level security is ena
 The [snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) adds `result_snapshots`. Each wave has a series of immutable rows keyed by `(race_id, seq)`. A row records the official, freeze time in UTC epoch milliseconds, engine version, gun time version, crossing and ruling version maps, optional lap confirmation, whether official results were already loaded, and device evidence at freeze.
 
 An insert copies the wave’s entry IDs, rider IDs, category IDs and bibs into `scoring_roster`, ordered by bib. Live roster edits cannot change that copy. The gun time version and any confirmation must belong to the same wave. API roles have no direct table access. The server freeze route and snapshot comparison remain Planned. The [snapshot tests](../supabase/tests/result_snapshots.sql) cover roster isolation, later edits, and append-only history.
+
+## Official comparison rows
+
+The [official-results migration](../supabase/migrations/20261204135500_official_result_loads.sql) stores each normalized load in `official_result_loads`. The load belongs to a wave and a snapshot taken before the first official load. Bibs match the snapshot roster. The table retains scoring fields such as status, place and elapsed time. It drops other source fields before storage. Rows and loads are append-only and private. The same migration adds the wave’s preselection flag for the shadow trial. The manual entry and file import interfaces are Planned.

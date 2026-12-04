@@ -263,7 +263,7 @@ test.describe('frozen result snapshots', () => {
     // Truncate conflicts with an open read of the same table, so it has to be its own statement.
     expect(psql(`
       ${rejectedFunction}
-      select pg_temp.rejected('truncate public.result_snapshots');
+      select pg_temp.rejected('truncate public.result_snapshots cascade');
     `)).toBe('55000');
   });
 
@@ -344,13 +344,15 @@ test.describe('frozen result snapshots', () => {
     const attempt = (statement: string) => `pg_temp.rejected($stmt$${statement}$stmt$)`;
     const observed = JSON.parse(psql(`
       ${rejectedFunction}
+      insert into public.official_result_loads (race_id, seq, snapshot_seq, loaded_by, rows)
+      values ('${waveId}', 1, 1, '${officialId}', '[{"bib":210,"status":"OK","place":1}]');
       ${snapshotInsert(waveId, 4, {
         engine: 'freeze-engine-4',
         gunVersion: 2,
         watermark: '{"crossing":1}',
         rulings: '{"ruling":2}',
         deviceEvidence: '[{"device":"finish"}]',
-        officialLoad: true,
+        officialLoad: false,
         frozenAtMs: 1_700_000_000_000,
       })};
       ${snapshotInsert(otherWaveId, 1)};
