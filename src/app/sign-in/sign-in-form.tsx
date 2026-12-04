@@ -99,6 +99,9 @@ export function SignInForm() {
       const signOutsBefore = signOuts.current;
       const { data, error } = await supabase!.auth.verifyOtp({ email, token, type: 'email' });
       if (signOuts.current !== signOutsBefore) {
+        // Supabase saves the verified session before verifyOtp returns, so other tabs may see it
+        // briefly. Clear it at once; the device ends signed out (browser test). Stopping the save
+        // itself would mean replacing Supabase's session storage, which isn't worth this edge case.
         if (data.session) await supabase!.auth.signOut({ scope: 'local' });
         return;
       }
