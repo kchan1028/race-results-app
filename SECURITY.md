@@ -33,3 +33,5 @@ Frozen result snapshots are private and append-only. The stored roster contains 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).
 - Public pages show only name, team and category; licence numbers and birth years stay private ([product.md](product.md#quality-requirements)).
 - Secrets come from the environment and are never committed ([coding guide](docs/coding-guide.md#roles-privacy-secrets-and-audit-history)).
+
+The server freeze client reads its connection string from `RACE_FREEZE_DATABASE_URL`. Keep this credential out of browser environment variables and client code. The freeze route is Planned.
