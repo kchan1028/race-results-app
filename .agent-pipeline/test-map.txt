@@ -28,5 +28,6 @@ supabase/migrations/20261203103000_race_confirmations.sql=tests/e2e/device-wave-
 supabase/migrations/20261203110000_wave_wrap_up_evidence.sql=tests/e2e/device-wave-events.spec.ts
 supabase/migrations/20261203113000_crossing_unresolved_sprint.sql=tests/e2e/crossing-device-sequence.spec.ts
 supabase/migrations/20261204100000_timing_write_policies.sql=tests/e2e/device-wave-events.spec.ts
+supabase/migrations/20261204133000_official_wave_review.sql=tests/e2e/device-wave-events.spec.ts
 supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts
 supabase/tests/fixtures/schema-bootstrap.sql=tests/e2e/device-wave-events.spec.ts
