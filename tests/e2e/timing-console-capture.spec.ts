@@ -96,6 +96,66 @@ test('offline captures survive reopening and sync once after a lost reply @smoke
   expect([...bodies.values()].map((row) => row.bib)).toEqual([101, null]);
 });
 
+test('a capture while online is sent once and leaves the queue empty @smoke', async ({ page }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  const attempts: string[] = [];
+  await page.route('**/rest/v1/crossings?*', async (route) => {
+    attempts.push(route.request().postDataJSON().client_id);
+    await route.fulfill({ status: 201 });
+  });
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await capture.getByRole('textbox', { name: 'Bib number' }).fill('42');
+  await capture.getByRole('button', { name: 'Record bib' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Bib 42 saved on this device.');
+  await expect.poll(() => attempts.length).toBe(1);
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Retry sync' })).toHaveCount(0);
+  await expect(page.getByText('Offline. Captures stay on this device.')).toHaveCount(0);
+  expect(await queuedPayloads(page)).toEqual([]);
+});
+
+test('retry sync resends the same capture and clears it on screen', async ({ page, context }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  const attempts: string[] = [];
+  await page.route('**/rest/v1/crossings?*', async (route) => {
+    attempts.push(route.request().postDataJSON().client_id);
+    if (attempts.length === 1) await route.abort('connectionreset');
+    else await route.fulfill({ status: 201 });
+  });
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await capture.getByRole('button', { name: 'Unknown rider' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
+  await expect(page.getByText('Offline. Captures stay on this device.')).toBeVisible();
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveText(['Unknown rider']);
+  expect(attempts).toHaveLength(0);
+
+  await context.setOffline(false);
+  const retry = page.getByRole('button', { name: 'Retry sync' });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText('Timing sync paused.')).toBeVisible();
+  await expect(page.getByText('Offline. Captures stay on this device.')).toHaveCount(0);
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  expect(attempts).toHaveLength(1);
+
+  await retry.click();
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByText('Timing sync paused.')).toHaveCount(0);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toBe(attempts[1]);
+  expect(await queuedPayloads(page)).toEqual([]);
+});
+
 test('a signed-out timer is sent to sign in before any wave opens @smoke', async ({ page }) => {
   await page.goto('/time');
   const signIn = page.getByRole('link', { name: 'Sign in to time a wave' });
