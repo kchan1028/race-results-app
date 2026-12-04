@@ -82,6 +82,23 @@ begin
 end;
 $$;
 
+create function timing_private.mark_snapshot_official_load()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.created_after_official_load := exists (
+    select from public.official_result_loads as loaded where loaded.race_id = new.race_id
+  );
+  return new;
+end;
+$$;
+
+create trigger result_snapshots_mark_official_load
+before insert on public.result_snapshots
+for each row execute function timing_private.mark_snapshot_official_load();
+
 create trigger official_result_loads_check
 before insert on public.official_result_loads
 for each row execute function timing_private.check_official_result_load();
@@ -93,5 +110,6 @@ for each statement execute function timing_private.reject_official_result_mutati
 alter table public.official_result_loads enable row level security;
 revoke all on public.official_result_loads from public, anon, authenticated, service_role;
 revoke all on function timing_private.normalize_official_rows(jsonb),
-  timing_private.check_official_result_load(), timing_private.reject_official_result_mutation()
+  timing_private.check_official_result_load(), timing_private.reject_official_result_mutation(),
+  timing_private.mark_snapshot_official_load()
   from public, anon, authenticated, service_role;
