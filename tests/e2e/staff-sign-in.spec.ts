@@ -1,5 +1,7 @@
 // @covers src/app/sign-in/**
 // @covers src/client/supabase.ts
+// @covers src/app/page.tsx
+// @covers src/app/globals.css
 // Staff sign-in with an email one-time code, against a fake Supabase Auth server
 // (playwright.config.ts points the app at it).
 import { expect, test, type Page } from '@playwright/test';
@@ -16,7 +18,8 @@ function session() {
   };
 }
 
-async function fakeAuth(page: Page, { otp = 200, verify = 200, logoutOffline = false } = {}) {
+async function fakeAuth(page: Page, options: { otp?: number; verify?: number; logoutOffline?: boolean; verifyJson?: unknown } = {}) {
+  const { otp = 200, verify = 200, logoutOffline = false } = options;
   const requests: { path: string; body: unknown }[] = [];
   await page.route(`${auth}/**`, async (route) => {
     const url = new URL(route.request().url());
@@ -27,7 +30,7 @@ async function fakeAuth(page: Page, { otp = 200, verify = 200, logoutOffline = f
         : { status: otp, json: { code: 'otp_disabled', msg: 'Signups not allowed for otp' } });
     } else if (url.pathname.endsWith('/verify')) {
       await route.fulfill(verify === 200
-        ? { json: session() }
+        ? { json: 'verifyJson' in options ? options.verifyJson : session() }
         : { status: verify, json: { code: 'otp_expired', msg: 'Token has expired or is invalid' } });
     } else if (url.pathname.endsWith('/logout')) {
       if (logoutOffline) await route.abort('internetdisconnected');
@@ -68,6 +71,7 @@ test('an email that is not staff gets a plain error and stays on the email step'
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill('someone@example.test');
   await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByRole('status')).toContainText('Error:');
   await expect(page.getByRole('status')).toContainText('ask the race organizer to add you as staff');
   await expect(page.getByLabel('Email')).toBeVisible();
 });
@@ -87,6 +91,7 @@ test('a wrong or expired code says so and offers a new code', async ({ page }) =
 
   await page.getByRole('button', { name: 'Use a different email' }).click();
   await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByRole('status')).not.toContainText('That code didn’t work');
 });
 
 test('the sign-in screen fits a 320 px phone with large enough targets, even with a long email', async ({ page }) => {
@@ -158,4 +163,93 @@ test('a code request that finishes after another tab signs in keeps the signed-i
   await expect(page.getByRole('status')).toHaveText(`We sent a 6-digit code to ${email}.`);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+});
+
+test('the home page opens staff sign-in @smoke', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Staff sign-in' }).click();
+  await expect(page).toHaveTitle('Staff sign-in · Race Results App');
+  await expect(page.getByRole('heading', { level: 1, name: 'Staff sign-in' })).toBeVisible();
+  await expect(page.getByText('For timers and officials. We email you a 6‑digit code. There is no password.')).toBeVisible();
+  await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('a code that is not 6 digits is not checked', async ({ page }) => {
+  const requests = await fakeAuth(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByText(`Sent to ${email}. Codes expire after a short time.`)).toBeVisible();
+  await page.getByLabel('6-digit code').fill('12345');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  expect(requests.some(({ path }) => path === '/auth/v1/verify')).toBe(false);
+});
+
+test('a verify response with no session does not sign in', async ({ page }) => {
+  await fakeAuth(page, { verifyJson: {} });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('status')).toContainText('That code didn’t work');
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await expect(page.getByText(`Signed in as ${email}`)).toHaveCount(0);
+});
+
+test('an expired session on this device returns to the email step', async ({ page }) => {
+  const stored = session();
+  stored.expires_at = Math.floor(Date.now() / 1000) - 120;
+  stored.expires_in = 0;
+  const storageKey = `sb-${new URL(auth).hostname.split('.')[0]}-auth-token`;
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify(stored)] as const);
+  await page.route(`${auth}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/token')) {
+      await route.fulfill({ status: 400, json: { code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' } });
+      return;
+    }
+    await route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto('/sign-in');
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByText('Signed in as', { exact: false })).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('auth-token')))).toEqual([]);
+});
+
+test('a code request that cannot reach the server stays on the email step', async ({ page }) => {
+  await page.route(`${auth}/**`, async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith('/otp')) await route.abort('internetdisconnected');
+    else await route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByRole('status')).toContainText('ask the race organizer to add you as staff');
+  await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('the buttons show they are working while a request is in flight', async ({ page }) => {
+  let release: () => void = () => {};
+  await page.route(`${auth}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/otp') || url.pathname.endsWith('/verify')) {
+      await new Promise<void>((resolve) => { release = resolve; });
+      await route.fulfill(url.pathname.endsWith('/verify') ? { json: session() } : { json: {} });
+      return;
+    }
+    await route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+  release();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Send a new code' })).toBeDisabled();
+  release();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 });
