@@ -30,6 +30,8 @@ The official wave review query returns live timing and roster bibs only to offic
 
 Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table.
 
+Official result loads retain the fields used by the private comparison. The stored rows exclude personal fields from the source data and API roles have no access to the table.
+
 ## Security requirements the product is held to (Planned)
 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).

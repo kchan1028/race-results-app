@@ -71,6 +71,8 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 
 The race-confirmation SQL tests also verify that the private freeze query selects the latest input versions for the assigned official and withholds them from timer-only accounts.
 
+The [official results SQL tests](../../supabase/tests/official_result_loads.sql) require a pre-import snapshot and check bib matching, duplicate rejection, and removal of fields outside the comparison.
+
 The schema tests start a disposable Postgres 17 container without network access or a host database connection. A [local fixture](../../supabase/tests/fixtures/schema-bootstrap.sql) supplies the API roles, Auth account primary key and synthetic signed-in account lookup before the migrations run. The tests check bib rules, database references, append-only history, retry IDs and API-role grants.
 
 The database suite also loads the synthetic event seed twice and checks that the two event days and their categories appear once.
@@ -82,6 +84,10 @@ The [fixture module](../../tests/fixtures/synthetic-races.mjs) models the two Be
 Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The road fixture includes a bunch well inside the example gap in the product brief. Test the exact boundary once the group gap rule is settled.
 
 The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) check corrected device handoff times, unmeasured placement, lap deficits and pull order.
+
+### Timing console capture
+
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that both crossings stay queued when the page is reopened after reconnecting. Reopening while offline remains Planned.
 
 ### Automated timing rehearsal
 

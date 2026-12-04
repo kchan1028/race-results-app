@@ -76,7 +76,7 @@ begin
   exception when object_not_in_prerequisite_state then null;
   end;
   begin
-    truncate public.result_snapshots;
+    truncate public.result_snapshots cascade;
     raise exception 'Allowed truncating snapshot history';
   exception when object_not_in_prerequisite_state then null;
   end;
