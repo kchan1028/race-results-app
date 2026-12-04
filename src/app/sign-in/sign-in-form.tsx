@@ -88,6 +88,8 @@ export function SignInForm() {
     const token = String(new FormData(event.currentTarget).get('code') ?? '').trim();
     const { email } = step;
     void run(async () => {
+      // A verification finishes only because the person here typed their code, so signing in is
+      // the outcome they asked for, even if another tab signed out while it ran.
       const { data, error } = await supabase!.auth.verifyOtp({ email, token, type: 'email' });
       if (error || !data.session) {
         if (signedIn.current) return;
