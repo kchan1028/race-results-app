@@ -10,6 +10,7 @@ declare
   timer uuid := gen_random_uuid();
   other_timer uuid := gen_random_uuid();
   other_crossing uuid := gen_random_uuid();
+  cv_crossing uuid := gen_random_uuid();
   start_ms bigint := 1901808000000;
 begin
   insert into auth.users (id) values (timer), (other_timer);
@@ -32,6 +33,17 @@ begin
   values (other_crossing, 1, gen_random_uuid(), wave, 104, 6000, 6000, 0, 'manual', 'accepted',
     other_phone, other_timer);
 
+  -- A privileged correction moved this crossing to phone. Its original device still decides.
+  insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+  values (other_crossing, 2, gen_random_uuid(), wave, 104, 6500, 6000, 0, 'manual', 'accepted',
+    phone, other_timer);
+  insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+  values (cv_crossing, 1, gen_random_uuid(), wave, 6000, 6000, 0, 'cv', 'proposed',
+    phone, timer);
+
+  perform set_config('fixture.cv_crossing', cv_crossing::text, true);
   perform set_config('fixture.other_crossing', other_crossing::text, true);
   perform set_config('fixture.wave', wave::text, true);
   perform set_config('fixture.phone', phone::text, true);
@@ -53,6 +65,7 @@ declare
   capture uuid := gen_random_uuid();
   captured_crossing uuid := gen_random_uuid();
   other_crossing uuid := current_setting('fixture.other_crossing')::uuid;
+  cv_crossing uuid := current_setting('fixture.cv_crossing')::uuid;
   report uuid := gen_random_uuid();
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
@@ -115,11 +128,24 @@ begin
   begin
     insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
       crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, deleted)
-    values (other_crossing, 2, gen_random_uuid(), wave, 104, 7000, 6000, 0, 'manual', 'accepted',
+    values (other_crossing, 3, gen_random_uuid(), wave, 104, 7000, 6000, 0, 'manual', 'accepted',
       phone, timer, true);
     raise exception 'A timer revised a crossing captured on another device';
   exception when insufficient_privilege then null;
   end;
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (cv_crossing, 2, gen_random_uuid(), wave, 106, 7000, 6000, 0, 'manual', 'accepted',
+      phone, timer);
+    raise exception 'A timer revised a CV crossing';
+  exception when insufficient_privilege then null;
+  end;
+
+  if timing_private.revises_same_device_crossing(wave, other_crossing, 2, other_phone) then
+    raise exception 'The revision check answered for a device bound to someone else';
+  end if;
 
   begin
     insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
@@ -147,7 +173,7 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  if (select count(*) from public.crossings) <> 2
+  if (select count(*) from public.crossings) <> 3
     or not exists (select from public.crossings where client_id = capture)
     or (select array_agg(client_id) from public.device_wave_events) is distinct from array[report] then
     raise exception 'A timer should see only the retry keys of its own writes';
@@ -196,10 +222,10 @@ reset role;
 
 do $$
 begin
-  if (select count(*) from public.crossings where race_id = current_setting('fixture.wave')::uuid) <> 3
+  if (select count(*) from public.crossings where race_id = current_setting('fixture.wave')::uuid) <> 5
     or (select count(*) from public.device_wave_events
         where race_id = current_setting('fixture.wave')::uuid) <> 1 then
-    raise exception 'Only the fixture crossing and the bound timer''s capture, correction and finish report should be stored';
+    raise exception 'Only the fixture crossings and the bound timer''s capture, correction and finish report should be stored';
   end if;
 
   if exists (

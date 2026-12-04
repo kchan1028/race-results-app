@@ -5,8 +5,9 @@ alter function timing_private.is_bound_timing_operator(uuid, uuid, uuid) securit
 grant usage on schema timing_private to authenticated;
 grant execute on function timing_private.is_bound_timing_operator(uuid, uuid, uuid) to authenticated;
 
--- A timer may revise only crossings first captured on the same device. The lookup runs with the
--- owner's privileges because timers cannot read other crossing columns.
+-- A timer may revise only manual crossings first captured on a device bound to that timer. The
+-- lookup runs with the owner's privileges because timers cannot read other crossing columns, and
+-- it checks the caller's binding itself so a direct call reveals nothing outside that device.
 create function timing_private.revises_same_device_crossing(
   write_race_id uuid,
   write_crossing_id uuid,
@@ -19,13 +20,15 @@ stable
 security definer
 set search_path = ''
 as $$
-  select write_version = 1 or exists (
-    select from public.crossings as prior
-    where prior.race_id = write_race_id
-      and prior.crossing_id = write_crossing_id
-      and prior.version = write_version - 1
-      and prior.device_id = write_device_id
-  );
+  select timing_private.is_bound_timing_operator(write_race_id, write_device_id, (select auth.uid()))
+    and (write_version = 1 or exists (
+      select from public.crossings as original
+      where original.race_id = write_race_id
+        and original.crossing_id = write_crossing_id
+        and original.version = 1
+        and original.device_id = write_device_id
+        and original.source = 'manual'
+    ));
 $$;
 
 revoke all on function timing_private.revises_same_device_crossing(uuid, uuid, integer, uuid)
