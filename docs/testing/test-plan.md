@@ -75,6 +75,10 @@ The [fixture module](../../tests/fixtures/synthetic-races.mjs) models the two Be
 
 Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The road fixture includes a bunch well inside the example gap in the product brief. Test the exact boundary once the group gap rule is settled.
 
+### Timing console capture
+
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that both crossings stay queued when the page is reopened.
+
 ### Automated timing rehearsal
 
 Use the criterium fixture above to rehearse a synthetic finish in Chromium. Playwright acts as the timer and simulated judge.

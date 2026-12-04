@@ -1,0 +1,106 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { browserSupabase } from '../../client/supabase';
+import { CaptureForm } from './capture-form';
+
+type TimingAssignment = {
+  race_id: string;
+  device_id: string;
+  event_name: string;
+  wave_name: string;
+  active_from_ms: number;
+};
+
+export function TimingConsole({ raceId }: { raceId?: string }) {
+  const [operatorId, setOperatorId] = useState<string | null>();
+  const [loaded, setLoaded] = useState<{
+    owner: string;
+    timing: { waves: TimingAssignment[]; offsetMs: number } | null;
+  }>();
+  const [unconfigured, setUnconfigured] = useState(false);
+
+  useEffect(() => {
+    const client = browserSupabase();
+    if (!client) {
+      setUnconfigured(true);
+      return;
+    }
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
+      setOperatorId(session?.user.id ?? null);
+      if (!session) setLoaded(undefined);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const client = browserSupabase();
+    if (!client || !operatorId) return;
+    let cancelled = false;
+    const owner = operatorId;
+    const signedInClient = client;
+
+    async function load() {
+      const before = Date.now();
+      try {
+        const [waveReply, clockReply] = await Promise.all([
+          signedInClient.rpc('list_my_timing_assignments'),
+          signedInClient.rpc('timing_server_epoch_ms').then((reply) => ({ ...reply, receivedAt: Date.now() })),
+        ]);
+        if (cancelled) return;
+        if (waveReply.error || clockReply.error || typeof clockReply.data !== 'number') {
+          setLoaded({ owner, timing: null });
+          return;
+        }
+        setLoaded({ owner, timing: {
+          waves: waveReply.data as TimingAssignment[],
+          offsetMs: Math.round((before + clockReply.receivedAt) / 2 - clockReply.data),
+        } });
+      } catch {
+        if (!cancelled) setLoaded({ owner, timing: null });
+      }
+    }
+
+    void load();
+    return () => { cancelled = true; };
+  }, [operatorId]);
+
+  const timing = loaded?.owner === operatorId ? loaded?.timing : undefined;
+  const assignment = timing?.waves.find((wave) => wave.race_id === raceId);
+
+  return (
+    <main>
+      <h1>{assignment?.wave_name ?? 'Timing console'}</h1>
+      {unconfigured ? <p>Timing isn’t set up for this installation.</p>
+        : operatorId === null ? <p><Link href="/sign-in">Sign in to time a wave</Link></p>
+        : timing === null ? <p>Couldn’t load timing assignments. Reconnect and reload.</p>
+        : !timing ? <p role="status">Loading timing assignments…</p>
+        : assignment && operatorId ? (
+          <>
+            <p>{assignment.event_name}</p>
+            <p>Clock offset {timing.offsetMs} ms{Math.abs(timing.offsetMs) > 200 ? '. Check the device clock.' : ''}</p>
+            <CaptureForm
+              key={`${operatorId}:${assignment.race_id}:${assignment.device_id}`}
+              context={{
+                raceId: assignment.race_id,
+                deviceId: assignment.device_id,
+                operatorId,
+                activeFromMs: assignment.active_from_ms,
+                clockOffsetMs: timing.offsetMs,
+              }}
+            />
+          </>
+        ) : timing.waves.length === 0 ? <p>You have no open timing assignments.</p>
+        : (
+          <ul>
+            {timing.waves.map((wave) => (
+              <li key={wave.race_id}>
+                <Link href={`/time/${wave.race_id}`}>{wave.event_name} · {wave.wave_name}</Link>
+              </li>
+            ))}
+          </ul>
+        )}
+    </main>
+  );
+}

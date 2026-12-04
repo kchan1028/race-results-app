@@ -5,7 +5,7 @@ A one-page summary of what exists and what is planned. It summarizes [product.md
 | Feature | What it does | Status | Requirement |
 |---|---|---|---|
 | Events and start lists | Seeded events, waves and categories, BikeReg CSV import and bibs in Phase 1. Printable start lists in Phase 1.5. | Planned | [product.md](product.md#events-p0) |
-| Timing console | Bib keypad, crossings and offline queue in Phase 1. Live lap counts and a second timer in Phase 1.5. | Planned | [product.md](product.md#timing-console-p0) |
+| Timing console | Signed-in timers can select a wave and queue bib or unknown-rider captures offline. Sync, keypad controls, corrections and wrap-up are planned. | In progress | [product.md](product.md#timing-console-p0) |
 | Private results comparison | Frozen road and criterium results compared with official results | Planned | [product.md](product.md#scope-of-the-first-release) |
 | Live results | Public results, official sign-off and CSV export in Phase 1.5 | Planned | [product.md](product.md#results-p0) |
 | Series standings | Points tables, tie-breaks, multipliers | Planned | [product.md](product.md#series-p1-phase-15) |

@@ -62,6 +62,10 @@ The [evidence tests](../supabase/tests/device_wave_events.sql) cover reports fro
 
 The [timing outbox](../src/client/outbox/index.ts) queues a device finish report after the sequenced captures it covers. It saves the count and last sequence for that device and wave in the same transaction. Acknowledged captures still count, and a device with zero captures reports zero for both values. A retry of a queued report keeps the first payload.
 
+### Timing clock
+
+The [clock query](../supabase/migrations/20261204131000_timing_server_clock.sql) returns server epoch milliseconds to signed-in users. The console compares it with the midpoint of the browser request and stores the estimated device offset with each capture.
+
 ## Crossing history
 
 The [crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) stores one row per version in `crossings`. Each version belongs to a wave through `race_id`. The database rejects updates, deletes and truncation. Corrections and deletions append versions. The browser and sync API are Planned.

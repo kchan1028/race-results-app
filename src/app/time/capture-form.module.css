@@ -1,0 +1,51 @@
+.capture {
+  font-variant-numeric: tabular-nums;
+}
+
+.capture form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.capture input,
+.actions button {
+  min-block-size: var(--target-console, 56px);
+  border: 1px solid var(--color-border, #6b7773);
+  border-radius: 0.5rem;
+}
+
+.capture input {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: 100%;
+  font-size: 3rem;
+  background: #fff;
+}
+
+.actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.actions button {
+  padding: 0.5rem 1rem;
+  background: var(--color-accent, #0b5d4b);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+
+.actions button + button {
+  background: #fff;
+  color: var(--color-text, #172522);
+}
+
+.actions button:disabled {
+  background: #e5e9e5;
+  color: var(--color-muted, #46544f);
+}
+
+.capture :focus-visible {
+  outline: 3px solid var(--color-focus, #1d4ed8);
+  outline-offset: 2px;
+}
