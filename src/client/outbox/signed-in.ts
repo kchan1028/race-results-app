@@ -36,48 +36,52 @@ export function startSignedInTimingSync<Write extends { clientId: string }>({
   connection?: TimingConnection;
   onStatus?: (status: SignedInSyncStatus) => void;
 }) {
-  let signedIn = false;
   let stopped = false;
-  // Changes on every auth event, so a send that outlives its session cannot report over newer state.
-  let sessionChanges = 0;
-  let sync = syncForSession();
+  let account: string | null = null;
+  let flushAccount: string | null = null;
+  const paused = new Error('Timing sync paused');
 
-  // Each session gets its own sync, and every send checks the session is unchanged, so a flush
-  // begun by one account stops before sending anything once that account signs out or changes.
-  function syncForSession() {
-    const session = sessionChanges;
-    return createTimingSync(outbox, (write: Write) => {
-      if (stopped || session !== sessionChanges) {
-        return Promise.reject(new Error('The timing session changed during sync'));
-      }
-      return send(write);
-    });
-  }
+  // Every send rechecks the account and the connection, so a flush stops before its next write
+  // when the timer signs out, another account signs in, or the device goes offline.
+  const sync = createTimingSync(outbox, (write: Write) => {
+    if (stopped || flushAccount !== account || !connection.navigator.onLine) return Promise.reject(paused);
+    return send(write);
+  });
 
-  async function flush(): Promise<SignedInSyncStatus> {
+  async function attempt(): Promise<SignedInSyncStatus> {
     if (stopped) return { status: 'stopped' };
-    const startedUnder = sessionChanges;
     let status: SignedInSyncStatus;
-    if (!signedIn) {
+    if (account === null) {
       status = { status: 'signed-out' };
     } else if (!connection.navigator.onLine) {
       status = { status: 'offline' };
     } else {
+      flushAccount = account;
       try {
         status = await sync.flush();
       } catch (error) {
         status = { status: 'failed', error };
       }
+      if (status.status === 'blocked' && status.error === paused) {
+        status = account === null ? { status: 'signed-out' } : { status: 'offline' };
+      }
+      // A later flush for the new account reports its own result.
+      if (flushAccount !== account) return status;
     }
-    if (!stopped && startedUnder === sessionChanges) onStatus(status);
+    if (!stopped) onStatus(status);
     return status;
+  }
+
+  // Flushes run one after another, so each reads the queue after the previous one settles.
+  let previous: Promise<SignedInSyncStatus> = Promise.resolve({ status: 'signed-out' });
+  function flush(): Promise<SignedInSyncStatus> {
+    previous = previous.then(attempt);
+    return previous;
   }
 
   const sendQueued = () => { void flush(); };
   const { data } = auth.onAuthStateChange((_event, session) => {
-    signedIn = session !== null;
-    sessionChanges += 1;
-    sync = syncForSession();
+    account = session?.user.id ?? null;
     sendQueued();
   });
   connection.addEventListener('online', sendQueued);

@@ -93,29 +93,65 @@ test('stop removes the auth and connection listeners and refuses later sends', a
   assert.deepEqual(sent, []);
 });
 
-test('a session change stops a flush before its next send and hides its result', async () => {
+// Holds each send until release() resolves the oldest one.
+function heldSends() {
   const releases = [];
+  return {
+    send: () => new Promise((resolve) => releases.push(resolve)),
+    async releaseAll() {
+      while (releases.length) {
+        releases.shift()();
+        await settle();
+      }
+    },
+  };
+}
+
+test('an account switch waits for the running flush and never resends its write', async () => {
+  const held = heldSends();
   let account = 'timer';
   const bySession = [];
   const { auth, queue, statuses } = harness({
-    send: (write) => {
-      bySession.push([account, write.clientId]);
-      return new Promise((resolve) => releases.push(resolve));
-    },
+    send: (write) => { bySession.push([account, write.clientId]); return held.send(); },
   });
   auth.listener('INITIAL_SESSION', session);
   await settle();
   account = 'next-timer';
   auth.listener('SIGNED_IN', { user: { id: account } });
-  while (releases.length) {
-    releases.shift()();
-    await settle();
-  }
-  // The old session's first write was in flight. It never sends the second; the new session does.
-  assert.deepEqual(bySession.filter(([who]) => who === 'timer'), [['timer', 'first']]);
-  assert.ok(bySession.some(([who, id]) => who === 'next-timer' && id === 'second'));
+  await held.releaseAll();
+  assert.deepEqual(bySession, [['timer', 'first'], ['next-timer', 'second']]);
   assert.deepEqual(queue, []);
-  assert.ok(statuses.every((status) => status.status !== 'blocked'));
+  assert.deepEqual(statuses, [{ status: 'complete', acknowledged: 1 }]);
+});
+
+test('a token refresh for the same account does not interrupt the running flush', async () => {
+  const held = heldSends();
+  const { auth, queue, sent } = harness({ send: held.send });
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  auth.listener('TOKEN_REFRESHED', session);
+  await held.releaseAll();
+  assert.deepEqual(sent, ['first', 'second']);
+  assert.deepEqual(queue, []);
+});
+
+test('going offline mid-flush holds the next write until the connection returns', async () => {
+  const held = heldSends();
+  const { auth, connection, queue, sent, statuses } = harness({ send: held.send });
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  connection.navigator.onLine = false;
+  await held.releaseAll();
+  assert.deepEqual(sent, ['first']);
+  assert.deepEqual(queue, ['second']);
+  assert.deepEqual(statuses.at(-1), { status: 'offline' });
+
+  connection.navigator.onLine = true;
+  connection.dispatchEvent(new Event('online'));
+  await settle();
+  await held.releaseAll();
+  assert.deepEqual(sent, ['first', 'second']);
+  assert.deepEqual(queue, []);
 });
 
 test('a send that finishes after sign-out does not report over the signed-out status', async () => {
