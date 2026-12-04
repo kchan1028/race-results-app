@@ -41,7 +41,7 @@ The [device binding migration](../supabase/migrations/20261202160000_race_device
 
 The [operator check](../supabase/migrations/20261202163000_timing_operator_identity.sql) requires the signed-in account ID and the operator ID on a write to match the timer bound to that wave and device. A session without an account or a write without a matching binding fails the check. The function runs with its owner’s privileges so policies can read bindings, and only the signed-in role can execute it.
 
-The [timing-write policies](../supabase/migrations/20261204100000_timing_write_policies.sql) let a signed-in timer insert manual crossings and device finish reports only as the operator bound to that wave and device. The database sets the receipt time. Timers can read back only the client IDs of their own bound writes, which a retry needs to skip a duplicate. Paper reports, CV crossings, judge placements and capture-window checks are Planned. The [policy tests](../supabase/tests/timing_write_policies.sql) cover each refusal.
+The [timing-write policies](../supabase/migrations/20261204100000_timing_write_policies.sql) let a signed-in timer insert manual crossings and device finish reports only as the operator bound to that wave and device. The database sets the receipt time, and timers cannot write placement references. Timers can read back only the client IDs of their own bound writes, which a retry needs to skip a duplicate. Paper reports, CV crossings, judge placements and capture-window checks are Planned. The [policy tests](../supabase/tests/timing_write_policies.sql) cover each refusal.
 
 ## Device finish evidence
 

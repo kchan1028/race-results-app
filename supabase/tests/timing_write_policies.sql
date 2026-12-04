@@ -44,6 +44,7 @@ declare
   timer uuid := current_setting('fixture.timer')::uuid;
   other_timer uuid := current_setting('fixture.other_timer')::uuid;
   capture uuid := gen_random_uuid();
+  captured_crossing uuid := gen_random_uuid();
   report uuid := gen_random_uuid();
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
@@ -52,7 +53,7 @@ begin
   for attempt in 1..2 loop
     insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
       crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, device_seq)
-    values (gen_random_uuid(), 1, capture, wave, 101, 1000, 1000, 0, 'manual', 'accepted',
+    values (captured_crossing, 1, capture, wave, 101, 1000, 1000, 0, 'manual', 'accepted',
       phone, timer, 1)
     on conflict (client_id) do nothing;
   end loop;
@@ -95,6 +96,16 @@ begin
     values (gen_random_uuid(), 1, gen_random_uuid(), wave, 1000, 1000, 0, 'manual', 'accepted',
       phone, timer, now() - interval '1 day');
     raise exception 'A timer set the server receipt time';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+      clock_offset_ms, source, state, device_id, operator_id, insert_before_crossing_id,
+      insert_before_version)
+    values (gen_random_uuid(), 1, gen_random_uuid(), wave, 102, 3000, 0, 'manual', 'accepted',
+      phone, timer, captured_crossing, 1);
+    raise exception 'A timer recorded a judge placement';
   exception when insufficient_privilege then null;
   end;
 
