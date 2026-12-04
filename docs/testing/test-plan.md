@@ -159,3 +159,5 @@ Every change reviews this plan and updates it in the same pull request when it i
 - Required coverage, verification responsibilities, or release gates.
 
 Individual results stay in the pull request or a linked report. Every pull request's `Test plan` line says **Test plan updated:** what and why, or **No test plan update needed:** why.
+
+The race-confirmation SQL tests also verify that the private freeze query selects the latest input versions for the assigned official and withholds them from timer-only accounts.
