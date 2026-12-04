@@ -88,6 +88,10 @@ The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) c
 
 The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device finish state survives acknowledgment and that resumed timing queues one Resume event ahead of the next crossing. An older local database retains its pending finish and capture sequence.
 
+### Official timing review
+
+The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order.
+
 ### Timing console capture
 
 The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. Reopening while offline remains Planned.
