@@ -35,6 +35,27 @@ function errorFacts(error) {
   };
 }
 
+const idleCloseMessage = 'An idle freeze database connection closed unexpectedly';
+
+function recordConsoleErrors() {
+  const lines = [];
+  const original = console.error;
+  console.error = (...args) => {
+    lines.push(args.map((part) => String(part)).join(' '));
+    original.apply(console, args);
+  };
+  return lines;
+}
+
+async function waitForIdleClose(lines) {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    if (lines.some((line) => line.includes(idleCloseMessage))) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}
+
 const scenarios = {
   async 'missing-database'() {
     delete process.env.RACE_FREEZE_DATABASE_URL;
@@ -150,6 +171,32 @@ const scenarios = {
         message: failure.message,
         rolledBack: left.rows[0].n === 0,
         next,
+        visibleNext: visible.rows[0].name,
+      };
+    });
+  },
+
+  async 'idle-connection-closed'() {
+    const lines = recordConsoleErrors();
+    return withRoster(async (side) => {
+      const pid = await withFreezeTransaction(async (client) => {
+        const row = await client.query('select pg_backend_pid() as pid');
+        return row.rows[0].pid;
+      });
+      const stopped = await side.query('select pg_terminate_backend($1::int) as stopped', [pid]);
+      if (stopped.rows[0].stopped !== true) throw new Error('idle backend was not stopped');
+      const logged = await waitForIdleClose(lines);
+      const next = await withFreezeTransaction(async (client) => {
+        const identity = await client.query('select pg_backend_pid() as pid');
+        await client.query("insert into roster (id, name) values (6, 'Gia')");
+        const row = await client.query('select name from roster where id = 6');
+        return { pid: identity.rows[0].pid, name: row.rows[0].name };
+      });
+      const visible = await side.query('select name from roster where id = 6');
+      return {
+        logged,
+        replacedConnection: Number(next.pid) !== Number(pid),
+        next: next.name,
         visibleNext: visible.rows[0].name,
       };
     });

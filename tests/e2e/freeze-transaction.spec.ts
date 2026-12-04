@@ -121,9 +121,18 @@ test.describe('freeze transaction', () => {
 
   test('a freeze that loses its connection discards that connection and the next freeze commits', () => {
     const observed = runScenario('dropped-connection', databaseUrl);
+    expect(observed.message).toBe('connection dropped');
     expect(observed.rolledBack).toBe(true);
     expect(observed.next).toBe('Fia');
     expect(observed.visibleNext).toBe('Fia');
+  });
+
+  test('an idle freeze connection that closes is reported and the next freeze commits', () => {
+    const observed = runScenario('idle-connection-closed', databaseUrl);
+    expect(observed.logged).toBe(true);
+    expect(observed.replacedConnection).toBe(true);
+    expect(observed.next).toBe('Gia');
+    expect(observed.visibleNext).toBe('Gia');
   });
 
   test('a freeze statement that exceeds the timeout rolls back and the next freeze commits', () => {
