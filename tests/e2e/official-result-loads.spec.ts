@@ -478,4 +478,78 @@ test.describe('official result loads', () => {
       select rows::text from public.official_result_loads where race_id = '${waveId}' and seq = 1;
     `)).toBe(before);
   });
+
+  test('a load marks later snapshots on that wave only', () => {
+    const sharedRequestId = psql(`
+      select request_id from public.official_result_loads where race_id = '${waveId}' and seq = 1;
+    `);
+    const waveRowsBefore = psql(`
+      select rows::text from public.official_result_loads where race_id = '${waveId}' and seq = 1;
+    `);
+    const attempt = (statement: string) => `pg_temp.rejected($stmt$${statement}$stmt$)`;
+    const observed = JSON.parse(psql(`
+      ${rejectedFunction}
+      ${snapshotInsert(bareWaveId, 1)};
+      ${snapshotInsert(waveId, 3, false)};
+      select json_build_object(
+        'bareFlag', (
+          select created_after_official_load from public.result_snapshots
+          where race_id = '${bareWaveId}' and seq = 1
+        ),
+        'loadedWaveFlag', (
+          select created_after_official_load from public.result_snapshots
+          where race_id = '${waveId}' and seq = 3
+        ),
+        'missingStatus', ${attempt(loadInsert(bareWaveId, 1, 1, [{ bib: 7 }]))},
+        'postLoadSnapshot', ${attempt(loadInsert(waveId, 4, 3, [{ bib: 12, status: 'OK', place: 1 }]))},
+        'reusedRequest', ${attempt(loadInsert(
+          bareWaveId,
+          1,
+          1,
+          [{ bib: 7, status: 'DNS', name: 'Bare Rider', email: 'bare@example.com' }],
+          { requestId: sharedRequestId },
+        ))}
+      )::text;
+    `));
+
+    expect(observed.bareFlag).toBe(false);
+    expect(observed.loadedWaveFlag).toBe(true);
+    expect(observed.missingStatus).toBe('23514');
+    expect(observed.postLoadSnapshot).toBe('23514');
+    expect(observed.reusedRequest).toBe('accepted');
+
+    const stored = JSON.parse(psql(`
+      select json_build_object(
+        'bareFlag', (
+          select created_after_official_load from public.result_snapshots
+          where race_id = '${bareWaveId}' and seq = 1
+        ),
+        'bareRows', (select rows from public.official_result_loads where race_id = '${bareWaveId}' and seq = 1),
+        'bareRequest', (select request_id from public.official_result_loads where race_id = '${bareWaveId}' and seq = 1),
+        'waveRows', (select rows::text from public.official_result_loads where race_id = '${waveId}' and seq = 1),
+        'waveLoads', (select count(*) from public.official_result_loads where race_id = '${waveId}'),
+        'wavePreselected', (select preselected_for_shadow from public.races where id = '${waveId}'),
+        'barePreselected', (select preselected_for_shadow from public.races where id = '${bareWaveId}')
+      )::text;
+    `));
+    expect(stored.bareFlag).toBe(false);
+    expect(stored.bareRows).toEqual([scoringRow({ bib: 7, status: 'DNS' })]);
+    expect(stored.bareRequest).toBe(sharedRequestId);
+    expect(stored.waveRows).toBe(waveRowsBefore);
+    expect(stored.waveLoads).toBe(2);
+    expect(stored.wavePreselected).toBe(true);
+    expect(stored.barePreselected).toBe(false);
+
+    // Cascade reaches the append-only trigger now that loads reference snapshots.
+    expect(psql(`
+      ${rejectedFunction}
+      select pg_temp.rejected('truncate public.result_snapshots cascade');
+    `)).toBe('55000');
+    expect(psql(`
+      select rows::text from public.official_result_loads where race_id = '${waveId}' and seq = 1;
+    `)).toBe(waveRowsBefore);
+    expect(JSON.parse(psql(`
+      select rows::text from public.official_result_loads where race_id = '${bareWaveId}' and seq = 1;
+    `))).toEqual([scoringRow({ bib: 7, status: 'DNS' })]);
+  });
 });
