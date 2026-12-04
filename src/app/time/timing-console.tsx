@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { openTimingOutbox } from '../../client/outbox';
+import { startSignedInTimingSync, type SignedInSyncStatus } from '../../client/outbox/signed-in';
+import { createSupabaseTimingSender } from '../../client/outbox/supabase';
 import { browserSupabase } from '../../client/supabase';
 import { CaptureForm } from './capture-form';
 
@@ -20,6 +23,9 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     timing: { waves: TimingAssignment[]; offsetMs: number } | null;
   }>();
   const [unconfigured, setUnconfigured] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SignedInSyncStatus>();
+  const [queueRevision, setQueueRevision] = useState(0);
+  const sync = useRef<ReturnType<typeof startSignedInTimingSync> | undefined>(undefined);
 
   useEffect(() => {
     const client = browserSupabase();
@@ -66,6 +72,44 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     return () => { cancelled = true; };
   }, [operatorId]);
 
+  useEffect(() => {
+    const client = browserSupabase();
+    if (!client || !operatorId || !raceId) return;
+    let cancelled = false;
+    let close: (() => void) | undefined;
+    const signedInClient = client;
+
+    async function start() {
+      try {
+        const outbox = await openTimingOutbox();
+        if (cancelled) {
+          outbox.close();
+          return;
+        }
+        close = () => outbox.close();
+        sync.current = startSignedInTimingSync({
+          auth: signedInClient.auth,
+          outbox,
+          send: createSupabaseTimingSender(signedInClient),
+          onStatus(status) {
+            setSyncStatus(status);
+            setQueueRevision((current) => current + 1);
+          },
+        });
+      } catch (error) {
+        if (!cancelled) setSyncStatus({ status: 'failed', error });
+      }
+    }
+
+    void start();
+    return () => {
+      cancelled = true;
+      sync.current?.stop();
+      sync.current = undefined;
+      close?.();
+    };
+  }, [operatorId, raceId]);
+
   const timing = loaded?.owner === operatorId ? loaded?.timing : undefined;
   const assignment = timing?.waves.find((wave) => wave.race_id === raceId);
 
@@ -80,8 +124,14 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
           <>
             <p>{assignment.event_name}</p>
             <p>Clock offset {timing.offsetMs} ms{Math.abs(timing.offsetMs) > 200 ? '. Check the device clock.' : ''}</p>
+            {syncStatus?.status === 'offline' && <p role="status">Offline. Captures stay on this device.</p>}
+            {(syncStatus?.status === 'blocked' || syncStatus?.status === 'failed') && (
+              <p>Timing sync paused. <button type="button" onClick={() => void sync.current?.flush()}>Retry sync</button></p>
+            )}
             <CaptureForm
               key={`${operatorId}:${assignment.race_id}:${assignment.device_id}`}
+              queueRevision={queueRevision}
+              onRecorded={() => { void sync.current?.flush(); }}
               context={{
                 raceId: assignment.race_id,
                 deviceId: assignment.device_id,
