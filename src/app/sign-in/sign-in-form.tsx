@@ -100,7 +100,9 @@ export function SignInForm() {
       if (signOuts.current !== signOutsBefore) {
         // Supabase saves the verified session before verifyOtp returns, so other tabs may see it
         // briefly. Clear it at once; the device ends signed out (browser test). Stopping the save
-        // itself would mean replacing Supabase's session storage, which isn't worth this edge case.
+        // itself would mean replacing Supabase's session storage. Known gap, accepted by the project
+        // owner for the club trial: if another timer signs in during that window, both end signed
+        // out (issue #57).
         if (data.session) await supabase!.auth.signOut({ scope: 'local' });
         return;
       }
