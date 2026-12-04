@@ -18,7 +18,7 @@ Do not open a public issue, pull request, or discussion. Use GitHub's private vu
 
 The project owner acknowledges a report within 7 days, coordinates the fix privately, and credits the reporter if they want.
 
-The [roster, staff assignment and timing tables](docs/data-model.md), including [device bindings](docs/data-model.md#timing-device-bindings) and [lap confirmations](docs/data-model.md#criterium-lap-confirmations), have row-level security enabled and API-role grants revoked. The private timing operator check also denies API-role execution. Access policies are Planned. Use synthetic data for local testing.
+The [roster, staff assignment and timing tables](docs/data-model.md), including [device bindings](docs/data-model.md#timing-device-bindings) and [lap confirmations](docs/data-model.md#criterium-lap-confirmations), have row-level security enabled and API-role grants revoked. The exception is [timing writes](docs/data-model.md#timing-device-bindings): a signed-in timer can insert manual crossings and device finish reports only for the wave and device it is bound to, and can read back only its own retry IDs. Other access policies and the sign-in screen are Planned. Use synthetic data for local testing.
 
 ## Security requirements the product is held to (Planned)
 

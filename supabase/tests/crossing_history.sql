@@ -122,7 +122,7 @@ begin
       where has_table_privilege(role_name, 'public.crossings',
                                 'select,insert,update,delete,truncate,references,trigger')
     ) then
-    raise exception 'Crossings must have row-level security and no API-role grants';
+    raise exception 'Crossings must have row-level security and no table-wide API-role grants';
   end if;
 end
 $$;
