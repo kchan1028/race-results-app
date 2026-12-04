@@ -22,6 +22,8 @@ The [roster, staff assignment and timing tables](docs/data-model.md), including 
 
 The timing assignment query returns only the signed-in timer’s own open device assignments. It grants no direct access to the wave, event or binding tables.
 
+Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
+
 The official wave review query returns live timing and roster bibs only to officials assigned to the event.
 
 ## Security requirements the product is held to (Planned)
