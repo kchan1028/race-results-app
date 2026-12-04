@@ -24,6 +24,8 @@ The timing assignment query returns only the signed-in timer’s own open device
 
 Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
 
+The official wave review query returns live timing and roster bibs only to officials assigned to the event.
+
 ## Security requirements the product is held to (Planned)
 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).
