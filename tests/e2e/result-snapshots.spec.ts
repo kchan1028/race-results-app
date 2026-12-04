@@ -84,7 +84,17 @@ function roster(entryId: string, riderId: string, categoryId: string, bib: numbe
   return { entry_id: entryId, rider_id: riderId, category_id: categoryId, bib };
 }
 
-function snapshotInsert(raceId: string, seq: number, extras?: { roster?: string; confirmationId?: string; gunVersion?: number; engine?: string; watermark?: string }) {
+function snapshotInsert(raceId: string, seq: number, extras?: {
+  roster?: string;
+  confirmationId?: string;
+  gunVersion?: number;
+  engine?: string;
+  watermark?: string;
+  rulings?: string;
+  deviceEvidence?: string;
+  officialLoad?: boolean;
+  frozenAtMs?: number;
+}) {
   const columns = [
     'race_id', 'seq', 'frozen_by', 'engine_version', 'gun_time_version',
     'crossings_watermark', 'rulings_watermark', 'created_after_official_load', 'device_evidence',
@@ -96,10 +106,14 @@ function snapshotInsert(raceId: string, seq: number, extras?: { roster?: string;
     `'${extras?.engine ?? 'fixture-engine'}'`,
     String(extras?.gunVersion ?? 1),
     `'${extras?.watermark ?? '{}'}'`,
-    `'{}'`,
-    'false',
-    `'[]'`,
+    `'${extras?.rulings ?? '{}'}'`,
+    extras?.officialLoad ? 'true' : 'false',
+    `'${extras?.deviceEvidence ?? '[]'}'`,
   ];
+  if (extras?.frozenAtMs !== undefined) {
+    columns.push('frozen_at_ms');
+    values.push(String(extras.frozenAtMs));
+  }
   if (extras?.roster !== undefined) {
     columns.push('scoring_roster');
     values.push(`'${extras.roster}'::jsonb`);
@@ -303,5 +317,103 @@ test.describe('frozen result snapshots', () => {
       apiTableGrants: 0,
       apiFunctionExecute: 0,
     });
+  });
+
+  test('a later freeze keeps that moment\'s inputs and only that wave\'s roster', () => {
+    const ids = JSON.parse(psql(`
+      select json_build_object(
+        'otherCategory', (select id from public.categories where race_id = '${otherWaveId}' and name = 'A'),
+        'otherRider', (select rider_id from public.entries where race_id = '${otherWaveId}' and bib = 12),
+        'otherEntry', (select id from public.entries where race_id = '${otherWaveId}' and bib = 12),
+        'addedEntry', (select id from public.entries where rider_id = '${addedRiderId}')
+      )::text;
+    `));
+    psql(`
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${waveId}', 2, ${waveStartMs + 1000}, 'radio', '${officialId}');
+      update public.entries
+      set race_id = '${otherWaveId}', category_id = '${ids.otherCategory}'
+      where id = '${ids.addedEntry}';
+    `);
+    const sharedEntryId = psql(`
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      values ('${eventId}', '${otherWaveId}', '${ids.otherCategory}', '${earlyRiderId}', 88)
+      returning id;
+    `);
+    const beforeMs = Number(psql(`select floor(extract(epoch from clock_timestamp()) * 1000)::bigint;`));
+    const attempt = (statement: string) => `pg_temp.rejected($stmt$${statement}$stmt$)`;
+    const observed = JSON.parse(psql(`
+      ${rejectedFunction}
+      ${snapshotInsert(waveId, 4, {
+        engine: 'freeze-engine-4',
+        gunVersion: 2,
+        watermark: '{"crossing":1}',
+        rulings: '{"ruling":2}',
+        deviceEvidence: '[{"device":"finish"}]',
+        officialLoad: true,
+        frozenAtMs: 1_700_000_000_000,
+      })};
+      ${snapshotInsert(otherWaveId, 1)};
+      ${snapshotInsert(emptyWaveId, 2)};
+      select json_build_object(
+        'history', (select scoring_roster from public.result_snapshots where race_id = '${waveId}' and seq = 1),
+        'wave', (select scoring_roster from public.result_snapshots where race_id = '${waveId}' and seq = 4),
+        'other', (select scoring_roster from public.result_snapshots where race_id = '${otherWaveId}' and seq = 1),
+        'inputs', (
+          select json_build_object(
+            'frozen_by', frozen_by,
+            'frozen_at_ms', frozen_at_ms,
+            'engine_version', engine_version,
+            'gun_time_version', gun_time_version,
+            'crossings_watermark', crossings_watermark,
+            'rulings_watermark', rulings_watermark,
+            'confirmation_id', confirmation_id,
+            'created_after_official_load', created_after_official_load,
+            'device_evidence', device_evidence
+          )
+          from public.result_snapshots
+          where race_id = '${waveId}' and seq = 4
+        ),
+        'defaultFrozenAt', (
+          select frozen_at_ms from public.result_snapshots where race_id = '${emptyWaveId}' and seq = 2
+        ),
+        'rulingsArray', ${attempt(snapshotInsert(waveId, 5, { rulings: '[]' }))},
+        'deviceObject', ${attempt(snapshotInsert(waveId, 5, { deviceEvidence: '{}' }))},
+        'negativeFreeze', ${attempt(snapshotInsert(waveId, 5, { frozenAtMs: -1 }))},
+        'otherWaveGun', ${attempt(snapshotInsert(otherWaveId, 2, { gunVersion: 2 }))}
+      )::text;
+    `));
+    const afterMs = Number(psql(`select floor(extract(epoch from clock_timestamp()) * 1000)::bigint;`));
+
+    expect(observed.history).toEqual([
+      roster(lateEntryId, lateRiderId, earlyCategoryId, 44),
+      roster(earlyEntryId, earlyRiderId, earlyCategoryId, 210),
+    ]);
+    expect(observed.wave).toEqual([
+      roster(lateEntryId, lateRiderId, laterCategoryId, 45),
+      roster(earlyEntryId, earlyRiderId, earlyCategoryId, 210),
+    ]);
+    expect(observed.other).toEqual([
+      roster(ids.addedEntry, addedRiderId, ids.otherCategory, 7),
+      roster(ids.otherEntry, ids.otherRider, ids.otherCategory, 12),
+      roster(sharedEntryId, earlyRiderId, ids.otherCategory, 88),
+    ]);
+    expect(observed.inputs).toEqual({
+      frozen_by: officialId,
+      frozen_at_ms: 1_700_000_000_000,
+      engine_version: 'freeze-engine-4',
+      gun_time_version: 2,
+      crossings_watermark: { crossing: 1 },
+      rulings_watermark: { ruling: 2 },
+      confirmation_id: null,
+      created_after_official_load: true,
+      device_evidence: [{ device: 'finish' }],
+    });
+    expect(observed.defaultFrozenAt).toBeGreaterThanOrEqual(beforeMs);
+    expect(observed.defaultFrozenAt).toBeLessThanOrEqual(afterMs);
+    expect(observed.rulingsArray).toBe('23514');
+    expect(observed.deviceObject).toBe('23514');
+    expect(observed.negativeFreeze).toBe('23514');
+    expect(observed.otherWaveGun).toBe('23503');
   });
 });
