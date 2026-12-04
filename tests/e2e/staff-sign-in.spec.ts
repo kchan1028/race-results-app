@@ -181,7 +181,9 @@ test('a code that is not 6 digits is not checked', async ({ page }) => {
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect(page.getByText(`Sent to ${email}. Codes expire after a short time.`)).toBeVisible();
   await page.getByLabel('6-digit code').fill('12345');
+  expect(await page.getByLabel('6-digit code').evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   await expect(page.getByLabel('6-digit code')).toBeVisible();
   expect(requests.some(({ path }) => path === '/auth/v1/verify')).toBe(false);
 });
