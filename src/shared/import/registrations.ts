@@ -18,7 +18,7 @@ export type ImportedEntry = {
 
 export type ImportProblem = {
   row: number;
-  kind: 'missing-name' | 'missing-category' | 'invalid-bib' | 'duplicate-bib' | 'duplicate-licence' | 'invalid-birth-year';
+  kind: 'wrong-column-count' | 'missing-name' | 'missing-category' | 'invalid-bib' | 'duplicate-bib' | 'duplicate-licence' | 'invalid-birth-year';
   message: string;
 };
 
@@ -86,11 +86,20 @@ export function parseCsv(text: string): CsvRecord[] {
 }
 
 // Columns that hold contact details. They can never feed a kept field, even by manual mapping.
-const contactWords = ['email', 'e-mail', 'phone', 'mobile', 'address', 'street', 'city', 'zip', 'postal', 'emergency', 'contact'];
+// Headers are compared with spaces and punctuation removed, so "E Mail" and "e-mail" both match.
+const contactWords = ['mail', 'phone', 'tel', 'mobile', 'cell', 'address', 'street', 'city', 'zip', 'postal', 'emergency', 'contact'];
 
 function isContactColumn(header: string): boolean {
-  const lower = header.toLowerCase();
-  return contactWords.some((word) => lower.includes(word));
+  const compact = header.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return contactWords.some((word) => compact.includes(word));
+}
+
+function checkMapping(headers: readonly string[], mapping: ColumnMapping): void {
+  for (const [field, index] of Object.entries(mapping)) {
+    if (index !== undefined && isContactColumn(headers[index] ?? '')) {
+      throw new RangeError(`"${headers[index]}" holds contact details and can't be imported as ${field}.`);
+    }
+  }
 }
 
 // Maps known headers to fields. A promoter's manual choices replace the automatic ones.
@@ -101,11 +110,7 @@ export function mapColumns(headers: readonly string[], manual: ColumnMapping = {
     const index = normalised.findIndex((header) => aliases[field].includes(header));
     if (index !== -1) mapping[field] = index;
   }
-  for (const [field, index] of Object.entries(manual)) {
-    if (index !== undefined && isContactColumn(headers[index] ?? '')) {
-      throw new RangeError(`"${headers[index]}" holds contact details and can't be imported as ${field}.`);
-    }
-  }
+  checkMapping(headers, manual);
   return { ...mapping, ...manual };
 }
 
@@ -113,7 +118,7 @@ function cell(cells: readonly string[], index: number | undefined): string {
   return index === undefined ? '' : (cells[index] ?? '').trim();
 }
 
-export function buildImportPreview(records: readonly CsvRecord[], mapping: ColumnMapping): {
+export function buildImportPreview(headers: readonly string[], records: readonly CsvRecord[], mapping: ColumnMapping): {
   entries: ImportedEntry[];
   problems: ImportProblem[];
 } {
@@ -122,13 +127,20 @@ export function buildImportPreview(records: readonly CsvRecord[], mapping: Colum
   const bibRows = new Map<number, number>();
   const licenceRows = new Map<string, number>();
 
+  checkMapping(headers, mapping);
   for (const { row, cells } of records) {
+    // A row with missing or extra delimiters would shift values into the wrong fields.
+    if (cells.length !== headers.length) {
+      problems.push({ row, kind: 'wrong-column-count', message: `Row ${row} has ${cells.length} columns but the header has ${headers.length}. It was left out.` });
+      continue;
+    }
     const name = cell(cells, mapping.name)
       || [cell(cells, mapping.firstName), cell(cells, mapping.lastName)].filter(Boolean).join(' ');
     const category = cell(cells, mapping.category);
     const bibText = cell(cells, mapping.bib);
     const licence = cell(cells, mapping.licence) || null;
-    const yearText = cell(cells, mapping.birthYear) || cell(cells, mapping.birthDate).match(/\b(19|20)\d{2}\b/)?.[0] || '';
+    const birthDate = cell(cells, mapping.birthDate);
+    const yearText = cell(cells, mapping.birthYear) || (birthDate && (birthDate.match(/\b(19|20)\d{2}\b/)?.[0] ?? birthDate));
 
     if (!name) problems.push({ row, kind: 'missing-name', message: `Row ${row} has no rider name.` });
     if (!category) problems.push({ row, kind: 'missing-category', message: `Row ${row} has no category.` });

@@ -35,7 +35,7 @@ test('rejects a file whose quoted field never closes instead of dropping later r
 
 test('keeps only the allowlisted fields; contact columns never leave the module', () => {
   const [header, ...records] = parseCsv(csv);
-  const { entries } = buildImportPreview(records, mapColumns(header.cells));
+  const { entries } = buildImportPreview(header.cells, records, mapColumns(header.cells));
   for (const entry of entries) {
     assert.deepEqual(Object.keys(entry).sort(), ['bib', 'birthYear', 'category', 'licence', 'name', 'row', 'team']);
   }
@@ -48,7 +48,7 @@ test('keeps only the allowlisted fields; contact columns never leave the module'
 
 test('lists every preview problem with its spreadsheet row', () => {
   const [header, ...records] = parseCsv(csv);
-  const { problems } = buildImportPreview(records, mapColumns(header.cells));
+  const { problems } = buildImportPreview(header.cells, records, mapColumns(header.cells));
   // Row 4 is blank in the file, so Cy is row 5 and Dee is row 6.
   assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [
     [5, 'duplicate-bib'],
@@ -62,14 +62,31 @@ test('lists every preview problem with its spreadsheet row', () => {
 
 test('a blank licence is never a duplicate, and a manual mapping wins over the automatic one', () => {
   const records = [{ row: 2, cells: ['A', '', 'X'] }, { row: 3, cells: ['B', '', 'X'] }];
-  assert.deepEqual(buildImportPreview(records, { name: 0, licence: 1, category: 2 }).problems, []);
+  assert.deepEqual(buildImportPreview(['Name', 'Licence', 'Category'], records, { name: 0, licence: 1, category: 2 }).problems, []);
   assert.deepEqual(mapColumns(['Name', 'Race', 'Wave'], { category: 2 }), { name: 0, category: 2 });
 });
 
 test('a manual mapping can never send a contact column into a kept field', () => {
-  const headers = ['Rider', 'Email', 'Mobile Phone', 'Emergency Contact Name', 'Home Address'];
-  for (const index of [1, 2, 3, 4]) {
-    assert.throws(() => mapColumns(headers, { name: index }), RangeError);
+  const headers = ['Rider', 'Email', 'Mobile Phone', 'Emergency Contact Name', 'Home Address', 'E Mail', 'Tel'];
+  for (const index of [1, 2, 3, 4, 5, 6]) {
+    assert.throws(() => mapColumns(headers, { team: index }), RangeError);
+    assert.throws(() => buildImportPreview(headers, [], { name: 0, team: index }), RangeError);
   }
   assert.deepEqual(mapColumns(headers, { name: 0 }), { name: 0 });
+});
+
+test('a row with the wrong number of columns is reported and left out', () => {
+  const [header, ...records] = parseCsv('Name,Email,Team,Category\nana@example.test,Club,Women 1/2/3\nBen,ben@example.test,Club,Men\n');
+  const { entries, problems } = buildImportPreview(header.cells, records, mapColumns(header.cells));
+  assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [[2, 'wrong-column-count']]);
+  assert.deepEqual(entries.map(({ name }) => name), ['Ben']);
+  assert.equal(JSON.stringify(entries).includes('example.test'), false);
+});
+
+test('a birth date with no usable year is reported, not silently dropped', () => {
+  const headers = ['Name', 'Category', 'Date of Birth'];
+  const records = [{ row: 2, cells: ['Ana', 'W', 'not a date'] }, { row: 3, cells: ['Ben', 'M', '01/02/90'] }];
+  const { entries, problems } = buildImportPreview(headers, records, mapColumns(headers));
+  assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [[2, 'invalid-birth-year'], [3, 'invalid-birth-year']]);
+  assert.deepEqual(entries.map(({ birthYear }) => birthYear), [null, null]);
 });
