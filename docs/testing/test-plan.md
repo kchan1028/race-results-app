@@ -83,6 +83,10 @@ Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integ
 
 The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) check corrected device handoff times, unmeasured placement, lap deficits and pull order.
 
+### Timing console capture
+
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that both crossings stay queued when the page is reopened after reconnecting. Reopening while offline remains Planned.
+
 ### Automated timing rehearsal
 
 Use the criterium fixture above to rehearse a synthetic finish in Chromium. Playwright acts as the timer and simulated judge.

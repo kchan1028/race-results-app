@@ -16,6 +16,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 |---|---|---|---|
 | Freeze transaction | [Server database client](../src/server/freeze-database.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | Disposable Postgres transaction check |
 | Timing outbox | [Browser storage](../src/client/outbox/index.ts) | [Offline and sync requirements](../product.md#quality-requirements) | [Storage browser tests](../tests/e2e/timing-outbox.spec.ts) |
+| Timing console capture | [Timing console](../src/app/time/timing-console.tsx) | [Timing console requirements](../product.md#timing-console-p0) | [Offline capture browser test](../tests/e2e/timing-console-capture.spec.ts) |
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
 | Criterium replay | [Scoring inputs and places](../src/shared/engine/criterium-results.ts) | [Results rules](../product.md#results-rules) | [Scoring tests](../tests/e2e/criterium-frozen-results.spec.ts) |
 | Criterium finisher ranking | [Ranking](../src/shared/engine/criterium-finishers.ts) | [Results rules](../product.md#results-rules) | [Ranking tests](../tests/unit/criterium-finishers.test.mjs) |
