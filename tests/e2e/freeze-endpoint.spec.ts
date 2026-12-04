@@ -63,6 +63,20 @@ const entryId = randomUUID();
 const deviceId = randomUUID();
 const crossingId = randomUUID();
 const confirmationId = randomUUID();
+const pinnedWaveId = randomUUID();
+const pinnedCategoryId = randomUUID();
+const pinnedRiderId = randomUUID();
+const pinnedEntryId = randomUUID();
+const pinnedDeviceId = randomUUID();
+const pinnedCrossingId = randomUUID();
+const pinnedConfirmationId = randomUUID();
+const invalidWaveId = randomUUID();
+const invalidCategoryId = randomUUID();
+const invalidRiderId = randomUUID();
+const invalidEntryId = randomUUID();
+const invalidDeviceId = randomUUID();
+const invalidCrossingId = randomUUID();
+const invalidConfirmationId = randomUUID();
 
 function docker(args: string[], input?: string, env?: NodeJS.ProcessEnv): CommandResult {
   const result = spawnSync('docker', args, { input, encoding: 'utf8', env });
@@ -227,6 +241,44 @@ test.describe('freeze endpoint', () => {
       insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
       select '${confirmationId}', '${waveId}', 'Fixture Observer', '${officialId}',
         timing_private.current_ruling_watermark('${waveId}'::uuid);
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters) values
+        ('${pinnedWaveId}', '${critEventId}', 'Pinned crit wave', ${gunMs}, 1, null),
+        ('${invalidWaveId}', '${critEventId}', 'Invalid crit wave', ${gunMs}, 1, null);
+      insert into public.categories (id, race_id, name) values
+        ('${pinnedCategoryId}', '${pinnedWaveId}', 'A'),
+        ('${invalidCategoryId}', '${invalidWaveId}', 'A');
+      insert into public.riders (id, name) values
+        ('${pinnedRiderId}', 'Pinned rider'),
+        ('${invalidRiderId}', 'Invalid rider');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib) values
+        ('${pinnedEntryId}', '${critEventId}', '${pinnedWaveId}', '${pinnedCategoryId}', '${pinnedRiderId}', 11),
+        ('${invalidEntryId}', '${critEventId}', '${invalidWaveId}', '${invalidCategoryId}', '${invalidRiderId}', 12);
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values
+        ('${pinnedWaveId}', 1, ${gunMs}, 'starter_phone', '${officialId}'),
+        ('${invalidWaveId}', 1, ${gunMs}, 'starter_phone', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms) values
+        ('${pinnedWaveId}', '${pinnedDeviceId}', 'primary', ${gunMs}, null),
+        ('${invalidWaveId}', '${invalidDeviceId}', 'primary', ${gunMs}, null);
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values
+        ('${pinnedCrossingId}', 1, '${randomUUID()}', '${pinnedWaveId}', 11, ${finishMs}, ${finishMs},
+          0, 'manual', 'accepted', '${pinnedDeviceId}', '${officialId}'),
+        ('${invalidCrossingId}', 1, '${randomUUID()}', '${invalidWaveId}', 12, ${finishMs}, ${finishMs},
+          0, 'manual', 'accepted', '${invalidDeviceId}', '${officialId}');
+      insert into public.entry_rulings (
+        entry_id, version, client_id, kind, laps_down, source, made_by, made_at_ms
+      ) values (
+        '${invalidEntryId}', 1, '${randomUUID()}', 'laps_down', 1, 'judge', '${officialId}', ${gunMs}
+      );
+      insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
+      select confirmation.id, confirmation.race_id, 'Fixture Observer', '${officialId}',
+        timing_private.current_ruling_watermark(confirmation.race_id)
+      from (values
+        ('${pinnedConfirmationId}'::uuid, '${pinnedWaveId}'::uuid),
+        ('${invalidConfirmationId}'::uuid, '${invalidWaveId}'::uuid)
+      ) as confirmation(id, race_id);
     `);
 
     const listed = docker(['port', containerId, '5432/tcp']);
@@ -459,5 +511,133 @@ test.describe('freeze endpoint', () => {
     const roadReplay = await freezeResponse(request, roadWaveId, { token: 'official', snapshot: '1' });
     expect(roadReplay.status).toBe(404);
     expect(roadReplay.body).toEqual({ status: 'missing-snapshot' });
+  });
+
+  test('replay keeps the frozen time after the gun and crossing change', async ({ request }) => {
+    const preview = await freezeResponse(request, pinnedWaveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    const frozen = await freezeResponse(request, pinnedWaveId, {
+      token: 'official',
+      reviewedInput: preview.body.revision,
+    });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body.snapshotSeq).toBe(1);
+    expect(frozen.body.results).toEqual([{
+      bib: 11,
+      categoryId: pinnedCategoryId,
+      lapsDown: 0,
+      finishOrder: 1,
+      elapsedMs: 5_000,
+      status: 'OK',
+      place: 1,
+    }]);
+
+    const stored = JSON.parse(psql(`
+      select jsonb_build_object(
+        'lapCount', scoring_context -> 'lapCount',
+        'deviceId', scoring_context #>> '{devices,0,device_id}',
+        'crossingVersion', crossings_watermark ->> '${pinnedCrossingId}',
+        'gunVersion', gun_time_version
+      )::text
+      from public.result_snapshots
+      where race_id = '${pinnedWaveId}' and seq = 1;
+    `)) as { lapCount: number; deviceId: string; crossingVersion: string; gunVersion: number };
+    expect(stored).toEqual({
+      lapCount: 1,
+      deviceId: pinnedDeviceId,
+      crossingVersion: '1',
+      gunVersion: 1,
+    });
+
+    const laterFinishMs = gunMs + 30_000;
+    const correctedGunMs = gunMs + 1_000;
+    psql(`
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values (
+        '${pinnedCrossingId}', 2, '${randomUUID()}', '${pinnedWaveId}', 11, ${laterFinishMs}, ${laterFinishMs},
+        0, 'manual', 'accepted', '${pinnedDeviceId}', '${officialId}'
+      );
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values
+        ('${pinnedWaveId}', 2, ${correctedGunMs}, 'radio', '${officialId}');
+    `);
+
+    const live = await freezeResponse(request, pinnedWaveId, { token: 'official' });
+    expect(live.status).toBe(200);
+    expect(live.body.results).toEqual([{
+      bib: 11,
+      categoryId: pinnedCategoryId,
+      lapsDown: 0,
+      finishOrder: 1,
+      elapsedMs: laterFinishMs - correctedGunMs,
+      status: 'OK',
+      place: 1,
+    }]);
+
+    const replay = await freezeResponse(request, pinnedWaveId, { token: 'official', snapshot: '1' });
+    expect(replay.status).toBe(200);
+    expect(replay.cacheControl).toBe('private, no-store');
+    expect(replay.body.status).toBe('replayed');
+    expect(replay.body.snapshotSeq).toBe(1);
+    expect(replay.body.results).toEqual([{
+      bib: 11,
+      categoryId: pinnedCategoryId,
+      lapsDown: 0,
+      finishOrder: 1,
+      elapsedMs: 5_000,
+      status: 'OK',
+      place: 1,
+    }]);
+
+    psql(`
+      insert into public.result_snapshots (
+        race_id, seq, frozen_by, engine_version, gun_time_version, crossings_watermark,
+        rulings_watermark, created_after_official_load, device_evidence
+      )
+      select race_id, 2, frozen_by, engine_version, gun_time_version, '{}'::jsonb, '{}'::jsonb, false, '[]'::jsonb
+      from public.result_snapshots
+      where race_id = '${pinnedWaveId}' and seq = 1;
+
+      insert into public.result_snapshots (
+        race_id, seq, frozen_by, engine_version, gun_time_version, crossings_watermark,
+        rulings_watermark, created_after_official_load, device_evidence, scoring_context
+      )
+      select race_id, 3, frozen_by, 'legacy-engine', gun_time_version, crossings_watermark,
+        rulings_watermark, false, device_evidence,
+        jsonb_build_object('lapCount', scoring_context -> 'lapCount', 'devices', scoring_context -> 'devices')
+      from public.result_snapshots
+      where race_id = '${pinnedWaveId}' and seq = 1;
+    `);
+
+    const emptyContext = await freezeResponse(request, pinnedWaveId, { token: 'official', snapshot: '2' });
+    expect(emptyContext.status).toBe(409);
+    expect(emptyContext.cacheControl).toBe('private, no-store');
+    expect(emptyContext.body).toEqual({ status: 'unsupported' });
+
+    const otherEngine = await freezeResponse(request, pinnedWaveId, { token: 'official', snapshot: '3' });
+    expect(otherEngine.status).toBe(409);
+    expect(otherEngine.body).toEqual({ status: 'unsupported' });
+
+    const stillPinned = await freezeResponse(request, pinnedWaveId, { token: 'official', snapshot: '1' });
+    expect(stillPinned.status).toBe(200);
+    expect(stillPinned.body.status).toBe('replayed');
+    expect(stillPinned.body.results).toEqual([{
+      bib: 11,
+      categoryId: pinnedCategoryId,
+      lapsDown: 0,
+      finishOrder: 1,
+      elapsedMs: 5_000,
+      status: 'OK',
+      place: 1,
+    }]);
+  });
+
+  test('a finisher beyond the lap count is invalid and writes nothing', async ({ request }) => {
+    const rejected = await freezeResponse(request, invalidWaveId, { token: 'official' });
+    expect(rejected.status).toBe(409);
+    expect(rejected.cacheControl).toBe('private, no-store');
+    expect(rejected.body).toEqual({ status: 'invalid-results' });
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${invalidWaveId}'`)).toBe('0');
   });
 });
