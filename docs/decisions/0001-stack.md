@@ -38,3 +38,4 @@ Option A, as the [spec](../product-spec.md#architecture-and-stack) recommends:
 - The offline queue and idempotent sync are client work in Phase 1.
 - The CV service only ever writes proposed crossings ([ADR 0002](0002-results-from-crossings.md)).
 - Move hosting later if costs demand it; that needs a new ADR.
+- The browser talks to Supabase through the official `@supabase/supabase-js` client, pinned to an exact version. Approved by the project owner on 2026-12-04.

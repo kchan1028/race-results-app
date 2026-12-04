@@ -1,0 +1,127 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { browserSupabase } from '../../client/supabase';
+
+type Step = { name: 'loading' } | { name: 'email' } | { name: 'code'; email: string } | { name: 'signed-in'; email: string };
+
+const sendFailed = 'We couldn’t send a code to that email. Check the address, or ask the race organizer to add you as staff.';
+const codeFailed = 'That code didn’t work. It may have expired. Check the latest email, or send a new code.';
+
+export function SignInForm() {
+  const supabase = browserSupabase();
+  const [step, setStep] = useState<Step>({ name: 'loading' });
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase.auth.getSession().then(({ data }) => {
+      const email = data.session?.user.email;
+      setStep(email ? { name: 'signed-in', email } : { name: 'email' });
+    });
+  }, [supabase]);
+
+  useEffect(() => {
+    if (step.name === 'code') codeInput.current?.focus();
+  }, [step.name]);
+
+  if (!supabase) {
+    return <p role="alert">Sign-in isn’t set up on this server yet. Ask the race organizer.</p>;
+  }
+  if (step.name === 'loading') return <p>Checking whether you’re signed in…</p>;
+
+  async function run(action: () => Promise<void>) {
+    setPending(true);
+    setMessage(null);
+    try {
+      await action();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function sendCode(email: string) {
+    const { error } = await supabase!.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    if (error) {
+      setMessage({ kind: 'error', text: sendFailed });
+      return;
+    }
+    setStep({ name: 'code', email });
+    setMessage({ kind: 'info', text: `We sent a 6-digit code to ${email}.` });
+  }
+
+  function onEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get('email') ?? '').trim();
+    void run(() => sendCode(email));
+  }
+
+  function onCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (step.name !== 'code') return;
+    const token = String(new FormData(event.currentTarget).get('code') ?? '').trim();
+    const { email } = step;
+    void run(async () => {
+      const { data, error } = await supabase!.auth.verifyOtp({ email, token, type: 'email' });
+      if (error || !data.session) {
+        setMessage({ kind: 'error', text: codeFailed });
+        return;
+      }
+      setStep({ name: 'signed-in', email: data.session.user.email ?? email });
+    });
+  }
+
+  function signOut() {
+    void run(async () => {
+      await supabase!.auth.signOut({ scope: 'local' });
+      setStep({ name: 'email' });
+      setMessage({ kind: 'info', text: 'You’re signed out.' });
+    });
+  }
+
+  return (
+    <div className="stack">
+      {step.name === 'email' && (
+        <form className="stack" onSubmit={onEmail}>
+          <label htmlFor="email">Email</label>
+          <input id="email" name="email" type="email" autoComplete="email" inputMode="email" required />
+          <button type="submit" disabled={pending}>{pending ? 'Sending…' : 'Send code'}</button>
+        </form>
+      )}
+
+      {step.name === 'code' && (
+        <form className="stack" onSubmit={onCode}>
+          <label htmlFor="code">6-digit code</label>
+          <input
+            ref={codeInput} id="code" name="code" className="numeric" inputMode="numeric"
+            autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required
+            aria-describedby="code-hint"
+          />
+          <p id="code-hint" className="hint">Sent to {step.email}. Codes expire after a short time.</p>
+          <button type="submit" disabled={pending}>{pending ? 'Checking…' : 'Sign in'}</button>
+          <div className="row">
+            <button type="button" className="secondary" disabled={pending} onClick={() => void run(() => sendCode(step.email))}>
+              Send a new code
+            </button>
+            <button type="button" className="secondary" disabled={pending} onClick={() => { setMessage(null); setStep({ name: 'email' }); }}>
+              Use a different email
+            </button>
+          </div>
+        </form>
+      )}
+
+      {step.name === 'signed-in' && (
+        <div className="stack">
+          <p className="status">Signed in as <strong>{step.email}</strong></p>
+          <button type="button" className="secondary" disabled={pending} onClick={signOut}>Sign out</button>
+        </div>
+      )}
+
+      <p className={message?.kind === 'error' ? 'error' : 'hint'} role="status" aria-live="polite">
+        {message && (message.kind === 'error' ? <><strong>Error:</strong> {message.text}</> : message.text)}
+      </p>
+    </div>
+  );
+}

@@ -26,6 +26,10 @@ The local schema fixture supplies a minimal Auth account table and reads synthet
 
 | Setting | Purpose | Where the value comes from | Secret? |
 |---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project address used by [staff sign-in](../../src/app/sign-in/page.tsx) | The project's API settings, in an untracked `.env.local` | No. It is sent to the browser. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable API key for browser requests | The project's API keys page, in `.env.local` | No. It is public by design; row-level security protects the data. Never put the secret key here. |
+
+Without both settings, the sign-in page says sign-in isn't set up. The browser tests point the app at a fake Supabase server and need no project.
 
 ## Generate database types
 

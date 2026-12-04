@@ -1,0 +1,103 @@
+// @covers src/app/sign-in/**
+// @covers src/client/supabase.ts
+// Staff sign-in with an email one-time code, against a fake Supabase Auth server
+// (playwright.config.ts points the app at it).
+import { expect, test, type Page } from '@playwright/test';
+
+const auth = 'http://127.0.0.1:54399/auth/v1';
+const email = 'fixture.timer@example.test';
+
+function session() {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    access_token: 'fixture-access-token', token_type: 'bearer', expires_in: 3600, expires_at: now + 3600,
+    refresh_token: 'fixture-refresh-token',
+    user: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
+  };
+}
+
+async function fakeAuth(page: Page, { otp = 200, verify = 200 } = {}) {
+  const requests: { path: string; body: unknown }[] = [];
+  await page.route(`${auth}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    requests.push({ path: url.pathname, body: route.request().postDataJSON() });
+    if (url.pathname.endsWith('/otp')) {
+      await route.fulfill(otp === 200
+        ? { json: {} }
+        : { status: otp, json: { code: 'otp_disabled', msg: 'Signups not allowed for otp' } });
+    } else if (url.pathname.endsWith('/verify')) {
+      await route.fulfill(verify === 200
+        ? { json: session() }
+        : { status: verify, json: { code: 'otp_expired', msg: 'Token has expired or is invalid' } });
+    } else if (url.pathname.endsWith('/logout')) {
+      await route.fulfill({ status: 204 });
+    } else {
+      await route.fulfill({ status: 404, json: {} });
+    }
+  });
+  return requests;
+}
+
+test('a timer signs in with an emailed code and signs out @smoke', async ({ page }) => {
+  const requests = await fakeAuth(page);
+  await page.goto('/sign-in');
+  await expect(page.getByRole('heading', { level: 1, name: 'Staff sign-in' })).toBeVisible();
+
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByRole('status')).toHaveText(`We sent a 6-digit code to ${email}.`);
+  await expect(page.getByLabel('6-digit code')).toBeFocused();
+  expect(requests[0]).toMatchObject({ path: '/auth/v1/otp', body: { email, create_user: false } });
+
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  expect(requests.at(-1)).toMatchObject({ path: '/auth/v1/verify', body: { email, token: '123456', type: 'email' } });
+
+  await page.reload();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('status')).toHaveText('You’re signed out.');
+  await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('an email that is not staff gets a plain error and stays on the email step', async ({ page }) => {
+  await fakeAuth(page, { otp: 422 });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill('someone@example.test');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByRole('status')).toContainText('ask the race organizer to add you as staff');
+  await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('a wrong or expired code says so and offers a new code', async ({ page }) => {
+  const requests = await fakeAuth(page, { verify: 403 });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('000000');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('status')).toContainText('That code didn’t work');
+
+  await page.getByRole('button', { name: 'Send a new code' }).click();
+  await expect(page.getByRole('status')).toHaveText(`We sent a 6-digit code to ${email}.`);
+  expect(requests.filter(({ path }) => path === '/auth/v1/otp')).toHaveLength(2);
+
+  await page.getByRole('button', { name: 'Use a different email' }).click();
+  await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('the sign-in screen fits a 320 px phone with large enough targets', async ({ page }) => {
+  await fakeAuth(page);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  for (const control of await page.getByRole('main').locator('button, input').all()) {
+    const box = await control.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+});
