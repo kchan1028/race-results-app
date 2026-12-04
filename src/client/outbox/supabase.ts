@@ -9,6 +9,7 @@ const captureColumns = {
 const destinations = {
   crossing: {
     table: 'crossings',
+    retryKey: 'client_id,race_id,device_id,operator_id',
     columns: {
       ...captureColumns,
       crossingId: 'crossing_id',
@@ -29,6 +30,7 @@ const destinations = {
   },
   device_wave_event: {
     table: 'device_wave_events',
+    retryKey: 'client_id,race_id,device_id,entered_by',
     columns: {
       ...captureColumns,
       kind: 'kind',
@@ -40,12 +42,13 @@ const destinations = {
 } as const;
 
 type TimingTable = (typeof destinations)[keyof typeof destinations]['table'];
+type TimingRetryKey = (typeof destinations)[keyof typeof destinations]['retryKey'];
 
 type SupabaseTimingClient = {
   from(table: TimingTable): {
     upsert(
       row: Record<string, unknown>,
-      options: { onConflict: 'client_id,race_id,device_id'; ignoreDuplicates: true },
+      options: { onConflict: TimingRetryKey; ignoreDuplicates: true },
     ): PromiseLike<{ error: unknown }>;
   };
 };
@@ -55,16 +58,16 @@ export function createSupabaseTimingSender(client: SupabaseTimingClient) {
     if (!Object.hasOwn(destinations, write.kind)) {
       throw new TypeError('Unsupported timing write kind');
     }
-    const { table, columns } = destinations[write.kind];
+    const { table, retryKey, columns } = destinations[write.kind];
     const row: Record<string, unknown> = { client_id: write.clientId, race_id: write.raceId };
     for (const [field, column] of Object.entries(columns)) {
       if (Object.hasOwn(write.payload, field)) row[column] = write.payload[field];
     }
 
     const { error } = await client.from(table).upsert(row, {
-      // A retry from the same wave and device is skipped. Reuse elsewhere hits the global client ID
-      // constraint and fails, so the write stays queued.
-      onConflict: 'client_id,race_id,device_id',
+      // A retry of the same writer's write from the same wave and device is skipped. Reuse
+      // elsewhere hits the global client ID constraint and fails, so the write stays queued.
+      onConflict: retryKey,
       ignoreDuplicates: true,
     });
     if (error !== null) throw error ?? new Error('Missing timing write acknowledgment');

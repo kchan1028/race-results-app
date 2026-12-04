@@ -48,16 +48,18 @@ grant execute on function timing_private.revises_same_device_crossing(uuid, uuid
   to authenticated;
 
 -- received_at keeps the database clock, and placement references are for judges, so both are
--- left out of the column grants. A retry uses insert ... on conflict (client_id, race_id,
--- device_id) do nothing: the same write from the same wave and device is skipped, while a client
--- ID reused anywhere else violates the global client ID constraint and fails instead of being
--- acknowledged. The conflict target needs SELECT on its columns and a SELECT policy, so timers
--- can read those three columns of their own timing rows and nothing else.
-create unique index crossings_retry_key on public.crossings (client_id, race_id, device_id);
+-- left out of the column grants. A retry uses insert ... on conflict (client ID, wave, device,
+-- writer) do nothing: the same writer's write from the same wave and device is skipped, while a
+-- client ID reused anywhere else, including by a later timer on a rebound device, violates the
+-- global client ID constraint and fails instead of being acknowledged. The conflict target needs
+-- SELECT on its columns and a SELECT policy, so timers can read those four columns of their own
+-- timing rows and nothing else.
+create unique index crossings_retry_key
+  on public.crossings (client_id, race_id, device_id, operator_id);
 create unique index device_wave_events_retry_key
-  on public.device_wave_events (client_id, race_id, device_id);
-grant select (client_id, race_id, device_id)
-  on public.crossings, public.device_wave_events to authenticated;
+  on public.device_wave_events (client_id, race_id, device_id, entered_by);
+grant select (client_id, race_id, device_id, operator_id) on public.crossings to authenticated;
+grant select (client_id, race_id, device_id, entered_by) on public.device_wave_events to authenticated;
 
 grant insert (
   crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms, clock_offset_ms,

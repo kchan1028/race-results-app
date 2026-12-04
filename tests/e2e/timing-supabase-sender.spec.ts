@@ -28,7 +28,8 @@ const sources = ['supabase.ts', 'sync.ts'].map((file) =>
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText,
 );
-const duplicateKey = { onConflict: 'client_id,race_id,device_id', ignoreDuplicates: true };
+const crossingKey: Options = { onConflict: 'client_id,race_id,device_id,operator_id', ignoreDuplicates: true };
+const reportKey: Options = { onConflict: 'client_id,race_id,device_id,entered_by', ignoreDuplicates: true };
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -98,7 +99,7 @@ test('queued originals, corrections and finish reports map to insert-only reques
 
   expect(requests).toEqual([
     {
-      table: 'crossings', options: duplicateKey,
+      table: 'crossings', options: crossingKey,
       row: {
         client_id: 'crossing-write', race_id: 'wave', crossing_id: 'crossing', version: 1,
         device_id: 'phone', operator_id: 'timer', source: 'manual', state: 'accepted',
@@ -106,7 +107,7 @@ test('queued originals, corrections and finish reports map to insert-only reques
       },
     },
     {
-      table: 'crossings', options: duplicateKey,
+      table: 'crossings', options: crossingKey,
       row: {
         client_id: 'correction-write', race_id: 'wave', crossing_id: 'crossing', version: 2,
         device_id: 'phone', operator_id: 'timer', source: 'manual', state: 'accepted',
@@ -116,7 +117,7 @@ test('queued originals, corrections and finish reports map to insert-only reques
       },
     },
     {
-      table: 'device_wave_events', options: duplicateKey,
+      table: 'device_wave_events', options: reportKey,
       row: {
         client_id: 'end-write', race_id: 'wave', kind: 'end', device_id: 'phone', entered_by: 'timer',
         source: 'device', captured_at_ms: 2_000, crossing_count: 4, last_seq: 4,
@@ -155,10 +156,10 @@ test('a refused Supabase write and the finish report retry in order @smoke', asy
   });
   expect(observed.pendingAfterRefusal).toEqual(['crossing', 'report']);
   expect(observed.retried).toEqual({ status: 'complete', acknowledged: 2 });
-  const crossing = { table: 'crossings', row: { client_id: 'crossing', race_id: 'wave' }, options: duplicateKey };
+  const crossing = { table: 'crossings', row: { client_id: 'crossing', race_id: 'wave' }, options: crossingKey };
   expect(observed.requests).toEqual([
     crossing, crossing,
-    { table: 'device_wave_events', row: { client_id: 'report', race_id: 'wave' }, options: duplicateKey },
+    { table: 'device_wave_events', row: { client_id: 'report', race_id: 'wave' }, options: reportKey },
   ]);
   expect(observed.pending).toEqual([]);
 });

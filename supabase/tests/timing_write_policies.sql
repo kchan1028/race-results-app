@@ -12,6 +12,7 @@ declare
   other_crossing uuid := gen_random_uuid();
   cv_crossing uuid := gen_random_uuid();
   other_client uuid := gen_random_uuid();
+  earlier_writer_client uuid := gen_random_uuid();
   placed_crossing uuid := gen_random_uuid();
   judged_crossing uuid := gen_random_uuid();
   start_ms bigint := 1901808000000;
@@ -51,7 +52,7 @@ begin
     crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id) values
     (placed_crossing, 1, gen_random_uuid(), wave, 107, 8000, 8000, 0, 'manual', 'accepted', phone, timer),
     (judged_crossing, 1, gen_random_uuid(), wave, 108, 9000, 9000, 0, 'manual', 'accepted', phone, timer),
-    (judged_crossing, 2, gen_random_uuid(), wave, 109, 9500, 9000, 0, 'manual', 'accepted', phone, other_timer);
+    (judged_crossing, 2, earlier_writer_client, wave, 109, 9500, 9000, 0, 'manual', 'accepted', phone, other_timer);
   insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
     clock_offset_ms, source, state, device_id, operator_id, insert_before_crossing_id,
     insert_before_version)
@@ -68,6 +69,7 @@ begin
   perform set_config('fixture.judged_crossing', judged_crossing::text, true);
   perform set_config('fixture.cv_crossing', cv_crossing::text, true);
   perform set_config('fixture.other_client', other_client::text, true);
+  perform set_config('fixture.earlier_writer_client', earlier_writer_client::text, true);
   perform set_config('fixture.other_crossing', other_crossing::text, true);
   perform set_config('fixture.wave', wave::text, true);
   perform set_config('fixture.phone', phone::text, true);
@@ -102,13 +104,13 @@ begin
       crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, device_seq)
     values (captured_crossing, 1, capture, wave, 101, 1000, 1000, 0, 'manual', 'accepted',
       phone, timer, 1)
-    on conflict (client_id, race_id, device_id) do nothing;
+    on conflict (client_id, race_id, device_id, operator_id) do nothing;
   end loop;
 
   insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
     last_seq, captured_at_ms, source, entered_by)
   values (report, wave, phone, 'end', 1, 1, 2000, 'device', timer)
-  on conflict (client_id, race_id, device_id) do nothing;
+  on conflict (client_id, race_id, device_id, entered_by) do nothing;
 
   -- A valid write that reuses a client ID stored for another device fails instead of being
   -- skipped, so the sender keeps it queued.
@@ -117,8 +119,19 @@ begin
       crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
     values (gen_random_uuid(), 1, current_setting('fixture.other_client')::uuid, wave, 1000, 1000,
       0, 'manual', 'accepted', phone, timer)
-    on conflict (client_id, race_id, device_id) do nothing;
+    on conflict (client_id, race_id, device_id, operator_id) do nothing;
     raise exception 'A reused client ID from another device was acknowledged';
+  exception when unique_violation then null;
+  end;
+
+  -- The same phone wrote this client ID under another account, as after a rebinding.
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (gen_random_uuid(), 1, current_setting('fixture.earlier_writer_client')::uuid, wave,
+      1000, 1000, 0, 'manual', 'accepted', phone, timer)
+    on conflict (client_id, race_id, device_id, operator_id) do nothing;
+    raise exception 'A client ID from an earlier writer on the same device was acknowledged';
   exception when unique_violation then null;
   end;
 
@@ -127,7 +140,7 @@ begin
       last_seq, captured_at_ms, source, entered_by)
     values (current_setting('fixture.other_client')::uuid, wave, phone, 'end', 1, 1, 2000,
       'device', timer)
-    on conflict (client_id, race_id, device_id) do nothing;
+    on conflict (client_id, race_id, device_id, entered_by) do nothing;
     raise exception 'A reused finish report ID from another device was acknowledged';
   exception when unique_violation then null;
   end;
