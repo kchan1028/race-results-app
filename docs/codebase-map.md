@@ -14,6 +14,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 
 | Area | Start here | Shared rules | Tests |
 |---|---|---|---|
+| Freeze transaction | [Server database client](../src/server/freeze-database.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | Disposable Postgres transaction check |
 | Timing outbox | [Browser storage](../src/client/outbox/index.ts) | [Offline and sync requirements](../product.md#quality-requirements) | [Storage browser tests](../tests/e2e/timing-outbox.spec.ts) |
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
 | Criterium finisher ranking | [Ranking](../src/shared/engine/criterium-finishers.ts) | [Results rules](../product.md#results-rules) | [Ranking tests](../tests/unit/criterium-finishers.test.mjs) |
@@ -30,6 +31,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Timing-write policies | [Policies](../supabase/migrations/20261204100000_timing_write_policies.sql) | [Data model](data-model.md#timing-device-bindings) | [Policy tests](../supabase/tests/timing_write_policies.sql) |
 | Crossing device sequence | [Browser outbox](../src/client/outbox/index.ts), [sequence migration](../supabase/migrations/20261201185000_crossing_device_sequence.sql) | [Data model](data-model.md#crossing-device-sequence) | [Outbox tests](../tests/e2e/timing-outbox.spec.ts), [sequence tests](../supabase/tests/crossing_device_sequence.sql) |
 | Crossing history | [Crossing migration](../supabase/migrations/20261201140000_crossing_history.sql) | [Data model](data-model.md#crossing-history) | [Crossing database test](../supabase/tests/crossing_history.sql) |
+| Official finish placements | [Placement migration](../supabase/migrations/20261204132000_official_video_placement.sql) | [Crossing history](data-model.md#crossing-history) | [Placement tests](../supabase/tests/official_video_placement.sql) |
 | Unresolved sprint storage | [Sprint migration](../supabase/migrations/20261203113000_crossing_unresolved_sprint.sql), [timing sender](../src/client/outbox/supabase.ts) | [Crossing history](data-model.md#crossing-history) | [Database checks](../tests/e2e/crossing-device-sequence.spec.ts), [sender checks](../tests/e2e/timing-supabase-sender.spec.ts) |
 | Entry rulings | [Ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) | [Data model](data-model.md#entry-rulings) | [Ruling tests](../supabase/tests/entry_rulings.sql) |
 | Criterium lap confirmations | [Confirmation migration](../supabase/migrations/20261203103000_race_confirmations.sql) | [Data model](data-model.md#criterium-lap-confirmations) | [SQL tests](../supabase/tests/race_confirmations.sql) |
@@ -38,6 +40,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Shared result inputs | [Version selection](../src/shared/engine/result-inputs.ts) | [Results rules](../product.md#results-rules) | [Selection tests](../tests/unit/result-inputs.test.mjs) |
 | Crossing review | [Crossing selection](../src/shared/engine/result-inputs.ts) | [Club trial timing rules](../product.md#timing-console-p0) | [Selection tests](../tests/unit/result-inputs.test.mjs), [readiness checks](../tests/e2e/race-readiness.spec.ts) |
 | Wave wrap-up readiness | [Readiness function](../src/shared/engine/race-readiness.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [Readiness tests](../tests/unit/race-readiness.test.mjs) |
+| Official wave review | [Official review query](../supabase/migrations/20261204133000_official_wave_review.sql) | [Wave wrap-up evidence](data-model.md#wave-wrap-up-evidence) | [SQL tests](../supabase/tests/race_confirmations.sql) |
 | Wave wrap-up evidence | [Private query](../supabase/migrations/20261203110000_wave_wrap_up_evidence.sql) | [Data model](data-model.md#wave-wrap-up-evidence) | [SQL tests](../supabase/tests/race_confirmations.sql) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |

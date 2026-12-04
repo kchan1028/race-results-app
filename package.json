@@ -16,12 +16,15 @@
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",
     "next": "16.4.6",
+    "pg": "8.23.1",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@types/node": "^22.0.0",
+    "@types/pg": "8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "typescript": "~5.9.3"

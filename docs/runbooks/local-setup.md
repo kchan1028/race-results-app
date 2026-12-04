@@ -31,6 +31,12 @@ The local schema fixture supplies a minimal Auth account table and reads synthet
 
 In the hosted project, edit the Magic Link email template (Authentication, Email Templates) so it shows the code with `{{ .Token }}`. The default template sends a link, which the sign-in page doesn't use. Also turn off self sign-up so only staff accounts created ahead of time can sign in. Without both settings, the sign-in page says sign-in isn't set up. The browser tests point the app at a fake Supabase server and need no project.
 
+## Server freeze database connection
+
+`RACE_FREEZE_DATABASE_URL` is the PostgreSQL connection string for the server freeze path. Keep it in the server environment. Local tests use a disposable Postgres instance. A hosted connection needs certificate verification and a database account limited to freeze operations.
+
+The client opens a connection when a freeze transaction starts. The current app starts without this setting. Freeze route wiring is Planned.
+
 ## Generate database types
 
 With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.
