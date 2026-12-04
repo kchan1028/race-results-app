@@ -75,6 +75,7 @@ test('only an approved header can feed a kept field, so contact columns never ca
 
 test('rejects text after a closing quote instead of guessing', () => {
   assert.throws(() => parseCsv('Name,Category\n"Ana"Rider,W\n'), /Row 2 has text after a closing quote/);
+  assert.throws(() => parseCsv('Name,Category\nAna"Rider,W\n'), /Row 2 has a quote inside an unquoted field/);
   assert.deepEqual(parseCsv('"Ana",W\n')[0].cells, ['Ana', 'W']);
 });
 
@@ -88,9 +89,10 @@ test('a row with the wrong number of columns is reported and left out', () => {
 
 test('a birth date with no usable year is reported, not silently dropped', () => {
   const headers = ['Name', 'Category', 'Date of Birth'];
-  const records = [{ row: 2, cells: ['Ana', 'W', 'not a date'] }, { row: 3, cells: ['Ben', 'M', '01/02/90'] }];
+  const values = ['not a date', '01/02/90', 'wrong rider, see 1990', '1990-99-99', '2/30/1991', '1990-04-02', '4/2/1990'];
+  const records = values.map((value, index) => ({ row: index + 2, cells: ['Rider', 'W', value] }));
   const { entries, problems } = buildImportPreview(headers, records, mapColumns(headers));
-  assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [[2, 'invalid-birth-year'], [3, 'invalid-birth-year']]);
-  assert.deepEqual(entries.map(({ birthYear }) => birthYear), [null, null]);
-  assert.equal(problems.some(({ message }) => message.includes('01/02/90') || message.includes('not a date')), false);
+  assert.deepEqual(problems.map(({ row, kind }) => [row, kind]), [2, 3, 4, 5, 6].map((row) => [row, 'invalid-birth-year']));
+  assert.deepEqual(entries.map(({ birthYear }) => birthYear), [null, null, null, null, null, 1990, 1990]);
+  assert.equal(problems.some(({ message }) => values.some((value) => message.includes(value))), false);
 });

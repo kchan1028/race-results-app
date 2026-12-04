@@ -66,6 +66,8 @@ export function parseCsv(text: string): CsvRecord[] {
     } else if (char === '"' && field === '') {
       quoted = true;
       quoteStartRow = records.length + 1;
+    } else if (char === '"') {
+      throw new SyntaxError(`Row ${records.length + 1} has a quote inside an unquoted field. Check the file and export it again.`);
     } else if (char === ',') {
       row.push(field);
       field = '';
@@ -117,6 +119,16 @@ function checkMapping(headers: readonly string[], mapping: ColumnMapping): void 
   }
 }
 
+// The year from a birth date in YYYY-MM-DD or M/D/YYYY form, only if the date exists.
+function birthDateYear(text: string): string {
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const us = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const [year, month, day] = iso ? [iso[1], iso[2], iso[3]] : us ? [us[3], us[1], us[2]] : [];
+  if (!year) return '';
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  return date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day) ? year : '';
+}
+
 function cell(cells: readonly string[], index: number | undefined): string {
   return index === undefined ? '' : (cells[index] ?? '').trim();
 }
@@ -143,7 +155,8 @@ export function buildImportPreview(headers: readonly string[], records: readonly
     const bibText = cell(cells, mapping.bib);
     const licence = cell(cells, mapping.licence) || null;
     const birthDate = cell(cells, mapping.birthDate);
-    const yearText = cell(cells, mapping.birthYear) || (birthDate && (birthDate.match(/\b(19|20)\d{2}\b/)?.[0] ?? birthDate));
+    // An unreadable date keeps its text so the check below reports it (without echoing it).
+    const yearText = cell(cells, mapping.birthYear) || (birthDate && (birthDateYear(birthDate) || birthDate));
 
     if (!name) problems.push({ row, kind: 'missing-name', message: `Row ${row} has no rider name.` });
     if (!category) problems.push({ row, kind: 'missing-category', message: `Row ${row} has no category.` });
