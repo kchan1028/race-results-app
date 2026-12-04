@@ -175,3 +175,5 @@ Individual results stay in the pull request or a linked report. Every pull reque
 ## Freeze transaction
 
 The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
+
+The [criterium comparison tests](../../tests/unit/criterium-comparison.test.mjs) exercise the 90% coverage floor, strict 10% uncertainty ceiling, device evidence, one-second time tolerance, and the reasons that exclude a result from comparison.
