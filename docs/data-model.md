@@ -62,6 +62,8 @@ The [evidence tests](../supabase/tests/device_wave_events.sql) cover reports fro
 
 The [timing outbox](../src/client/outbox/index.ts) queues a device finish report after the sequenced captures it covers. It saves the count and last sequence for that device and wave in the same transaction. Acknowledged captures still count, and a device with zero captures reports zero for both values. A retry of a queued report keeps the first payload.
 
+The browser retains the most recent device finish for each wave and device after its queued write is acknowledged. The next capture from the console queues a Resume event and the crossing in the same transaction. Reopening explicitly queues only Resume. The local upgrade keeps pending finish reports and capture sequences.
+
 ### Timing clock
 
 The [clock query](../supabase/migrations/20261204131000_timing_server_clock.sql) returns server epoch milliseconds to signed-in users. The console compares it with the midpoint of the browser request and stores the estimated device offset with each capture.
