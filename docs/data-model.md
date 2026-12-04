@@ -39,7 +39,9 @@ The [device tests](../supabase/tests/race_devices.sql) verify exact handoff timi
 
 The [device binding migration](../supabase/migrations/20261202160000_race_device_timers.sql) adds `race_device_timers`. A privileged database caller can link a registered device in a wave to one timer. The event must match the wave, and the account must hold the timer assignment for that event. Removing the assignment or device registration removes the binding. Crossings and their recorded operator IDs stay in history. API roles have no access to the binding table. The [assignment and binding tests](../supabase/tests/event_staff_assignments.sql) verify those rules.
 
-The [operator check](../supabase/migrations/20261202163000_timing_operator_identity.sql) requires the signed-in account ID and the operator ID on a write to match the timer bound to that wave and device. A session without an account or a write without a matching binding fails the check. The function uses the caller’s database privileges and API roles cannot execute it. Timing-write policies and capture-window checks are Planned.
+The [operator check](../supabase/migrations/20261202163000_timing_operator_identity.sql) requires the signed-in account ID and the operator ID on a write to match the timer bound to that wave and device. A session without an account or a write without a matching binding fails the check. The function runs with its owner’s privileges so policies can read bindings, and only the signed-in role can execute it.
+
+The [timing-write policies](../supabase/migrations/20261204100000_timing_write_policies.sql) let a signed-in timer insert manual crossings and device finish reports only as the operator bound to that wave and device. The database sets the receipt time. Timers can read back only the client IDs of their own bound writes, which a retry needs to skip a duplicate. Paper reports, CV crossings, judge placements and capture-window checks are Planned. The [policy tests](../supabase/tests/timing_write_policies.sql) cover each refusal.
 
 ## Device finish evidence
 
@@ -71,7 +73,7 @@ The [crossing migration](../supabase/migrations/20261201140000_crossing_history.
 | `bib` | Optional positive integer. An unknown bib can be left blank or recorded as entered so it can be corrected later. |
 | `captured_at_ms`, `crossed_at_ms`, `clock_offset_ms`, `received_at` | Action and crossing times are UTC epoch milliseconds. Capture time records when the version was made. The row also carries the device clock offset and defaults receipt time to the database clock. |
 | `source`, `state`, `confidence`, `media_reference` | Source is manual, CV or chip. State is proposed, accepted or rejected. Confidence and the media reference are optional. |
-| `device_id`, `operator_id` | Required UUIDs that identify the device and actor. Identity checks come with the access policies. |
+| `device_id`, `operator_id` | Required UUIDs that identify the device and actor. A signed-in write must come from the [bound timer](#timing-device-bindings). |
 | `deleted` | Defaults to false. A later version can mark the crossing deleted and preserve its history. |
 | `unresolved_sprint` | Defaults to false, including on existing rows. A later accepted manual version with no bib can record an unresolved sprint while the crossing is active. A version that adds the bib clears the flag. |
 | `insert_before_crossing_id`, `insert_before_version`, `has_measured_time`, `anchor_is_measured` | A live row with no measured time needs a different crossing's measured version in the same wave as its placement reference. The two generated flags let the database enforce the measured reference. |

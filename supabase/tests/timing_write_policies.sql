@@ -1,0 +1,182 @@
+begin;
+
+do $$
+declare
+  club uuid;
+  road_day uuid;
+  wave uuid;
+  phone uuid := gen_random_uuid();
+  other_phone uuid := gen_random_uuid();
+  timer uuid := gen_random_uuid();
+  other_timer uuid := gen_random_uuid();
+  start_ms bigint := 1901808000000;
+begin
+  insert into auth.users (id) values (timer), (other_timer);
+  insert into public.organizations (name) values ('Fixture Club') returning id into club;
+  insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+  values (club, 'Fixture Road Race', '2030-04-06', 'Fixture Park', 'America/Los_Angeles', 'road')
+  returning id into road_day;
+  insert into public.event_staff_assignments (event_id, user_id, role)
+  values (road_day, timer, 'timer'), (road_day, other_timer, 'timer');
+  insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+  values (road_day, 'Fixture wave', start_ms, 3) returning id into wave;
+  insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms) values
+    (wave, phone, 'primary', start_ms, start_ms + 5000),
+    (wave, other_phone, 'replacement', start_ms + 5000, null);
+  insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
+  values (wave, phone, road_day, timer), (wave, other_phone, road_day, other_timer);
+
+  perform set_config('fixture.wave', wave::text, true);
+  perform set_config('fixture.phone', phone::text, true);
+  perform set_config('fixture.other_phone', other_phone::text, true);
+  perform set_config('fixture.timer', timer::text, true);
+  perform set_config('fixture.other_timer', other_timer::text, true);
+end
+$$;
+
+set local role authenticated;
+
+do $$
+declare
+  wave uuid := current_setting('fixture.wave')::uuid;
+  phone uuid := current_setting('fixture.phone')::uuid;
+  other_phone uuid := current_setting('fixture.other_phone')::uuid;
+  timer uuid := current_setting('fixture.timer')::uuid;
+  other_timer uuid := current_setting('fixture.other_timer')::uuid;
+  capture uuid := gen_random_uuid();
+  report uuid := gen_random_uuid();
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
+
+  -- A retry with the same client ID is ignored, as the sender's upsert expects.
+  for attempt in 1..2 loop
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, device_seq)
+    values (gen_random_uuid(), 1, capture, wave, 101, 1000, 1000, 0, 'manual', 'accepted',
+      phone, timer, 1)
+    on conflict (client_id) do nothing;
+  end loop;
+
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+    last_seq, captured_at_ms, source, entered_by)
+  values (report, wave, phone, 'end', 1, 1, 2000, 'device', timer)
+  on conflict (client_id) do nothing;
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (gen_random_uuid(), 1, gen_random_uuid(), wave, 1000, 1000, 0, 'manual', 'accepted',
+      phone, other_timer);
+    raise exception 'A timer wrote a crossing as another operator';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (gen_random_uuid(), 1, gen_random_uuid(), wave, 1000, 1000, 0, 'manual', 'accepted',
+      other_phone, timer);
+    raise exception 'A timer wrote a crossing from a device bound to someone else';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (gen_random_uuid(), 1, gen_random_uuid(), wave, 1000, 1000, 0, 'cv', 'proposed',
+      phone, timer);
+    raise exception 'A timer wrote a non-manual crossing';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, received_at)
+    values (gen_random_uuid(), 1, gen_random_uuid(), wave, 1000, 1000, 0, 'manual', 'accepted',
+      phone, timer, now() - interval '1 day');
+    raise exception 'A timer set the server receipt time';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+      captured_at_ms, source, entered_by)
+    values (gen_random_uuid(), wave, phone, 'end', 1, 2000, 'paper', timer);
+    raise exception 'A timer entered a paper report through the API';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+      last_seq, captured_at_ms, source, entered_by)
+    values (gen_random_uuid(), wave, other_phone, 'end', 0, 0, 2000, 'device', timer);
+    raise exception 'A timer reported for a device bound to someone else';
+  exception when insufficient_privilege then null;
+  end;
+
+  if (select array_agg(client_id) from public.crossings) is distinct from array[capture]
+    or (select array_agg(client_id) from public.device_wave_events) is distinct from array[report] then
+    raise exception 'A timer should see only the retry keys of its own writes';
+  end if;
+
+  begin
+    perform bib from public.crossings;
+    raise exception 'A timer read crossing columns beyond the retry key';
+  exception when insufficient_privilege then null;
+  end;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', other_timer)::text, true);
+  if exists (select from public.crossings) or exists (select from public.device_wave_events) then
+    raise exception 'A timer saw another timer''s writes';
+  end if;
+
+  perform set_config('request.jwt.claims', '{}', true);
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (gen_random_uuid(), 1, gen_random_uuid(), wave, 1000, 1000, 0, 'manual', 'accepted',
+      phone, timer);
+    raise exception 'A session without an account wrote a crossing';
+  exception when insufficient_privilege then null;
+  end;
+end
+$$;
+
+reset role;
+set local role anon;
+
+do $$
+begin
+  insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+  values (gen_random_uuid(), 1, gen_random_uuid(), current_setting('fixture.wave')::uuid, 1000,
+    1000, 0, 'manual', 'accepted', current_setting('fixture.phone')::uuid,
+    current_setting('fixture.timer')::uuid);
+  raise exception 'The anonymous role wrote a crossing';
+exception when insufficient_privilege then null;
+end
+$$;
+
+reset role;
+
+do $$
+begin
+  if (select count(*) from public.crossings where race_id = current_setting('fixture.wave')::uuid) <> 1
+    or (select count(*) from public.device_wave_events
+        where race_id = current_setting('fixture.wave')::uuid) <> 1 then
+    raise exception 'Only the bound timer''s capture and finish report should be stored, once each';
+  end if;
+
+  if exists (
+    select from (values ('anon'), ('service_role')) as roles(role_name)
+    where has_schema_privilege(role_name, 'timing_private', 'usage')
+      or has_function_privilege(role_name, 'timing_private.is_bound_timing_operator(uuid, uuid, uuid)', 'execute')
+      or has_any_column_privilege(role_name, 'public.crossings', 'insert')
+      or has_any_column_privilege(role_name, 'public.device_wave_events', 'insert')
+  ) then
+    raise exception 'Only signed-in timers may use the operator check and timing inserts';
+  end if;
+end
+$$;
+
+rollback;

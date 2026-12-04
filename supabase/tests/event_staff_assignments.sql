@@ -149,10 +149,9 @@ begin
                                 'select,insert,update,delete,truncate,references,trigger')
         or has_table_privilege(role_name, 'public.race_device_timers',
                                'select,insert,update,delete,truncate,references,trigger')
-        or has_schema_privilege(role_name, 'timing_private', 'usage,create')
-        or has_function_privilege(role_name, 'timing_private.is_bound_timing_operator(uuid, uuid, uuid)', 'execute')
+        or has_schema_privilege(role_name, 'timing_private', 'create')
     ) then
-    raise exception 'API roles must not access private assignments, device bindings or the operator check';
+    raise exception 'API roles must not access private assignments or device bindings';
   end if;
 end
 $$;
