@@ -161,8 +161,8 @@ test('a code request that finishes after another tab signs in keeps the signed-i
 
   await expect.poll(() => heldOtp.length).toBe(1);
   heldOtp.shift()!();
-  await expect.poll(() => heldOtp.length).toBe(0);
-  await page.waitForTimeout(200);
+  // Sign out stays disabled until this tab's own code request has finished.
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled();
   await expect(page.getByRole('status')).toHaveText('');
   await expect(page.getByLabel('6-digit code')).toHaveCount(0);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
