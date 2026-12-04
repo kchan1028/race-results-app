@@ -52,3 +52,26 @@ test('the import screen fits a 320 px phone; the table scrolls inside its own bo
   await expect(page.getByRole('table')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+test('a slow earlier file never replaces the preview of a later one', async ({ page }) => {
+  await page.goto('/admin/import');
+  // Hold the first read until the second file has been chosen and shown.
+  await page.evaluate(() => {
+    const original = File.prototype.text;
+    let first = true;
+    File.prototype.text = function () {
+      if (!first) return original.call(this);
+      first = false;
+      return new Promise((resolve) => {
+        (window as unknown as { releaseFirst: () => void }).releaseFirst = () => resolve(original.call(this));
+      });
+    };
+  });
+  await choose(page, 'slow.csv', 'Name,Category\nSlow Rider,W\n');
+  await choose(page, 'fast.csv', 'Name,Category\nFast Rider,M\n');
+  await expect(page.getByRole('heading', { name: 'fast.csv' })).toBeVisible();
+  await page.evaluate(() => (window as unknown as { releaseFirst: () => void }).releaseFirst());
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  await expect(page.getByRole('heading', { name: 'fast.csv' })).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('Slow Rider');
+});

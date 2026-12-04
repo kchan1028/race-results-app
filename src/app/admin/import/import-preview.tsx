@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { previewRegistrations, type ImportedEntry, type ImportProblem } from '../../../shared/import/registrations';
 
 type Preview = { fileName: string; entries: ImportedEntry[]; problems: ImportProblem[] };
@@ -8,15 +8,21 @@ type Preview = { fileName: string; entries: ImportedEntry[]; problems: ImportPro
 export function ImportPreview() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Reads can finish out of order; only the latest selection may update the screen.
+  const selection = useRef(0);
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
+    const current = ++selection.current;
     setPreview(null);
     setError(null);
     if (!file) return;
     try {
-      setPreview({ fileName: file.name, ...previewRegistrations(await file.text()) });
+      const text = await file.text();
+      if (current !== selection.current) return;
+      setPreview({ fileName: file.name, ...previewRegistrations(text) });
     } catch (problem) {
+      if (current !== selection.current) return;
       // Malformed or ambiguous files: the message says which row or column to check.
       setError(problem instanceof Error ? problem.message : 'This file couldn’t be read as a CSV.');
     }
