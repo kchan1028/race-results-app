@@ -11,6 +11,8 @@ declare
   other_timer uuid := gen_random_uuid();
   other_crossing uuid := gen_random_uuid();
   cv_crossing uuid := gen_random_uuid();
+  placed_crossing uuid := gen_random_uuid();
+  judged_crossing uuid := gen_random_uuid();
   start_ms bigint := 1901808000000;
 begin
   insert into auth.users (id) values (timer), (other_timer);
@@ -43,6 +45,23 @@ begin
   values (cv_crossing, 1, gen_random_uuid(), wave, 6000, 6000, 0, 'cv', 'proposed',
     phone, timer);
 
+  -- Later versions written by a judge: a placement, and a correction by another account.
+  insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id) values
+    (placed_crossing, 1, gen_random_uuid(), wave, 107, 8000, 8000, 0, 'manual', 'accepted', phone, timer),
+    (judged_crossing, 1, gen_random_uuid(), wave, 108, 9000, 9000, 0, 'manual', 'accepted', phone, timer),
+    (judged_crossing, 2, gen_random_uuid(), wave, 109, 9500, 9000, 0, 'manual', 'accepted', phone, other_timer);
+  insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+    clock_offset_ms, source, state, device_id, operator_id, insert_before_crossing_id,
+    insert_before_version)
+  values (placed_crossing, 2, gen_random_uuid(), wave, 107, 8500, 0, 'manual', 'accepted', phone,
+    timer, other_crossing, 1);
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+    captured_at_ms, source, entered_by)
+  values (gen_random_uuid(), wave, phone, 'end', 0, 9000, 'paper', timer);
+
+  perform set_config('fixture.placed_crossing', placed_crossing::text, true);
+  perform set_config('fixture.judged_crossing', judged_crossing::text, true);
   perform set_config('fixture.cv_crossing', cv_crossing::text, true);
   perform set_config('fixture.other_crossing', other_crossing::text, true);
   perform set_config('fixture.wave', wave::text, true);
@@ -66,6 +85,8 @@ declare
   captured_crossing uuid := gen_random_uuid();
   other_crossing uuid := current_setting('fixture.other_crossing')::uuid;
   cv_crossing uuid := current_setting('fixture.cv_crossing')::uuid;
+  placed_crossing uuid := current_setting('fixture.placed_crossing')::uuid;
+  judged_crossing uuid := current_setting('fixture.judged_crossing')::uuid;
   report uuid := gen_random_uuid();
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
@@ -143,6 +164,24 @@ begin
   exception when insufficient_privilege then null;
   end;
 
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (placed_crossing, 3, gen_random_uuid(), wave, 107, 9900, 8000, 0, 'manual', 'accepted',
+      phone, timer);
+    raise exception 'A timer superseded a judge placement';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (judged_crossing, 3, gen_random_uuid(), wave, 108, 9900, 9000, 0, 'manual', 'accepted',
+      phone, timer);
+    raise exception 'A timer superseded another account''s correction';
+  exception when insufficient_privilege then null;
+  end;
+
   if timing_private.revises_same_device_crossing(wave, other_crossing, 2, other_phone) then
     raise exception 'The revision check answered for a device bound to someone else';
   end if;
@@ -173,7 +212,9 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  if (select count(*) from public.crossings) <> 3
+  -- Own manual rows: the capture, its correction, both placed_crossing versions and judged_crossing
+  -- version 1. The CV crossing and the paper report are hidden even though they name this timer.
+  if (select count(*) from public.crossings) <> 5
     or not exists (select from public.crossings where client_id = capture)
     or (select array_agg(client_id) from public.device_wave_events) is distinct from array[report] then
     raise exception 'A timer should see only the retry keys of its own writes';
@@ -222,9 +263,9 @@ reset role;
 
 do $$
 begin
-  if (select count(*) from public.crossings where race_id = current_setting('fixture.wave')::uuid) <> 5
+  if (select count(*) from public.crossings where race_id = current_setting('fixture.wave')::uuid) <> 9
     or (select count(*) from public.device_wave_events
-        where race_id = current_setting('fixture.wave')::uuid) <> 1 then
+        where race_id = current_setting('fixture.wave')::uuid) <> 2 then
     raise exception 'Only the fixture crossings and the bound timer''s capture, correction and finish report should be stored';
   end if;
 

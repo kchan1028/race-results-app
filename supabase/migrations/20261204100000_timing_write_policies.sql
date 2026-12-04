@@ -5,7 +5,9 @@ alter function timing_private.is_bound_timing_operator(uuid, uuid, uuid) securit
 grant usage on schema timing_private to authenticated;
 grant execute on function timing_private.is_bound_timing_operator(uuid, uuid, uuid) to authenticated;
 
--- A timer may revise only manual crossings first captured on a device bound to that timer. The
+-- A timer may revise only manual crossings first captured on a device bound to that timer, and
+-- only while the latest version is that timer's own unplaced manual write from the device, so a
+-- judge's or official's later version cannot be superseded. The
 -- lookup runs with the owner's privileges because timers cannot read other crossing columns, and
 -- it checks the caller's binding itself so a direct call reveals nothing outside that device.
 create function timing_private.revises_same_device_crossing(
@@ -28,6 +30,15 @@ as $$
         and original.version = 1
         and original.device_id = write_device_id
         and original.source = 'manual'
+    ) and exists (
+      select from public.crossings as latest
+      where latest.race_id = write_race_id
+        and latest.crossing_id = write_crossing_id
+        and latest.version = write_version - 1
+        and latest.device_id = write_device_id
+        and latest.operator_id = (select auth.uid())
+        and latest.source = 'manual'
+        and latest.insert_before_crossing_id is null
     ));
 $$;
 
@@ -57,7 +68,10 @@ create policy crossings_insert_bound_timer on public.crossings
 
 create policy crossings_select_bound_timer_retry_keys on public.crossings
   for select to authenticated
-  using (timing_private.is_bound_timing_operator(race_id, device_id, operator_id));
+  using (
+    source = 'manual'
+    and timing_private.is_bound_timing_operator(race_id, device_id, operator_id)
+  );
 
 grant insert (
   client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
@@ -72,4 +86,7 @@ create policy device_wave_events_insert_bound_timer on public.device_wave_events
 
 create policy device_wave_events_select_bound_timer_retry_keys on public.device_wave_events
   for select to authenticated
-  using (timing_private.is_bound_timing_operator(race_id, device_id, entered_by));
+  using (
+    source = 'device'
+    and timing_private.is_bound_timing_operator(race_id, device_id, entered_by)
+  );
