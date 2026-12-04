@@ -254,3 +254,20 @@ test('a flush whose last send outlives the session reports the change, not compl
   await held.releaseAll();
   assert.deepEqual(await stopping, { status: 'stopped' });
 });
+
+test('signing out and back in as the same timer ends the running flush', async () => {
+  const held = heldSends();
+  const { auth, connection, sent, timing } = harness({ send: held.send });
+  connection.navigator.onLine = false;
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  connection.navigator.onLine = true;
+  const running = timing.flush();
+  await settle();
+  auth.listener('SIGNED_OUT', null);
+  auth.listener('SIGNED_IN', session);
+  await held.releaseAll();
+  assert.deepEqual(await running, { status: 'account-changed' });
+  // The new session's own flush sends the remaining write once.
+  assert.deepEqual(sent.filter((id) => id === 'second'), ['second']);
+});

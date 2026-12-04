@@ -45,7 +45,11 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
 }) {
   let stopped = false;
   let account: string | null = null;
+  // Changes on every sign-in, sign-out and account switch, but not on a token refresh. A flush
+  // belongs to one generation and stops when it ends.
+  let generation = 0;
   let flushAccount: string | null = null;
+  let flushGeneration = 0;
   const paused = new Error('Timing sync paused');
 
   // Each flush sends only the signed-in account's writes. Another timer's writes on this device
@@ -58,15 +62,15 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
   // Every send rechecks the account and the connection, so a flush stops before its next write
   // when the timer signs out, another account signs in, or the device goes offline.
   const sync = createTimingSync(accountOutbox, (write: Write) => {
-    if (stopped || flushAccount !== account || !connection.navigator.onLine) return Promise.reject(paused);
+    if (stopped || flushGeneration !== generation || !connection.navigator.onLine) return Promise.reject(paused);
     return send(write);
   });
 
-  async function attempt(requestedBy: string | null): Promise<SignedInSyncStatus> {
+  async function attempt(requestedIn: number): Promise<SignedInSyncStatus> {
     if (stopped) return { status: 'stopped' };
     // A flush asked for by one account never sends another's writes. The new account's own flush
     // reports its result.
-    if (requestedBy !== account) return { status: 'account-changed' };
+    if (requestedIn !== generation) return account === null ? { status: 'signed-out' } : { status: 'account-changed' };
     let status: SignedInSyncStatus;
     if (account === null) {
       status = { status: 'signed-out' };
@@ -74,6 +78,7 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
       status = { status: 'offline' };
     } else {
       flushAccount = account;
+      flushGeneration = generation;
       try {
         status = await sync.flush();
       } catch (error) {
@@ -81,7 +86,7 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
       }
       // Report what changed during the flush, even when no later send ran the pause check.
       if (stopped) return { status: 'stopped' };
-      if (flushAccount !== account) {
+      if (flushGeneration !== generation) {
         // A later flush for the new account reports its own result.
         return account === null ? { status: 'signed-out' } : { status: 'account-changed' };
       }
@@ -95,15 +100,17 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
   // rejected attempt (for example a throwing onStatus) still lets later flushes run.
   let previous: Promise<unknown> = Promise.resolve();
   function flush(): Promise<SignedInSyncStatus> {
-    const requestedBy = account;
-    const run = previous.then(() => attempt(requestedBy), () => attempt(requestedBy));
+    const requestedIn = generation;
+    const run = previous.then(() => attempt(requestedIn), () => attempt(requestedIn));
     previous = run.catch(() => {});
     return run;
   }
 
   const sendQueued = () => { void flush(); };
   const { data } = auth.onAuthStateChange((_event, session) => {
-    account = session?.user.id ?? null;
+    const next = session?.user.id ?? null;
+    if (next !== account || next === null) generation += 1;
+    account = next;
     sendQueued();
   });
   connection.addEventListener('online', sendQueued);
