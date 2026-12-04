@@ -45,7 +45,7 @@ type SupabaseTimingClient = {
   from(table: TimingTable): {
     upsert(
       row: Record<string, unknown>,
-      options: { onConflict: 'client_id'; ignoreDuplicates: true },
+      options: { onConflict: 'client_id,race_id,device_id'; ignoreDuplicates: true },
     ): PromiseLike<{ error: unknown }>;
   };
 };
@@ -62,7 +62,9 @@ export function createSupabaseTimingSender(client: SupabaseTimingClient) {
     }
 
     const { error } = await client.from(table).upsert(row, {
-      onConflict: 'client_id',
+      // A retry from the same wave and device is skipped. Reuse elsewhere hits the global client ID
+      // constraint and fails, so the write stays queued.
+      onConflict: 'client_id,race_id,device_id',
       ignoreDuplicates: true,
     });
     if (error !== null) throw error ?? new Error('Missing timing write acknowledgment');

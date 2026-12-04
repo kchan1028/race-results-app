@@ -69,7 +69,7 @@ The [crossing migration](../supabase/migrations/20261201140000_crossing_history.
 | Fields | Meaning |
 |---|---|
 | `crossing_id`, `version`, `previous_version` | UUID and positive integer identify a version. Version 1 starts a record. Each later row references the preceding version in the same wave. |
-| `client_id` | Unique UUID assigned to the write. A retry can use the same ID with an insert that ignores conflicts on this key. |
+| `client_id` | Unique UUID assigned to the write. A retry skips the insert when the same client ID, wave and device are already stored. The same ID from another wave or device fails. |
 | `bib` | Optional positive integer. An unknown bib can be left blank or recorded as entered so it can be corrected later. |
 | `captured_at_ms`, `crossed_at_ms`, `clock_offset_ms`, `received_at` | Action and crossing times are UTC epoch milliseconds. Capture time records when the version was made. The row also carries the device clock offset and defaults receipt time to the database clock. |
 | `source`, `state`, `confidence`, `media_reference` | Source is manual, CV or chip. State is proposed, accepted or rejected. Confidence and the media reference are optional. |

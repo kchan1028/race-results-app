@@ -11,6 +11,7 @@ declare
   other_timer uuid := gen_random_uuid();
   other_crossing uuid := gen_random_uuid();
   cv_crossing uuid := gen_random_uuid();
+  other_client uuid := gen_random_uuid();
   placed_crossing uuid := gen_random_uuid();
   judged_crossing uuid := gen_random_uuid();
   start_ms bigint := 1901808000000;
@@ -32,7 +33,7 @@ begin
 
   insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
     crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
-  values (other_crossing, 1, gen_random_uuid(), wave, 104, 6000, 6000, 0, 'manual', 'accepted',
+  values (other_crossing, 1, other_client, wave, 104, 6000, 6000, 0, 'manual', 'accepted',
     other_phone, other_timer);
 
   -- A privileged correction moved this crossing to phone. Its original device still decides.
@@ -59,10 +60,14 @@ begin
   insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
     captured_at_ms, source, entered_by)
   values (gen_random_uuid(), wave, phone, 'end', 0, 9000, 'paper', timer);
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+    last_seq, captured_at_ms, source, entered_by)
+  values (other_client, wave, other_phone, 'end', 1, 1, 9000, 'device', other_timer);
 
   perform set_config('fixture.placed_crossing', placed_crossing::text, true);
   perform set_config('fixture.judged_crossing', judged_crossing::text, true);
   perform set_config('fixture.cv_crossing', cv_crossing::text, true);
+  perform set_config('fixture.other_client', other_client::text, true);
   perform set_config('fixture.other_crossing', other_crossing::text, true);
   perform set_config('fixture.wave', wave::text, true);
   perform set_config('fixture.phone', phone::text, true);
@@ -97,13 +102,35 @@ begin
       crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, device_seq)
     values (captured_crossing, 1, capture, wave, 101, 1000, 1000, 0, 'manual', 'accepted',
       phone, timer, 1)
-    on conflict (client_id) do nothing;
+    on conflict (client_id, race_id, device_id) do nothing;
   end loop;
 
   insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
     last_seq, captured_at_ms, source, entered_by)
   values (report, wave, phone, 'end', 1, 1, 2000, 'device', timer)
-  on conflict (client_id) do nothing;
+  on conflict (client_id, race_id, device_id) do nothing;
+
+  -- A valid write that reuses a client ID stored for another device fails instead of being
+  -- skipped, so the sender keeps it queued.
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+    values (gen_random_uuid(), 1, current_setting('fixture.other_client')::uuid, wave, 1000, 1000,
+      0, 'manual', 'accepted', phone, timer)
+    on conflict (client_id, race_id, device_id) do nothing;
+    raise exception 'A reused client ID from another device was acknowledged';
+  exception when unique_violation then null;
+  end;
+
+  begin
+    insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+      last_seq, captured_at_ms, source, entered_by)
+    values (current_setting('fixture.other_client')::uuid, wave, phone, 'end', 1, 1, 2000,
+      'device', timer)
+    on conflict (client_id, race_id, device_id) do nothing;
+    raise exception 'A reused finish report ID from another device was acknowledged';
+  exception when unique_violation then null;
+  end;
 
   begin
     insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
@@ -228,7 +255,7 @@ begin
   end;
 
   perform set_config('request.jwt.claims', json_build_object('sub', other_timer)::text, true);
-  if (select count(*) from public.crossings) <> 1 or exists (select from public.device_wave_events) then
+  if (select count(*) from public.crossings) <> 1 or (select count(*) from public.device_wave_events) <> 1 then
     raise exception 'A timer saw another timer''s writes';
   end if;
 
@@ -265,7 +292,7 @@ do $$
 begin
   if (select count(*) from public.crossings where race_id = current_setting('fixture.wave')::uuid) <> 9
     or (select count(*) from public.device_wave_events
-        where race_id = current_setting('fixture.wave')::uuid) <> 2 then
+        where race_id = current_setting('fixture.wave')::uuid) <> 3 then
     raise exception 'Only the fixture crossings and the bound timer''s capture, correction and finish report should be stored';
   end if;
 

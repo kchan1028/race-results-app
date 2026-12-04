@@ -28,7 +28,7 @@ const sources = ['supabase.ts', 'sync.ts'].map((file) =>
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText,
 );
-const duplicateKey = { onConflict: 'client_id', ignoreDuplicates: true };
+const duplicateKey = { onConflict: 'client_id,race_id,device_id', ignoreDuplicates: true };
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');

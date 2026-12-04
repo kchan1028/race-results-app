@@ -12,7 +12,7 @@ The [race readiness function](../src/shared/engine/race-readiness.ts) uses wave 
 
 The browser’s [timing outbox](codebase-map.md) stores crossings and device events in IndexedDB. It reports a save after the write transaction completes and keeps writes in capture order. When the browser queues an original manual capture, it saves the device sequence in the payload and keeps a record of the capture after acknowledgment. Those records supply the count and last sequence when the browser queues a device finish report.
 
-The [Supabase sender](../src/client/outbox/supabase.ts) maps queued writes to database rows and asks Supabase to ignore duplicate client IDs. The sync routine removes a write only after acknowledgment. The database accepts these writes only from the bound timer ([timing-write policies](data-model.md#timing-device-bindings)). The signed-in client is Planned.
+The [Supabase sender](../src/client/outbox/supabase.ts) maps queued writes to database rows and asks Supabase to skip a write already stored with the same client ID, wave and device. A client ID reused elsewhere fails, so the write stays queued. The sync routine removes a write only after acknowledgment. The database accepts these writes only from the bound timer ([timing-write policies](data-model.md#timing-device-bindings)). The signed-in client is Planned.
 
 ## Constraints from the product brief
 

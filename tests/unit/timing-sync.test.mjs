@@ -53,7 +53,7 @@ test('Supabase timing writes map queued fields without sending queue or server m
     },
   });
 
-  const options = { onConflict: 'client_id', ignoreDuplicates: true };
+  const options = { onConflict: 'client_id,race_id,device_id', ignoreDuplicates: true };
   assert.deepEqual(requests, [
     {
       table: 'crossings', options,
