@@ -1,0 +1,463 @@
+// @covers src/app/api/waves/**/freeze/route.ts
+// @covers src/server/prepare-wave-freeze.ts
+// @covers supabase/migrations/20261204136000_freeze_server_access.sql
+// @covers supabase/migrations/20261204137000_replay_frozen_wave.sql
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { expect, test, type APIRequestContext } from '@playwright/test';
+
+const repoRoot = process.cwd();
+const gunMs = 1_901_808_000_000;
+const finishMs = gunMs + 5_000;
+
+type CommandResult = {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+};
+
+type FreezeBody = {
+  status?: string;
+  error?: string;
+  revision?: string;
+  snapshotSeq?: number;
+  results?: {
+    bib: number;
+    categoryId: string;
+    lapsDown: number;
+    finishOrder: number;
+    elapsedMs: number | null;
+    status: string;
+    place: number;
+  }[] | null;
+  deviceEvidenceComplete?: boolean;
+  deviceEvidence?: { device_id: string; status: string }[];
+  readiness?: {
+    canFreeze: boolean;
+    crossingsToFix: number;
+    freezeBlockers: string[];
+    liveDeviceEvidenceComplete: boolean;
+    matchedDeviceCount: number;
+    registeredDeviceCount: number;
+    steps: { devices: string; riderResults: string };
+  };
+};
+
+let containerId = '';
+let driver: ChildProcess | undefined;
+let driverOrigin = '';
+let driverStderr = '';
+const officialId = randomUUID();
+const timerId = randomUUID();
+const outsiderId = randomUUID();
+const waveId = randomUUID();
+const emptyWaveId = randomUUID();
+const roadWaveId = randomUUID();
+const categoryId = randomUUID();
+const riderId = randomUUID();
+const addedRiderId = randomUUID();
+const entryId = randomUUID();
+const deviceId = randomUUID();
+const crossingId = randomUUID();
+const confirmationId = randomUUID();
+
+function docker(args: string[], input?: string, env?: NodeJS.ProcessEnv): CommandResult {
+  const result = spawnSync('docker', args, { input, encoding: 'utf8', env });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? '',
+    stderr: `${result.stderr ?? ''}${result.error ? result.error.message : ''}`,
+  };
+}
+
+function psql(sql: string) {
+  const result = docker(
+    ['exec', '-i', containerId, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '--tuples-only', '--no-align'],
+    sql,
+  );
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout.trim().split('\n').filter((line) => line.length > 0).at(-1) ?? '';
+}
+
+function waitUntilReady() {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const ready = docker(['exec', containerId, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '--quiet']);
+    if (ready.status === 0) return;
+    spawnSync('sleep', ['1']);
+  }
+  const logs = docker(['logs', '--tail', '30', containerId]);
+  throw new Error(`Postgres did not become ready.\n${logs.stderr}\n${logs.stdout}`);
+}
+
+function freezeUrl(raceId: string, snapshot?: string) {
+  const url = new URL(`/api/waves/${raceId}/freeze`, driverOrigin);
+  if (snapshot !== undefined) url.searchParams.set('snapshot', snapshot);
+  return url.toString();
+}
+
+function bearer(token: string) {
+  return { authorization: `Bearer ${token}` };
+}
+
+async function freezeResponse(
+  request: APIRequestContext,
+  raceId: string,
+  options?: { token?: string; snapshot?: string; reviewedInput?: string },
+) {
+  const headers = options?.token ? bearer(options.token) : undefined;
+  const response = options?.reviewedInput === undefined
+    ? await request.get(freezeUrl(raceId, options?.snapshot), { headers })
+    : await request.post(freezeUrl(raceId), { headers, data: { reviewedInput: options.reviewedInput } });
+  const body = await response.json() as FreezeBody;
+  return { status: response.status(), cacheControl: response.headers()['cache-control'], body };
+}
+
+test('the freeze route requires a staff session and a reviewed revision @smoke', async ({ request }) => {
+  const raceId = '11111111-1111-4111-8111-111111111111';
+  const missingSession = await request.get(`/api/waves/${raceId}/freeze`);
+  expect(missingSession.status()).toBe(401);
+  expect(missingSession.headers()['cache-control']).toBe('private, no-store');
+  expect(await missingSession.json()).toEqual({ error: 'sign-in-required' });
+
+  const replayWithoutSession = await request.get(`/api/waves/${raceId}/freeze?snapshot=1`);
+  expect(replayWithoutSession.status()).toBe(401);
+  expect(await replayWithoutSession.json()).toEqual({ error: 'sign-in-required' });
+
+  const blankBearer = await request.get(`/api/waves/${raceId}/freeze`, {
+    headers: { authorization: 'Bearer' },
+  });
+  expect(blankBearer.status()).toBe(401);
+  expect(await blankBearer.json()).toEqual({ error: 'sign-in-required' });
+
+  const missingReview = await request.post(`/api/waves/${raceId}/freeze`, { data: {} });
+  expect(missingReview.status()).toBe(400);
+  expect(missingReview.headers()['cache-control']).toBe('private, no-store');
+  expect(await missingReview.json()).toEqual({ error: 'review-required' });
+
+  const shortReview = await request.post(`/api/waves/${raceId}/freeze`, {
+    data: { reviewedInput: 'abc' },
+  });
+  expect(shortReview.status()).toBe(400);
+  expect(await shortReview.json()).toEqual({ error: 'review-required' });
+
+  const guessedReview = await request.post(`/api/waves/${raceId}/freeze`, {
+    data: { reviewedInput: 'a'.repeat(64) },
+  });
+  expect(guessedReview.status()).toBe(401);
+  expect(await guessedReview.json()).toEqual({ error: 'sign-in-required' });
+
+  const invalidWave = await request.get('/api/waves/not-a-wave/freeze');
+  expect(invalidWave.status()).toBe(400);
+  expect(invalidWave.headers()['cache-control']).toBe('private, no-store');
+  expect(await invalidWave.json()).toEqual({ error: 'invalid-wave' });
+
+  const unreachableSignIn = await request.get(`/api/waves/${raceId}/freeze`, {
+    headers: bearer('fixture-token'),
+  });
+  expect(unreachableSignIn.status()).toBe(503);
+  expect(unreachableSignIn.headers()['cache-control']).toBe('private, no-store');
+  expect(await unreachableSignIn.json()).toEqual({ error: 'freeze-unavailable' });
+});
+
+test.describe('freeze endpoint', () => {
+  test.describe.configure({ mode: 'serial', timeout: 120_000 });
+
+  test.beforeAll(async () => {
+    const superPassword = randomBytes(24).toString('hex');
+    const loginPassword = randomBytes(24).toString('hex');
+    const started = docker(
+      [
+        'run', '--detach', '--rm',
+        '--publish', '127.0.0.1::5432',
+        '--env', 'POSTGRES_PASSWORD',
+        'postgres:17-alpine',
+      ],
+      undefined,
+      { ...process.env, POSTGRES_PASSWORD: superPassword },
+    );
+    expect(started.status, started.stderr).toBe(0);
+    containerId = started.stdout.trim();
+    waitUntilReady();
+
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/fixtures/schema-bootstrap.sql'), 'utf8'));
+    const migrations = readdirSync(path.join(repoRoot, 'supabase/migrations'))
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    for (const migration of migrations) {
+      psql(readFileSync(path.join(repoRoot, 'supabase/migrations', migration), 'utf8'));
+    }
+    psql(`create role freeze_endpoint_login login password '${loginPassword}' in role race_freeze_executor;`);
+
+    const clubId = randomUUID();
+    const critEventId = randomUUID();
+    const roadEventId = randomUUID();
+    psql(`
+      insert into auth.users (id) values ('${officialId}'), ('${timerId}'), ('${outsiderId}');
+      insert into public.organizations (id, name) values ('${clubId}', 'Fixture Club');
+      insert into public.events (id, organization_id, name, event_date, venue, timezone, discipline) values
+        ('${critEventId}', '${clubId}', 'Fixture Streets', '2030-04-07', 'Fixture Park', 'America/Los_Angeles', 'criterium'),
+        ('${roadEventId}', '${clubId}', 'Fixture Hills', '2030-04-06', 'Fixture Park', 'America/Los_Angeles', 'road');
+      insert into public.event_staff_assignments (event_id, user_id, role) values
+        ('${critEventId}', '${officialId}', 'official'),
+        ('${critEventId}', '${timerId}', 'timer'),
+        ('${roadEventId}', '${officialId}', 'official'),
+        ('${roadEventId}', '${outsiderId}', 'official');
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters) values
+        ('${waveId}', '${critEventId}', 'Fixture crit wave', ${gunMs}, 1, null),
+        ('${emptyWaveId}', '${critEventId}', 'Empty crit wave', ${gunMs}, 12, null),
+        ('${roadWaveId}', '${roadEventId}', 'Fixture road wave', ${gunMs}, null, 1000);
+      insert into public.categories (id, race_id, name) values ('${categoryId}', '${waveId}', 'A');
+      insert into public.riders (id, name) values ('${riderId}', 'Fixture rider'), ('${addedRiderId}', 'Added rider');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib) values
+        ('${entryId}', '${critEventId}', '${waveId}', '${categoryId}', '${riderId}', 7);
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values
+        ('${waveId}', 1, ${gunMs}, 'starter_phone', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms) values
+        ('${waveId}', '${deviceId}', 'primary', ${gunMs}, null);
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values (
+        '${crossingId}', 1, '${randomUUID()}', '${waveId}', 7, ${finishMs}, ${finishMs},
+        0, 'manual', 'accepted', '${deviceId}', '${officialId}'
+      );
+      insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
+      select '${confirmationId}', '${waveId}', 'Fixture Observer', '${officialId}',
+        timing_private.current_ruling_watermark('${waveId}'::uuid);
+    `);
+
+    const listed = docker(['port', containerId, '5432/tcp']);
+    expect(listed.status, listed.stderr).toBe(0);
+    const published = listed.stdout.trim().split('\n')[0] ?? '';
+    const port = published.slice(published.lastIndexOf(':') + 1);
+    const databaseUrl = `postgresql://freeze_endpoint_login:${loginPassword}@127.0.0.1:${port}/postgres?sslmode=disable`;
+
+    driver = spawn(process.execPath, [
+      '--conditions=react-server',
+      '--experimental-strip-types',
+      '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
+      '--import', './tests/e2e/freeze-endpoint-register.mjs',
+      'tests/e2e/freeze-endpoint-driver.mjs',
+    ], {
+      env: {
+        ...process.env,
+        RACE_FREEZE_DATABASE_URL: databaseUrl,
+        OFFICIAL_ID: officialId,
+        TIMER_ID: timerId,
+        OUTSIDER_ID: outsiderId,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    driver.stderr?.on('data', (chunk: Buffer) => {
+      driverStderr += chunk.toString();
+    });
+    driverOrigin = await new Promise<string>((resolve, reject) => {
+      let output = '';
+      const timer = setTimeout(() => reject(new Error(`The freeze driver did not start.\n${driverStderr}\n${output}`)), 20_000);
+      driver?.stdout?.on('data', (chunk: Buffer) => {
+        output += chunk.toString();
+        const match = output.match(/READY (\S+)/);
+        if (!match) return;
+        clearTimeout(timer);
+        resolve(match[1]);
+      });
+      driver?.on('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`The freeze driver exited ${code}.\n${driverStderr}\n${output}`));
+      });
+    });
+  });
+
+  test.afterAll(() => {
+    if (driver && driver.exitCode === null) driver.kill();
+    if (containerId) docker(['stop', containerId]);
+  });
+
+  test('a preview reports the missing device report and a stale review writes nothing @smoke', async ({ request }) => {
+    const first = await freezeResponse(request, waveId, { token: 'official' });
+    const second = await freezeResponse(request, waveId, { token: 'official' });
+    expect(first.status).toBe(200);
+    expect(first.cacheControl).toBe('private, no-store');
+    expect(first.body.status).toBe('preview');
+    expect(first.body.revision).toMatch(/^[0-9a-f]{64}$/);
+    expect(second.body.revision).toBe(first.body.revision);
+    expect(first.body.snapshotSeq).toBe(0);
+    expect(first.body.readiness).toMatchObject({
+      canFreeze: false,
+      crossingsToFix: 0,
+      freezeBlockers: ['rider_results'],
+      liveDeviceEvidenceComplete: false,
+      matchedDeviceCount: 0,
+      registeredDeviceCount: 1,
+      steps: { devices: 'blocked', riderResults: 'next' },
+    });
+    expect(first.body.results).toEqual([{
+      bib: 7,
+      categoryId,
+      lapsDown: 0,
+      finishOrder: 1,
+      elapsedMs: 5_000,
+      status: 'OK',
+      place: 1,
+    }]);
+
+    const staleReview = '0'.repeat(64);
+    expect(staleReview).not.toBe(first.body.revision);
+    const rejected = await freezeResponse(request, waveId, { token: 'official', reviewedInput: staleReview });
+    expect(rejected.status).toBe(409);
+    expect(rejected.cacheControl).toBe('private, no-store');
+    expect(rejected.body).toEqual({ status: 'changed' });
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${waveId}'`)).toBe('0');
+
+    const missingSnapshot = await freezeResponse(request, waveId, { token: 'official', snapshot: '1' });
+    expect(missingSnapshot.status).toBe(404);
+    expect(missingSnapshot.body).toEqual({ status: 'missing-snapshot' });
+  });
+
+  test('replay keeps the frozen places after the live roster changes @smoke', async ({ request }) => {
+    const preview = await freezeResponse(request, waveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    const frozen = await freezeResponse(request, waveId, {
+      token: 'official',
+      reviewedInput: preview.body.revision,
+    });
+    expect(frozen.status).toBe(201);
+    expect(frozen.cacheControl).toBe('private, no-store');
+    expect(frozen.body).toEqual({
+      status: 'frozen',
+      snapshotSeq: 1,
+      deviceEvidenceComplete: false,
+      results: [{
+        bib: 7,
+        categoryId,
+        lapsDown: 0,
+        finishOrder: 1,
+        elapsedMs: 5_000,
+        status: 'OK',
+        place: 1,
+      }],
+    });
+
+    const repeated = await freezeResponse(request, waveId, {
+      token: 'official',
+      reviewedInput: preview.body.revision,
+    });
+    expect(repeated.status).toBe(409);
+    expect(repeated.body).toEqual({ status: 'changed' });
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${waveId}'`)).toBe('1');
+
+    psql(`
+      update public.entries set bib = 70 where id = '${entryId}';
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select '${randomUUID()}', race.event_id, race.id, '${categoryId}', '${addedRiderId}', 8
+      from public.races as race
+      where race.id = '${waveId}';
+    `);
+    const stored = JSON.parse(psql(`
+      select jsonb_build_object(
+        'liveBibs', (select jsonb_agg(entry.bib order by entry.bib) from public.entries as entry where entry.race_id = '${waveId}'),
+        'frozenBibs', (
+          select jsonb_agg(roster.bib order by roster.bib)
+          from public.result_snapshots as snapshot
+          cross join lateral jsonb_to_recordset(snapshot.scoring_roster) as roster(bib integer)
+          where snapshot.race_id = '${waveId}' and snapshot.seq = 1
+        )
+      )::text;
+    `)) as { liveBibs: number[]; frozenBibs: number[] };
+    expect(stored.liveBibs).toEqual([8, 70]);
+    expect(stored.frozenBibs).toEqual([7]);
+
+    const live = await freezeResponse(request, waveId, { token: 'official' });
+    expect(live.status).toBe(200);
+    expect(live.body.snapshotSeq).toBe(1);
+    expect(live.body.results).toBeNull();
+    expect(live.body.readiness?.crossingsToFix).toBe(1);
+    expect(live.body.readiness?.freezeBlockers).toContain('crossings');
+
+    const replay = await freezeResponse(request, waveId, { token: 'official', snapshot: '1' });
+    expect(replay.status).toBe(200);
+    expect(replay.cacheControl).toBe('private, no-store');
+    expect(replay.body.status).toBe('replayed');
+    expect(replay.body.snapshotSeq).toBe(1);
+    expect(replay.body.results).toEqual([{
+      bib: 7,
+      categoryId,
+      lapsDown: 0,
+      finishOrder: 1,
+      elapsedMs: 5_000,
+      status: 'OK',
+      place: 1,
+    }]);
+    expect(replay.body.deviceEvidence).toEqual([{ device_id: deviceId, status: 'missing' }]);
+
+    const laterSnapshot = await freezeResponse(request, waveId, { token: 'official', snapshot: '2' });
+    expect(laterSnapshot.status).toBe(404);
+    expect(laterSnapshot.body).toEqual({ status: 'missing-snapshot' });
+  });
+
+  test('a timer, outsider, or malformed session cannot freeze the wave', async ({ request }) => {
+    const timer = await freezeResponse(request, waveId, { token: 'timer' });
+    expect(timer.status).toBe(403);
+    expect(timer.body).toEqual({ status: 'forbidden' });
+
+    const outsider = await freezeResponse(request, waveId, { token: 'outsider' });
+    expect(outsider.status).toBe(403);
+    expect(outsider.body).toEqual({ status: 'forbidden' });
+
+    const outsiderReplay = await freezeResponse(request, waveId, { token: 'outsider', snapshot: '1' });
+    expect(outsiderReplay.status).toBe(404);
+    expect(outsiderReplay.body).toEqual({ status: 'missing-snapshot' });
+
+    const unsigned = await freezeResponse(request, waveId);
+    expect(unsigned.status).toBe(401);
+    expect(unsigned.body).toEqual({ error: 'sign-in-required' });
+
+    const unknown = await freezeResponse(request, waveId, { token: 'unknown' });
+    expect(unknown.status).toBe(401);
+    expect(unknown.body).toEqual({ error: 'sign-in-required' });
+
+    const malformed = await freezeResponse(request, waveId, { token: 'malformed-id' });
+    expect(malformed.status).toBe(401);
+    expect(malformed.body).toEqual({ error: 'sign-in-required' });
+
+    const unavailable = await freezeResponse(request, waveId, { token: 'down' });
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.body).toEqual({ error: 'freeze-unavailable' });
+  });
+
+  test('an empty wave stays blocked and a road wave is unsupported', async ({ request }) => {
+    for (const snapshot of ['0', '01', '1.5', '-1', '2147483648']) {
+      const invalid = await freezeResponse(request, waveId, { token: 'official', snapshot });
+      expect(invalid.status, snapshot).toBe(400);
+      expect(invalid.body).toEqual({ error: 'invalid-snapshot' });
+    }
+
+    const preview = await freezeResponse(request, emptyWaveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    expect(preview.body.status).toBe('preview');
+    expect(preview.body.results).toBeNull();
+    expect(preview.body.snapshotSeq).toBe(0);
+    expect(preview.body.readiness?.freezeBlockers).toEqual(['gun_time', 'rider_results', 'lap_confirmation']);
+
+    const blocked = await freezeResponse(request, emptyWaveId, {
+      token: 'official',
+      reviewedInput: preview.body.revision,
+    });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.status).toBe('blocked');
+    expect(blocked.body.results).toBeNull();
+    expect(blocked.body.readiness?.canFreeze).toBe(false);
+    expect(blocked.body.readiness?.freezeBlockers).toEqual(['gun_time', 'lap_confirmation']);
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${emptyWaveId}'`)).toBe('0');
+
+    const road = await freezeResponse(request, roadWaveId, { token: 'official' });
+    expect(road.status).toBe(409);
+    expect(road.body).toEqual({ status: 'unsupported' });
+    const roadReplay = await freezeResponse(request, roadWaveId, { token: 'official', snapshot: '1' });
+    expect(roadReplay.status).toBe(404);
+    expect(roadReplay.body).toEqual({ status: 'missing-snapshot' });
+  });
+});
