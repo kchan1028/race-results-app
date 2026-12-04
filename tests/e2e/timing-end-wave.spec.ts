@@ -45,10 +45,13 @@ test('a timer ends, resumes and reports a wave while recording remains available
   await page.keyboard.up('Space');
   await page.getByRole('button', { name: 'Reopen wave' }).click();
   await expect(end).toBeVisible();
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('Device report waiting to sync.')).toBeVisible();
   expect(writes).toHaveLength(0);
 
   await context.setOffline(false);
-  await expect.poll(() => writes.length).toBe(6);
+  await expect.poll(() => writes.length).toBe(7);
+  await expect(page.getByText('Device report synced.')).toBeVisible();
   expect(writes).toMatchObject([
     { bib: 101, device_seq: 1 },
     { kind: 'end', crossing_count: 1, last_seq: 1 },
@@ -56,6 +59,7 @@ test('a timer ends, resumes and reports a wave while recording remains available
     { bib: 103, device_seq: 2 },
     { kind: 'end', crossing_count: 2, last_seq: 2 },
     { kind: 'resume', source: 'device' },
+    { kind: 'end', crossing_count: 2, last_seq: 2 },
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

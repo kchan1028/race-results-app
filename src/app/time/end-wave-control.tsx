@@ -14,6 +14,7 @@ export function EndWaveControl({ scope, queueRevision, onQueued }: {
 }) {
   const { raceId, deviceId, operatorId } = scope;
   const [finish, setFinish] = useState<Finish>();
+  const [reportPending, setReportPending] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [holding, setHolding] = useState(false);
@@ -28,8 +29,10 @@ export function EndWaveControl({ scope, queueRevision, onQueued }: {
         const outbox = await openTimingOutbox();
         try {
           const saved = await outbox.deviceFinish(raceId, deviceId);
+          const pending = saved && (await outbox.pending()).some(({ clientId }) => clientId === saved.clientId);
           if (!cancelled && !writing.current) {
             setFinish(saved);
+            setReportPending(!!pending);
             setReady(true);
           }
         } finally {
@@ -66,6 +69,7 @@ export function EndWaveControl({ scope, queueRevision, onQueued }: {
         if (kind === 'end') await outbox.appendDeviceFinishReport(report);
         else await outbox.appendDeviceResume(report);
         setFinish(await outbox.deviceFinish(raceId, deviceId));
+        setReportPending(kind === 'end');
       } finally {
         outbox.close();
       }
@@ -99,6 +103,7 @@ export function EndWaveControl({ scope, queueRevision, onQueued }: {
       {finish ? (
         <>
           <p role="status">Wave ended. Recorded {finish.crossingCount} {finish.crossingCount === 1 ? 'crossing' : 'crossings'}.</p>
+          <p>{reportPending ? 'Device report waiting to sync.' : 'Device report synced.'}</p>
           <button type="button" disabled={busy} onClick={() => void record('resume')}>Reopen wave</button>
         </>
       ) : (
