@@ -39,12 +39,16 @@ test('an official checks wave evidence and places a rider without a time @smoke'
   await expect(order.getByRole('listitem')).toHaveText(['Bib 101', 'Bib 103']);
   await expect(page.getByText('0 of 1 device reports matched')).toBeVisible();
   await expect(page.getByText('Lap confirmation: missing')).toBeVisible();
-  await page.getByLabel('Rider bib').fill('102');
+  const bibField = page.getByLabel('Rider bib');
+  const save = page.getByRole('button', { name: 'Save placement' });
+  expect((await bibField.boundingBox())?.height).toBeGreaterThanOrEqual(56);
+  expect((await save.boundingBox())?.height).toBeGreaterThanOrEqual(56);
+  await bibField.fill('102');
   const anchor = page.getByLabel('Place before');
   await expect(anchor.getByRole('option', { name: 'Bib 103 · Crossing 1 · 0.750 s' })).toHaveCount(1);
   await anchor.selectOption({ label: 'Bib 103 · Crossing 3 · 2.000 s' });
   await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
-  await page.getByRole('button', { name: 'Save placement' }).click();
+  await save.click();
   await expect(page.getByRole('status')).toHaveText('Bib 102 placed without a measured time.');
   await expect(order.getByRole('listitem')).toHaveText(['Bib 101', 'Bib 102 · No measured time', 'Bib 103']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -244,6 +248,10 @@ test('a judge ruling places the rider before the measured crossing and clears th
   await expect(page.getByLabel('Rider bib')).toHaveValue('');
   await expect(page.getByLabel('Place before')).toHaveValue('');
   await expect(page.getByLabel('Evidence', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Place before').getByRole('option')).toHaveText([
+    'Select a measured crossing',
+    'Bib 101',
+  ]);
 });
 
 test('a road wave shows device evidence, fix counts and ignores crossings that do not score', async ({ page }) => {
@@ -327,6 +335,64 @@ test('a placement whose measured anchor is gone blocks the finish preview', asyn
     'Select a measured crossing',
     'Bib 101',
   ]);
+});
+
+test('a review that returns no row asks the official to check the assignment', async ({ page }) => {
+  await signIn(page);
+  let waveIdSent = '';
+  await page.route('**/rest/v1/rpc/load_official_wave_review', async (route) => {
+    waveIdSent = route.request().postDataJSON().wave_id;
+    await route.fulfill({ json: [] });
+  });
+
+  await page.goto('/time/unassigned-wave/review');
+  await expect(page.getByText('Couldn’t open this wave for review. Check your event assignment and connection.')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByLabel('Rider bib')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Finish order' })).toHaveCount(0);
+  expect(waveIdSent).toBe('unassigned-wave');
+});
+
+test('a placement sends the latest measured version and the preview uses that time', async ({ page }) => {
+  await signIn(page);
+  const waveId = 'wave-version';
+  let saved: { write_id?: string } | undefined;
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    wave_bibs: [101, 104],
+    crossings: [
+      crossing(waveId, 104, 'cross-104', 9_000, { version: 1 }),
+      crossing(waveId, 104, 'cross-104', 3_000, { version: 3 }),
+      crossing(waveId, 101, 'cross-101', 5_000),
+    ],
+  })));
+  await page.route('**/rest/v1/rpc/record_unmeasured_place', (route) => {
+    saved = route.request().postDataJSON();
+    return route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'stop', code: 'P0001' }),
+    });
+  });
+
+  await page.goto(`/time/${waveId}/review`);
+  await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText([
+    'Bib 104',
+    'Bib 101',
+  ]);
+  await expect(page.getByText('0 crossings to fix')).toBeVisible();
+  await page.getByLabel('Rider bib').fill('101');
+  await page.getByLabel('Place before').selectOption({ label: 'Bib 104' });
+  await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(page.getByRole('status')).toHaveText('Couldn’t confirm the placement. Reload if the crossing list has changed.');
+  expect(saved).toMatchObject({
+    wave_id: waveId,
+    rider_bib: 101,
+    anchor_id: 'cross-104',
+    anchor_version: 3,
+    evidence: 'video',
+  });
+  expect(saved?.write_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 });
 
 test('a wave with no accepted crossings cannot place a rider yet', async ({ page }) => {
