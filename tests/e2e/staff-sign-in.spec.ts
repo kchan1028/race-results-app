@@ -317,7 +317,7 @@ test('a rate-limited code check says to wait, not that the code failed', async (
   await expect(page.getByLabel('6-digit code')).toBeVisible();
 });
 
-test('a code check that finishes after another tab signs out still signs in', async ({ page, context }) => {
+test('a code check that finishes after another tab signs out leaves the device signed out', async ({ page, context }) => {
   const heldVerify: (() => void)[] = [];
   await page.route(`${auth}/**`, async (route) => {
     const url = new URL(route.request().url());
@@ -358,9 +358,11 @@ test('a code check that finishes after another tab signs out still signs in', as
   await expect.poll(() => heldVerify.length).toBe(1);
   heldVerify.shift()!();
   await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
-  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByLabel('6-digit code')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await other.reload();
+  await expect(other.getByLabel('Email')).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('auth-token')))).toEqual([]);
 });
 
 test('a failed code check stays quiet when another tab has already signed in', async ({ page, context }) => {

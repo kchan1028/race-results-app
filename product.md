@@ -83,7 +83,7 @@ The requirements below describe the broader product. Phase 1.5 adds time trials,
 
 Owner, organizer, timer and official roles sign in. Everyone else reads public pages without signing in.
 
-Staff sign in with an email one-time code: they enter their email and type the 6-digit code they receive. There are no passwords, and staff never leave the installed console to open a link. Decided by the project owner on 2026-12-04. Proposed: staff accounts are created before the event, and an unknown email cannot sign itself up.
+Staff sign in with an email one-time code: they enter their email and type the 6-digit code they receive. There are no passwords, and staff never leave the installed console to open a link. Decided by the project owner on 2026-12-04. On a shared device, a sign-out in any tab wins over a code check that was still running, and the person enters a new code (owner decision, 2026-12-04). Proposed: staff accounts are created before the event, and an unknown email cannot sign itself up.
 
 ## Results rules
 

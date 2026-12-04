@@ -30,16 +30,17 @@ export function SignInForm() {
   // Set straight from auth events, so a request that finishes after another tab signs in can
   // tell and stay quiet.
   const signedIn = useRef(false);
-  // Counts sign-out clicks in this tab. A code check that started before one must not sign the
-  // device back in.
+  // Counts sign-outs on this device, from any tab. A code check that started before one must not
+  // sign the device back in (project owner decision, 2026-12-04).
   const signOuts = useRef(0);
 
   // Follow the auth client, so a sign-out in another tab or an expired session shows here too.
   useEffect(() => {
     if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const email = session?.user.email;
       signedIn.current = Boolean(email);
+      if (event === 'SIGNED_OUT') signOuts.current += 1;
       if (email) setMessage(null);
       setStep((current) => {
         if (email) return { name: 'signed-in', email };
@@ -93,9 +94,7 @@ export function SignInForm() {
     const token = String(new FormData(event.currentTarget).get('code') ?? '').trim();
     const { email } = step;
     void run(async () => {
-      // A verification finishes only because the person here typed their code, so signing in is
-      // the outcome they asked for, even if another tab signed out while it ran. A sign-out
-      // clicked in this tab after the check started wins instead.
+      // Any sign-out on this device after the check started wins over its result.
       const signOutsBefore = signOuts.current;
       const { data, error } = await supabase!.auth.verifyOtp({ email, token, type: 'email' });
       if (signOuts.current !== signOutsBefore) {
