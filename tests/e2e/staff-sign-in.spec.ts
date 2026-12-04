@@ -18,8 +18,8 @@ function session() {
   };
 }
 
-async function fakeAuth(page: Page, options: { otp?: number; verify?: number; logoutOffline?: boolean; verifyJson?: unknown } = {}) {
-  const { otp = 200, verify = 200, logoutOffline = false } = options;
+async function fakeAuth(page: Page, options: { otp?: number; verify?: number; logoutOffline?: boolean; verifyOffline?: boolean; verifyJson?: unknown } = {}) {
+  const { otp = 200, verify = 200, logoutOffline = false, verifyOffline = false } = options;
   const requests: { path: string; body: unknown }[] = [];
   await page.route(`${auth}/**`, async (route) => {
     const url = new URL(route.request().url());
@@ -29,7 +29,8 @@ async function fakeAuth(page: Page, options: { otp?: number; verify?: number; lo
         ? { json: {} }
         : { status: otp, json: { code: 'otp_disabled', msg: 'Signups not allowed for otp' } });
     } else if (url.pathname.endsWith('/verify')) {
-      await route.fulfill(verify === 200
+      if (verifyOffline) await route.abort('internetdisconnected');
+      else await route.fulfill(verify === 200
         ? { json: 'verifyJson' in options ? options.verifyJson : session() }
         : { status: verify, json: { code: 'otp_expired', msg: 'Token has expired or is invalid' } });
     } else if (url.pathname.endsWith('/logout')) {
@@ -290,4 +291,156 @@ test('a session in a link URL does not replace the signed-in account', async ({ 
   await page.goto('/sign-in#access_token=other-token&refresh_token=other-refresh&expires_in=3600&token_type=bearer&type=magiclink');
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
   expect(requests.slice(before).map(({ path }) => path)).not.toContain('/auth/v1/user');
+});
+
+test('a code check that cannot reach the server says to check the connection', async ({ page }) => {
+  await fakeAuth(page, { verifyOffline: true });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('status')).toContainText('couldn’t reach the sign-in service');
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await expect(page.getByText(`Signed in as ${email}`)).toHaveCount(0);
+});
+
+test('a rate-limited code check says to wait, not that the code failed', async ({ page }) => {
+  await fakeAuth(page, { verify: 429 });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('status')).toContainText('Too many attempts');
+  await expect(page.getByRole('status')).not.toContainText('That code didn’t work');
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+});
+
+test('a code check that finishes after another tab signs out still signs in', async ({ page, context }) => {
+  const heldVerify: (() => void)[] = [];
+  await page.route(`${auth}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/otp')) {
+      await route.fulfill({ json: {} });
+      return;
+    }
+    if (url.pathname.endsWith('/verify')) {
+      await new Promise<void>((resolve) => heldVerify.push(resolve));
+      await route.fulfill({ json: session() });
+      return;
+    }
+    if (url.pathname.endsWith('/logout')) {
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    await route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+
+  const other = await context.newPage();
+  await fakeAuth(other);
+  await other.goto('/sign-in');
+  await other.getByLabel('Email').fill(email);
+  await other.getByRole('button', { name: 'Send code' }).click();
+  await other.getByLabel('6-digit code').fill('123456');
+  await other.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+
+  await other.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByLabel('Email')).toBeVisible();
+
+  await expect.poll(() => heldVerify.length).toBe(1);
+  heldVerify.shift()!();
+  await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByLabel('6-digit code')).toHaveCount(0);
+});
+
+test('a failed code check stays quiet when another tab has already signed in', async ({ page, context }) => {
+  const heldVerify: (() => void)[] = [];
+  await page.route(`${auth}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/otp')) {
+      await route.fulfill({ json: {} });
+      return;
+    }
+    if (url.pathname.endsWith('/verify')) {
+      await new Promise<void>((resolve) => heldVerify.push(resolve));
+      await route.fulfill({ status: 403, json: { code: 'otp_expired', msg: 'Token has expired or is invalid' } });
+      return;
+    }
+    await route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+
+  const other = await context.newPage();
+  await fakeAuth(other);
+  await other.goto('/sign-in');
+  await other.getByLabel('Email').fill(email);
+  await other.getByRole('button', { name: 'Send code' }).click();
+  await other.getByLabel('6-digit code').fill('123456');
+  await other.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+
+  await expect.poll(() => heldVerify.length).toBe(1);
+  heldVerify.shift()!();
+  await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(page.getByRole('status')).not.toContainText('That code didn’t work');
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page.getByLabel('6-digit code')).toHaveCount(0);
+});
+
+test('sign-out finishes while a code request is still in flight', async ({ page, context }) => {
+  const heldOtp: (() => void)[] = [];
+  await page.route(`${auth}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/otp')) {
+      await new Promise<void>((resolve) => heldOtp.push(resolve));
+      await route.fulfill({ json: {} });
+      return;
+    }
+    if (url.pathname.endsWith('/logout')) {
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    await route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+
+  const other = await context.newPage();
+  await fakeAuth(other);
+  await other.goto('/sign-in');
+  await other.getByLabel('Email').fill(email);
+  await other.getByRole('button', { name: 'Send code' }).click();
+  await other.getByLabel('6-digit code').fill('123456');
+  await other.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('status')).toHaveText('You’re signed out.');
+  await expect(page.getByLabel('Email')).toBeVisible();
+
+  await expect.poll(() => heldOtp.length).toBe(1);
+  heldOtp.shift()!();
+  await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
+  await expect(page.getByRole('status')).toHaveText(`We sent a 6-digit code to ${email}.`);
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await expect(page.getByText(`Signed in as ${email}`)).toHaveCount(0);
 });
