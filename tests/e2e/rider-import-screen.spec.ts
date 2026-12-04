@@ -68,16 +68,19 @@ test('a slow earlier file never replaces the preview of a later one', async ({ p
     File.prototype.text = function () {
       if (!first) return original.call(this);
       first = false;
+      const read = original.call(this);
       return new Promise((resolve) => {
-        (window as unknown as { releaseFirst: () => void }).releaseFirst = () => resolve(original.call(this));
+        // Resolves only once the text is ready, so the test can wait for the stale update to land.
+        (window as unknown as { releaseFirst: () => Promise<void> }).releaseFirst = async () => resolve(await read);
       });
     };
   });
   await choose(page, 'slow.csv', 'Name,Category\nSlow Rider,W\n');
   await choose(page, 'fast.csv', 'Name,Category\nFast Rider,M\n');
   await expect(page.getByRole('heading', { name: 'fast.csv' })).toBeVisible();
-  await page.evaluate(() => (window as unknown as { releaseFirst: () => void }).releaseFirst());
-  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  await page.evaluate(() => (window as unknown as { releaseFirst: () => Promise<void> }).releaseFirst());
+  // Two animation frames let React render whatever the stale read would set.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.getByRole('heading', { name: 'fast.csv' })).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText('Slow Rider');
 });
