@@ -34,6 +34,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Crossing placement order | Implemented | [Order tests](tests/unit/crossing-order.test.mjs) |
 | Crossing review selection | Implemented | [Result input tests](tests/unit/result-inputs.test.mjs) |
 | Unresolved sprint storage | Implemented | [Crossing history](docs/data-model.md#crossing-history) |
+| Official timing review and unmeasured placements | Implemented | [Review browser test](tests/e2e/timing-official-review.spec.ts) |
 | Live wave wrap-up evidence query | Implemented | [Database tests](supabase/tests/race_confirmations.sql) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Series and federation exports (Phase 1.5) | Planned | |

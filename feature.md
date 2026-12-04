@@ -6,6 +6,7 @@ A one-page summary of what exists and what is planned. It summarizes [product.md
 |---|---|---|---|
 | Events and start lists | Seeded events, waves and categories, BikeReg CSV import and bibs in Phase 1. Printable start lists in Phase 1.5. | Planned | [product.md](product.md#events-p0) |
 | Timing console | Bib keypad, crossings and offline queue in Phase 1. Live lap counts and a second timer in Phase 1.5. | Planned | [product.md](product.md#timing-console-p0) |
+| Official timing review | Shows live wave evidence and lets an assigned official place a rider from video or a judge’s ruling. Snapshot comparison is planned. | In progress | [product.md](product.md#timing-console-p0) |
 | Private results comparison | Frozen road and criterium results compared with official results | Planned | [product.md](product.md#scope-of-the-first-release) |
 | Live results | Public results, official sign-off and CSV export in Phase 1.5 | Planned | [product.md](product.md#results-p0) |
 | Series standings | Points tables, tie-breaks, multipliers | Planned | [product.md](product.md#series-p1-phase-15) |

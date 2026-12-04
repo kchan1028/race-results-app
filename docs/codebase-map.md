@@ -36,6 +36,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Shared result inputs | [Version selection](../src/shared/engine/result-inputs.ts) | [Results rules](../product.md#results-rules) | [Selection tests](../tests/unit/result-inputs.test.mjs) |
 | Crossing review | [Crossing selection](../src/shared/engine/result-inputs.ts) | [Club trial timing rules](../product.md#timing-console-p0) | [Selection tests](../tests/unit/result-inputs.test.mjs), [readiness checks](../tests/e2e/race-readiness.spec.ts) |
 | Wave wrap-up readiness | [Readiness function](../src/shared/engine/race-readiness.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [Readiness tests](../tests/unit/race-readiness.test.mjs) |
+| Official timing review screen | [Wave review](../src/app/time/[raceId]/review/wave-review.tsx) | [Wrap-up requirements](../product.md#timing-console-p0) | [Review browser test](../tests/e2e/timing-official-review.spec.ts) |
 | Wave wrap-up evidence | [Private query](../supabase/migrations/20261203110000_wave_wrap_up_evidence.sql) | [Data model](data-model.md#wave-wrap-up-evidence) | [SQL tests](../supabase/tests/race_confirmations.sql) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |
