@@ -13,6 +13,8 @@ export function ImportPreview() {
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
+    // Clear the input so choosing the same file again (after fixing it) still triggers a read.
+    event.currentTarget.value = '';
     const current = ++selection.current;
     setPreview(null);
     setError(null);

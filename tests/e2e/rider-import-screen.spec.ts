@@ -75,3 +75,12 @@ test('a slow earlier file never replaces the preview of a later one', async ({ p
   await expect(page.getByRole('heading', { name: 'fast.csv' })).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText('Slow Rider');
 });
+
+test('choosing the same file again after fixing it refreshes the preview', async ({ page }) => {
+  await page.goto('/admin/import');
+  await choose(page, 'riders.csv', 'Name,Category\nAna,\n');
+  await expect(page.getByRole('status')).toHaveText('1 rider · 1 problem to fix');
+  await expect(page.getByLabel('Registration CSV')).toHaveValue('');
+  await choose(page, 'riders.csv', 'Name,Category\nAna,W\n');
+  await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
+});
