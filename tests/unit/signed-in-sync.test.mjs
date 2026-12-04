@@ -230,3 +230,27 @@ test('a flush queued by one account reports the change instead of sending the ne
   assert.deepEqual(await queuedByTimer, { status: 'account-changed' });
   assert.deepEqual(sent, ['first', 'next-timer:third']);
 });
+
+test('a flush whose last send outlives the session reports the change, not completion', async () => {
+  const held = heldSends();
+  const { auth, connection, queue, timing } = harness({ send: held.send });
+  queue.splice(1);
+  connection.navigator.onLine = false;
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  connection.navigator.onLine = true;
+  const running = timing.flush();
+  await settle();
+  auth.listener('SIGNED_OUT', null);
+  await held.releaseAll();
+  assert.deepEqual(await running, { status: 'signed-out' });
+
+  const stoppedRun = harness({ send: held.send });
+  stoppedRun.queue.splice(1);
+  stoppedRun.auth.listener('INITIAL_SESSION', session);
+  const stopping = stoppedRun.timing.flush();
+  await settle();
+  stoppedRun.timing.stop();
+  await held.releaseAll();
+  assert.deepEqual(await stopping, { status: 'stopped' });
+});

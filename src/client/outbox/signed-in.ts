@@ -79,14 +79,13 @@ export function startSignedInTimingSync<Write extends TimingWrite>({
       } catch (error) {
         status = { status: 'failed', error };
       }
-      if (status.status === 'blocked' && status.error === paused) {
-        status = stopped ? { status: 'stopped' }
-          : account === null ? { status: 'signed-out' }
-          : flushAccount !== account ? { status: 'account-changed' }
-          : { status: 'offline' };
+      // Report what changed during the flush, even when no later send ran the pause check.
+      if (stopped) return { status: 'stopped' };
+      if (flushAccount !== account) {
+        // A later flush for the new account reports its own result.
+        return account === null ? { status: 'signed-out' } : { status: 'account-changed' };
       }
-      // A later flush for the new account reports its own result.
-      if (flushAccount !== account) return status;
+      if (status.status === 'blocked' && status.error === paused) status = { status: 'offline' };
     }
     if (!stopped) onStatus(status);
     return status;
