@@ -14,6 +14,8 @@ The browser’s [timing outbox](codebase-map.md) stores crossings and device eve
 
 The [Supabase sender](../src/client/outbox/supabase.ts) maps queued writes to database rows and asks Supabase to skip a write already stored with the same client ID, wave, device and writer. A client ID reused elsewhere fails, so the write stays queued. The sync routine removes a write only after acknowledgment. The database accepts these writes only from the bound timer ([timing-write policies](data-model.md#timing-device-bindings)). The [signed-in sync starter](../src/client/outbox/signed-in.ts) sends the queue when a timer signs in, when the device comes back online, and when the console asks. It holds writes while signed out or offline, and sends only the signed-in timer's writes. Another timer's writes on the same device wait until that timer signs in again. The sign-in screen (email one-time code) is Planned.
 
+The private criterium freeze endpoint verifies the staff session and event assignment. An official previews the results and confirms the corresponding input revision. In one serializable transaction, the endpoint checks readiness, calculates placements and saves the snapshot. Reopening a snapshot uses its roster, device windows and input versions. [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md)
+
 ## Constraints from the product brief
 
 - Live results in under 3 s, 2,000 concurrent spectators per event page ([quality requirements](../product.md#quality-requirements)).
