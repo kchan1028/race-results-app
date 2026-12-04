@@ -63,9 +63,13 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Timing operator identity | A session claims another operator or uses an unbound wave or device | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) for matching, absent and mismatched account IDs and API-role permissions |
 | Official finish placement | A timer can record an official placement, an invalid anchor is accepted, a retry adds a second placement, or the placement gains a measured time | [Disposable Postgres tests](../../supabase/tests/official_video_placement.sql) |
 | Official wrap-up review | An unassigned user or timer can read official review inputs, or an assigned official receives the wrong wave data | [Disposable Postgres tests](../../supabase/tests/race_confirmations.sql) |
+| Frozen result snapshots | A live roster edit changes an earlier snapshot, a snapshot copies entries from another wave, or an API role can read or edit snapshots | [Disposable Postgres tests](../../supabase/tests/result_snapshots.sql) |
 | Timing-write policies | A timer writes as another operator, from another timer's device, sets the receipt time, records a judge placement, revises another device's crossing, supersedes a judge's version, has a reused client ID acknowledged, or reads other timers' rows or assignments; a timer can load a closed device assignment; a retry fails instead of being skipped | [Disposable Postgres tests](../../supabase/tests/timing_write_policies.sql) run as the signed-in and anonymous API roles |
+| Staff sign-in | A code is sent to an unknown email, a bad code signs someone in, the session is lost on reload, or the screen fails on a phone | [Browser tests](../../tests/e2e/staff-sign-in.spec.ts) against a fake Supabase Auth server: the full code flow, refused and expired codes, sign-out, and 320 px width with 44 px targets |
 | Roles and row-level security (Planned) | Public or timer sees or changes what it should not | Policy tests per role |
 | Public results pages (Planned) | Private fields shown; stale live results | Playwright specs in `tests/e2e/` |
+
+The race-confirmation SQL tests also verify that the private freeze query selects the latest input versions for the assigned official and withholds them from timer-only accounts.
 
 The schema tests start a disposable Postgres 17 container without network access or a host database connection. A [local fixture](../../supabase/tests/fixtures/schema-bootstrap.sql) supplies the API roles, Auth account primary key and synthetic signed-in account lookup before the migrations run. The tests check bib rules, database references, append-only history, retry IDs and API-role grants.
 
@@ -76,6 +80,8 @@ The database suite also loads the synthetic event seed twice and checks that the
 The [fixture module](../../tests/fixtures/synthetic-races.mjs) models the two Berkeley Omnium race days as separate events. The road race has 36 entries over three laps, with two categories sharing a start wave, a bunch finish and a withdrawal. The criterium has 40 entries over 24 laps, with a lapped rider, two riders pulled on the same lap, and a missed finish crossing reconstructed from video without a measured time. Both include a rider who did not start. The [road race schedule](https://usac-laravel-api-uploads-production.s3.amazonaws.com/3f28af4b-dc13-42ce-8904-cd536056a295.pdf#page=3) and [criterium course description](https://berkeleyomnium.com/berkeley-streets-criterium) informed the race shapes. All fixture riders, bib assignments, times and outcomes are invented.
 
 Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The road fixture includes a bunch well inside the example gap in the product brief. Test the exact boundary once the group gap rule is settled.
+
+The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) check corrected device handoff times, unmeasured placement, lap deficits and pull order.
 
 ### Automated timing rehearsal
 
@@ -159,5 +165,9 @@ Every change reviews this plan and updates it in the same pull request when it i
 - Required coverage, verification responsibilities, or release gates.
 
 Individual results stay in the pull request or a linked report. Every pull request's `Test plan` line says **Test plan updated:** what and why, or **No test plan update needed:** why.
+
+## Freeze transaction
+
+The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
 
 The freeze access SQL test verifies that API accounts cannot execute private freeze functions and that the server role lacks direct table access. The endpoint rehearsal checks authentication, stale review, snapshot replay after a live roster edit, and a missing device report.

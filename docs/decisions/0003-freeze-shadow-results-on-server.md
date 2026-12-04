@@ -1,10 +1,12 @@
 # 0003. Freeze shadow results on the server
 
-Status: Accepted (2026-11-30, project owner). Implementation is Planned.
+Status: Accepted (2026-11-30, project owner). Snapshot storage is implemented. The freeze route is Planned.
+
+Each freeze copies the scoring roster into its snapshot. That copy preserves the entry ID, rider ID, category ID and bib used at freeze.
 
 ## Context
 
-The private trial compares the club’s manual result with OnTheDay. The shadow result must be frozen before the official results are entered or imported. A correction after that point must leave the original comparison reproducible. The [architecture review](../designs/club-mvp-shadow-mode.md#architecture-review-independent-architecture-reviewer-2026-11-30) approved a server route for this operation.
+The private trial compares the club’s manual result with OnTheDay. Officials freeze the shadow result before entering or importing the official results. A correction after that point must leave the original comparison reproducible. The [architecture review](../designs/club-mvp-shadow-mode.md#architecture-review-independent-architecture-reviewer-2026-11-30) approved a server route for this operation.
 
 ## Options considered
 
@@ -28,6 +30,6 @@ Only a snapshot frozen before official results were loaded can establish agreeme
 - The snapshot must identify the gun time, crossing and ruling versions, confirmation, engine, and any other inputs used to calculate the result. Places follow [ADR 0002](0002-results-from-crossings.md).
 - Verify authorization, readiness, and repeatable results when a ruling or crossing changes after freeze.
 
-## Open implementation question
+## Roster preservation
 
-Confirm how to preserve the roster at freeze. Crossings and rulings already keep prior versions. Entries can still be corrected. Before building the snapshot schema, decide whether to preserve the roster inputs with the snapshot or give roster changes their own version history. The project owner can proceed with device evidence, calculator work and the offline queue while this is open.
+The project owner chose a roster copy over separate version history for live entries. Each snapshot can replay against the entry values used at freeze even after an organizer fixes a bib or changes a category. Inserting a snapshot copies the roster. The freeze route must read its scoring inputs and insert the snapshot in the same transaction and database view. [Snapshot migration](../../supabase/migrations/20261204134000_result_snapshots.sql)

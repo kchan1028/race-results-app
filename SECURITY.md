@@ -18,7 +18,9 @@ Do not open a public issue, pull request, or discussion. Use GitHub's private vu
 
 The project owner acknowledges a report within 7 days, coordinates the fix privately, and credits the reporter if they want.
 
-The [roster, staff assignment and timing tables](docs/data-model.md), including [device bindings](docs/data-model.md#timing-device-bindings) and [lap confirmations](docs/data-model.md#criterium-lap-confirmations), have row-level security enabled and API-role grants revoked. The exception is [timing writes](docs/data-model.md#timing-device-bindings): a signed-in timer can insert manual crossings and device finish reports only for the wave and device it is bound to, and can read back only its own retry IDs. Other access policies and the sign-in screen are Planned. Staff will sign in with an email one-time code ([product.md](product.md#roles-p0)). Use synthetic data for local testing.
+The [roster, staff assignment and timing tables](docs/data-model.md), including [device bindings](docs/data-model.md#timing-device-bindings) and [lap confirmations](docs/data-model.md#criterium-lap-confirmations), have row-level security enabled and API-role grants revoked. The exception is [timing writes](docs/data-model.md#timing-device-bindings): a signed-in timer can insert manual crossings and device finish reports only for the wave and device it is bound to, and can read back only its own retry IDs. Staff sign in with an emailed one-time code at `/sign-in` ([product.md](product.md#roles-p0)); the page asks Supabase not to create accounts for unknown emails. The browser uses only the publishable key.
+
+**Accepted risk (project owner, 2026-12-04):** because unknown emails are refused, the sign-in flow reveals whether an address belongs to club timing staff. Supabase Auth returns that refusal itself, so the page cannot hide it. This is accepted for the club trial. Revisit before any public launch. The hosted project keeps self sign-up turned off. Other access policies are Planned. Use synthetic data for local testing.
 
 The timing assignment query returns only the signed-in timer’s own open device assignments. It grants no direct access to the wave, event or binding tables.
 
@@ -26,8 +28,12 @@ Only an official assigned to the event can record a finish placement through the
 
 The official wave review query returns live timing and roster bibs only to officials assigned to the event.
 
+Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table.
+
 ## Security requirements the product is held to (Planned)
 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).
 - Public pages show only name, team and category; licence numbers and birth years stay private ([product.md](product.md#quality-requirements)).
 - Secrets come from the environment and are never committed ([coding guide](docs/coding-guide.md#roles-privacy-secrets-and-audit-history)).
+
+The server freeze client reads its connection string from `RACE_FREEZE_DATABASE_URL`. Keep this credential out of browser environment variables and client code. The freeze endpoint verifies the staff session and the official’s wave assignment. Its database role can call the private freeze functions.
