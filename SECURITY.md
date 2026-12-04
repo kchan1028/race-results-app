@@ -22,6 +22,8 @@ The [roster, staff assignment and timing tables](docs/data-model.md), including 
 
 The timing assignment query returns only the signed-in timer’s own open device assignments. It grants no direct access to the wave, event or binding tables.
 
+Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table.
+
 ## Security requirements the product is held to (Planned)
 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).
