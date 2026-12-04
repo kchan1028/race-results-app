@@ -22,6 +22,8 @@ The [roster, staff assignment and timing tables](docs/data-model.md), including 
 
 **Accepted risk (project owner, 2026-12-04):** because unknown emails are refused, the sign-in flow reveals whether an address belongs to club timing staff. Supabase Auth returns that refusal itself, so the page cannot hide it. This is accepted for the club trial. Revisit before any public launch. The hosted project keeps self sign-up turned off. Other access policies are Planned. Use synthetic data for local testing.
 
+The timing assignment query returns only the signed-in timer’s own open device assignments. It grants no direct access to the wave, event or binding tables.
+
 ## Security requirements the product is held to (Planned)
 
 - Role-based access for owner, organizer, timer and official, enforced in the database; the public reads only ([product.md](product.md#quality-requirements)).
