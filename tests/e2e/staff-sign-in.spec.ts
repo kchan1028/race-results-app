@@ -4,24 +4,44 @@
 // @covers src/app/globals.css
 // Staff sign-in with an email one-time code, against a fake Supabase Auth server
 // (playwright.config.ts points the app at it).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 const auth = 'http://127.0.0.1:54399/auth/v1';
 const email = 'fixture.timer@example.test';
 
+const userId = '00000000-0000-4000-8000-000000000001';
+
+// An unsigned JWT is enough: the browser client only reads its expiry.
+function accessToken() {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: userId, exp, role: 'authenticated' })}.fixture`;
+}
+
+function user() {
+  return { id: userId, aud: 'authenticated', role: 'authenticated', email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+}
+
 function session() {
   const now = Math.floor(Date.now() / 1000);
   return {
-    access_token: 'fixture-access-token', token_type: 'bearer', expires_in: 3600, expires_at: now + 3600,
-    refresh_token: 'fixture-refresh-token',
-    user: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
+    access_token: accessToken(), token_type: 'bearer', expires_in: 3600, expires_at: now + 3600,
+    refresh_token: 'fixture-refresh-token', user: user(),
   };
+}
+
+// Saving a verified session asks the Auth server who the token belongs to.
+async function answerUser(route: Route) {
+  if (!new URL(route.request().url()).pathname.endsWith('/auth/v1/user')) return false;
+  await route.fulfill({ json: user() });
+  return true;
 }
 
 async function fakeAuth(page: Page, options: { otp?: number; verify?: number; logoutOffline?: boolean; verifyOffline?: boolean; verifyJson?: unknown } = {}) {
   const { otp = 200, verify = 200, logoutOffline = false, verifyOffline = false } = options;
   const requests: { path: string; body: unknown }[] = [];
   await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
     const url = new URL(route.request().url());
     requests.push({ path: url.pathname, body: route.request().postDataJSON() });
     if (url.pathname.endsWith('/otp')) {
@@ -57,7 +77,7 @@ test('a timer signs in with an emailed code and signs out @smoke', async ({ page
   await page.getByLabel('6-digit code').fill('123456');
   await page.keyboard.press('Enter');
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
-  expect(requests.at(-1)).toMatchObject({ path: '/auth/v1/verify', body: { email, token: '123456', type: 'email' } });
+  expect(requests.find(({ path }) => path === '/auth/v1/verify')).toMatchObject({ body: { email, token: '123456', type: 'email' } });
 
   await page.reload();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
@@ -214,6 +234,7 @@ test('an expired session on this device returns to the email step', async ({ pag
   const storageKey = `sb-${new URL(auth).hostname.split('.')[0]}-auth-token`;
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify(stored)] as const);
   await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/token')) {
       await route.fulfill({ status: 400, json: { code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' } });
@@ -229,6 +250,7 @@ test('an expired session on this device returns to the email step', async ({ pag
 
 test('a code request that cannot reach the server says to check the connection', async ({ page }) => {
   await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
     if (new URL(route.request().url()).pathname.endsWith('/otp')) await route.abort('internetdisconnected');
     else await route.fulfill({ status: 404, json: {} });
   });
@@ -247,6 +269,7 @@ test('the buttons show they are working while a request is in flight', async ({ 
     held.shift()!();
   };
   await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/otp') || url.pathname.endsWith('/verify')) {
       await new Promise<void>((resolve) => held.push(resolve));
@@ -320,6 +343,7 @@ test('a rate-limited code check says to wait, not that the code failed', async (
 test('a code check that finishes after another tab signs out leaves the device signed out', async ({ page, context }) => {
   const heldVerify: (() => void)[] = [];
   await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/otp')) {
       await route.fulfill({ json: {} });
@@ -368,6 +392,7 @@ test('a code check that finishes after another tab signs out leaves the device s
 test('a failed code check stays quiet when another tab has already signed in', async ({ page, context }) => {
   const heldVerify: (() => void)[] = [];
   await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/otp')) {
       await route.fulfill({ json: {} });
@@ -408,6 +433,7 @@ test('a failed code check stays quiet when another tab has already signed in', a
 test('sign-out finishes while a code request is still in flight', async ({ page, context }) => {
   const heldOtp: (() => void)[] = [];
   await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/otp')) {
       await new Promise<void>((resolve) => heldOtp.push(resolve));
@@ -450,6 +476,7 @@ test('sign-out finishes while a code request is still in flight', async ({ page,
 test('signing out while this tab\'s code check is still running keeps the device signed out', async ({ page, context }) => {
   const heldVerify: (() => void)[] = [];
   await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/verify')) {
       await new Promise<void>((resolve) => heldVerify.push(resolve));
@@ -483,4 +510,49 @@ test('signing out while this tab\'s code check is still running keeps the device
   await page.reload();
   await expect(page.getByLabel('Email')).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('auth-token')))).toEqual([]);
+});
+
+test('a stale code check never replaces the timer who signed in after a sign-out', async ({ page, context }) => {
+  const heldVerify: (() => void)[] = [];
+  await page.route(`${auth}/**`, async (route) => {
+    if (await answerUser(route)) return;
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/verify')) {
+      await new Promise<void>((resolve) => heldVerify.push(resolve));
+      await route.fulfill({ json: session() });
+    } else {
+      await route.fulfill(path.endsWith('/logout') ? { status: 204 } : { json: {} });
+    }
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect.poll(() => heldVerify.length).toBe(1);
+
+  // Another tab signs in and out, then a second timer signs in there.
+  const other = await context.newPage();
+  await fakeAuth(other);
+  await other.goto('/sign-in');
+  for (const _ of [1, 2]) {
+    await other.getByLabel('Email').fill(email);
+    await other.getByRole('button', { name: 'Send code' }).click();
+    await other.getByLabel('6-digit code').fill('123456');
+    await other.getByRole('button', { name: 'Sign in' }).click();
+    await expect(other.getByText(`Signed in as ${email}`)).toBeVisible();
+    if (_ === 1) {
+      await other.getByRole('button', { name: 'Sign out' }).click();
+      await expect(other.getByRole('status')).toHaveText('You’re signed out.');
+    }
+  }
+  const secondSession = await other.evaluate(() =>
+    Object.entries(localStorage).find(([key]) => key.includes('auth-token'))?.[1]);
+
+  heldVerify.shift()!();
+  await expect(page.locator('[aria-busy="false"]')).toHaveCount(1);
+  await other.reload();
+  await expect(other.getByText(`Signed in as ${email}`)).toBeVisible();
+  expect(await other.evaluate(() =>
+    Object.entries(localStorage).find(([key]) => key.includes('auth-token'))?.[1])).toBe(secondSession);
 });

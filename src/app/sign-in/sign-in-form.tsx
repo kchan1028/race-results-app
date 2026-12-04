@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isAuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
-import { browserSupabase } from '../../client/supabase';
+import { browserSupabase, codeVerifierSupabase } from '../../client/supabase';
+import { signOutStaff, verifyStaffCode } from '../../client/staff-session';
 
 type Step = { name: 'loading' } | { name: 'email' } | { name: 'code'; email: string } | { name: 'signed-in'; email: string };
 
@@ -30,17 +31,13 @@ export function SignInForm() {
   // Set straight from auth events, so a request that finishes after another tab signs in can
   // tell and stay quiet.
   const signedIn = useRef(false);
-  // Counts sign-outs on this device, from any tab. A code check that started before one must not
-  // sign the device back in (project owner decision, 2026-12-04).
-  const signOuts = useRef(0);
 
   // Follow the auth client, so a sign-out in another tab or an expired session shows here too.
   useEffect(() => {
     if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       const email = session?.user.email;
       signedIn.current = Boolean(email);
-      if (event === 'SIGNED_OUT') signOuts.current += 1;
       if (email) setMessage(null);
       setStep((current) => {
         if (email) return { name: 'signed-in', email };
@@ -94,39 +91,23 @@ export function SignInForm() {
     const token = String(new FormData(event.currentTarget).get('code') ?? '').trim();
     const { email } = step;
     void run(async () => {
-      // Any sign-out on this device after the check started wins over its result.
-      const signOutsBefore = signOuts.current;
-      const { data, error } = await supabase!.auth.verifyOtp({ email, token, type: 'email' });
-      if (signOuts.current !== signOutsBefore) {
-        // Supabase saves the verified session before verifyOtp returns, so other tabs may see it
-        // briefly. Clear it at once; the device ends signed out (browser test). Stopping the save
-        // itself would mean replacing Supabase's session storage. Known gap, accepted by the project
-        // owner for the club trial: if another timer signs in during that window, both end signed
-        // out (issue #57).
-        if (data.session) await supabase!.auth.signOut({ scope: 'local' });
-        return;
-      }
-      if (error || !data.session) {
+      const result = await verifyStaffCode(supabase!, codeVerifierSupabase()!, email, token);
+      // A sign-out after the check began wins, and its own tab reports it.
+      if ('superseded' in result) return;
+      if ('error' in result) {
         if (signedIn.current) return;
-        setMessage({ kind: 'error', text: failureText(error, codeFailed) });
+        setMessage({ kind: 'error', text: failureText(result.error, codeFailed) });
         return;
       }
-      setStep({ name: 'signed-in', email: data.session.user.email ?? email });
+      setStep({ name: 'signed-in', email: result.session.user.email ?? email });
     });
   }
 
   function signOut() {
-    signOuts.current += 1;
     setSigningOut(true);
     setMessage(null);
     void (async () => {
-      // A local sign-out clears this device even when the server can't be reached: supabase-js
-      // 2.119.2 removes the stored session before it sends the logout request (auth-js
-      // GoTrueClient _signOut). Trust what is still stored, not the response, so a shared device
-      // is never told it is signed out wrongly. The offline sign-out browser test covers this.
-      await supabase!.auth.signOut({ scope: 'local' });
-      const { data } = await supabase!.auth.getSession();
-      if (data.session) {
+      if (!(await signOutStaff(supabase!))) {
         setMessage({ kind: 'error', text: 'Sign-out didn’t finish, so you’re still signed in. Check the connection and try again.' });
         return;
       }
