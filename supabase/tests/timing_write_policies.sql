@@ -96,7 +96,26 @@ declare
   judged_crossing uuid := current_setting('fixture.judged_crossing')::uuid;
   report uuid := gen_random_uuid();
 begin
+  perform set_config('request.jwt.claims', '{}', true);
+  if exists (select from public.list_my_timing_assignments()) then
+    raise exception 'A caller without an account must see no timing assignments';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', other_timer)::text, true);
+  if (select count(*) from public.list_my_timing_assignments()) <> 1
+    or not exists (
+      select from public.list_my_timing_assignments() as assignment
+      where assignment.race_id = wave and assignment.device_id = other_phone
+        and assignment.event_name = 'Fixture Road Race' and assignment.wave_name = 'Fixture wave'
+        and assignment.active_from_ms = 1901808005000
+    ) then
+    raise exception 'The timer must see exactly their current wave and device';
+  end if;
+
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
+  if exists (select from public.list_my_timing_assignments()) then
+    raise exception 'The timer must see neither a closed assignment nor another timer''s assignment';
+  end if;
 
   -- A retry with the same client ID is ignored, as the sender's upsert expects.
   for attempt in 1..2 loop
@@ -314,6 +333,7 @@ begin
     where has_schema_privilege(role_name, 'timing_private', 'usage')
       or has_function_privilege(role_name, 'timing_private.is_bound_timing_operator(uuid, uuid, uuid)', 'execute')
       or has_function_privilege(role_name, 'timing_private.revises_same_device_crossing(uuid, uuid, integer, uuid)', 'execute')
+      or has_function_privilege(role_name, 'public.list_my_timing_assignments()', 'execute')
       or has_any_column_privilege(role_name, 'public.crossings', 'insert')
       or has_any_column_privilege(role_name, 'public.device_wave_events', 'insert')
   ) then
