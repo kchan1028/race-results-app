@@ -17,6 +17,11 @@ const { startSignedInTimingSync } = await import(
 const session = { user: { id: 'timer' } };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+// Queued crossings belong to 'timer' unless the client ID names another writer ('writer:id').
+const queuedWrite = (clientId) => ({
+  clientId, kind: 'crossing', payload: { operatorId: clientId.includes(':') ? clientId.split(':')[0] : 'timer' },
+});
+
 // The fake outbox holds two queued writes; send() stands in for the server.
 function harness({ send = async () => {}, pendingError } = {}) {
   const auth = { listener: null, unsubscribed: false };
@@ -30,7 +35,7 @@ function harness({ send = async () => {}, pendingError } = {}) {
   const outbox = {
     async pending() {
       if (pendingError) throw pendingError;
-      return queue.map((clientId) => ({ clientId }));
+      return queue.map(queuedWrite);
     },
     async removeAcknowledged(clientId) { queue.splice(queue.indexOf(clientId), 1); },
   };
@@ -107,21 +112,43 @@ function heldSends() {
   };
 }
 
-test('an account switch waits for the running flush and never resends its write', async () => {
+test('an account switch sends only the new account\'s writes and keeps the rest queued', async () => {
   const held = heldSends();
   let account = 'timer';
   const bySession = [];
-  const { auth, queue, statuses } = harness({
+  const { auth, queue, statuses, timing } = harness({
     send: (write) => { bySession.push([account, write.clientId]); return held.send(); },
   });
+  queue.push('next-timer:third');
   auth.listener('INITIAL_SESSION', session);
   await settle();
   account = 'next-timer';
   auth.listener('SIGNED_IN', { user: { id: account } });
   await held.releaseAll();
-  assert.deepEqual(bySession, [['timer', 'first'], ['next-timer', 'second']]);
-  assert.deepEqual(queue, []);
+  assert.deepEqual(bySession, [['timer', 'first'], ['next-timer', 'next-timer:third']]);
+  assert.deepEqual(queue, ['second']);
   assert.deepEqual(statuses, [{ status: 'complete', acknowledged: 1 }]);
+
+  account = 'timer';
+  auth.listener('SIGNED_IN', session);
+  await settle();
+  await held.releaseAll();
+  assert.deepEqual(queue, []);
+  assert.deepEqual(await timing.flush(), { status: 'complete', acknowledged: 0 });
+});
+
+test('a manual flush interrupted by an account switch reports the account change', async () => {
+  const held = heldSends();
+  const { auth, connection, timing } = harness({ send: held.send });
+  connection.navigator.onLine = false;
+  auth.listener('INITIAL_SESSION', session);
+  await settle();
+  connection.navigator.onLine = true;
+  const running = timing.flush();
+  await settle();
+  auth.listener('SIGNED_IN', { user: { id: 'next-timer' } });
+  await held.releaseAll();
+  assert.deepEqual(await running, { status: 'account-changed' });
 });
 
 test('a token refresh for the same account does not interrupt the running flush', async () => {
@@ -175,7 +202,7 @@ test('a throwing status listener does not stop later flushes', async () => {
   connection.navigator = { onLine: true };
   const queue = ['first'];
   const outbox = {
-    async pending() { return queue.map((clientId) => ({ clientId })); },
+    async pending() { return queue.map(queuedWrite); },
     async removeAcknowledged(clientId) { queue.splice(queue.indexOf(clientId), 1); },
   };
   let throwOnce = true;

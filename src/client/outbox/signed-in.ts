@@ -1,3 +1,4 @@
+import type { TimingWrite } from './index';
 import { createTimingSync, type TimingSyncResult } from './sync';
 
 type TimingSession = { user: { id: string } } | null;
@@ -19,11 +20,17 @@ export type SignedInSyncStatus =
   | { status: 'signed-out' }
   | { status: 'offline' }
   | { status: 'stopped' }
+  | { status: 'account-changed' }
   | { status: 'failed'; error: unknown };
 
 // Sends queued timing writes only while a timer is signed in and the device is online. The
 // database refuses writes without a session, so sending them would only block the queue.
-export function startSignedInTimingSync<Write extends { clientId: string }>({
+// The account a queued write belongs to. The database accepts it only from that account.
+function writerOf({ kind, payload }: TimingWrite): unknown {
+  return kind === 'crossing' ? payload.operatorId : payload.enteredBy;
+}
+
+export function startSignedInTimingSync<Write extends TimingWrite>({
   auth,
   outbox,
   send,
@@ -41,9 +48,16 @@ export function startSignedInTimingSync<Write extends { clientId: string }>({
   let flushAccount: string | null = null;
   const paused = new Error('Timing sync paused');
 
+  // Each flush sends only the signed-in account's writes. Another timer's writes on this device
+  // wait in the queue until that timer signs in again, so none are refused or misattributed.
+  const accountOutbox = {
+    pending: async () => (await outbox.pending()).filter((write) => writerOf(write) === flushAccount),
+    removeAcknowledged: (clientId: string) => outbox.removeAcknowledged(clientId),
+  };
+
   // Every send rechecks the account and the connection, so a flush stops before its next write
   // when the timer signs out, another account signs in, or the device goes offline.
-  const sync = createTimingSync(outbox, (write: Write) => {
+  const sync = createTimingSync(accountOutbox, (write: Write) => {
     if (stopped || flushAccount !== account || !connection.navigator.onLine) return Promise.reject(paused);
     return send(write);
   });
@@ -63,7 +77,10 @@ export function startSignedInTimingSync<Write extends { clientId: string }>({
         status = { status: 'failed', error };
       }
       if (status.status === 'blocked' && status.error === paused) {
-        status = account === null ? { status: 'signed-out' } : { status: 'offline' };
+        status = stopped ? { status: 'stopped' }
+          : account === null ? { status: 'signed-out' }
+          : flushAccount !== account ? { status: 'account-changed' }
+          : { status: 'offline' };
       }
       // A later flush for the new account reports its own result.
       if (flushAccount !== account) return status;
