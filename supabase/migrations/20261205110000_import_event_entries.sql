@@ -42,7 +42,6 @@ declare
   v_category uuid;
   v_rider uuid;
   v_matches integer;
-  v_rider_changed integer;
   existing public.entries%rowtype;
   added integer := 0;
   updated integer := 0;
@@ -72,6 +71,9 @@ begin
       and (item->>'birthYear' !~ '^[0-9]{4}$' or (item->>'birthYear')::integer not between 1900 and 2100) then
       raise exception 'Row %: the birth year is not a four-digit year', row_no using errcode = '22023';
     end if;
+    if btrim(coalesce(item->>'name', '')) = '' then
+      raise exception 'Row % has no rider name', row_no using errcode = '22023';
+    end if;
   end loop;
 
   -- A repeated bib or licence in one file would silently overwrite an earlier row.
@@ -92,7 +94,19 @@ begin
     raise exception 'A licence number appears more than once in the file' using errcode = '22023';
   end if;
 
-  -- Lock every rider this file can touch, in id order, so concurrent imports never deadlock.
+  -- Create riders for new licences first, in licence order, so two imports adding the same new
+  -- licences wait on each other in the same order instead of deadlocking.
+  insert into public.riders (name, licence_number, birth_year)
+  select btrim(value->>'name'), licence, (value->>'birthYear')::smallint
+  from (
+    select value, regexp_replace(value->>'licence', '^[[:space:]]+|[[:space:]]+$', '', 'g') as licence
+    from jsonb_array_elements(rows)
+    where coalesce(btrim(value->>'licence'), '') <> ''
+  ) as licensed
+  order by lower(licence)
+  on conflict ((lower(licence_number))) where licence_number is not null do nothing;
+
+  -- Then lock every rider this file can touch, in id order, so concurrent imports never deadlock.
   perform from public.riders as rider
   where lower(rider.licence_number) in (
       select lower(regexp_replace(value->>'licence', '^[[:space:]]+|[[:space:]]+$', '', 'g'))
@@ -118,10 +132,6 @@ begin
     if v_bib is null then
       raise exception 'Row % has no bib. Add bibs to the file; automatic bib assignment is Planned.', row_no using errcode = '22023';
     end if;
-    if v_name = '' then
-      raise exception 'Row % has no rider name', row_no using errcode = '22023';
-    end if;
-
     select count(*), min(category.race_id::text)::uuid, min(category.id::text)::uuid
     into v_matches, v_race, v_category
     from public.categories as category
@@ -145,17 +155,14 @@ begin
       v_rider := existing.rider_id;
     end if;
 
-    v_rider_changed := 0;
     if v_rider is null then
       insert into public.riders (name, licence_number, birth_year)
       values (v_name, v_licence, v_birth_year)
       returning id into v_rider;
     else
       -- A rider shared with another event keeps their details; this organizer may only edit
-      -- riders entered in no other event. The count reflects the requested change either way, so
-      -- it never reveals whether a rider is entered elsewhere.
-      select count(*) into v_rider_changed from public.riders
-      where id = v_rider and (name, birth_year) is distinct from (v_name, coalesce(v_birth_year, birth_year));
+      -- riders entered in no other event. Counts cover entries only, so they never reveal a
+      -- rider's stored details or whether the rider is entered elsewhere.
       update public.riders
       set name = v_name, birth_year = coalesce(v_birth_year, birth_year)
       where id = v_rider
@@ -170,14 +177,17 @@ begin
         added := added + 1;
       elsif (existing.race_id, existing.category_id, existing.rider_id, existing.team)
         is not distinct from (v_race, v_category, v_rider, v_team) then
-        if v_rider_changed > 0 then updated := updated + 1; else unchanged := unchanged + 1; end if;
+        unchanged := unchanged + 1;
       else
         if existing.rider_id <> v_rider or existing.race_id <> v_race then
-          -- Hold off new crossings for this wave and bib only, until this transaction ends.
-          perform pg_advisory_xact_lock(hashtextextended('crossing_bib:' || existing.race_id::text || ':' || v_bib::text, 0));
+          -- Hold off new crossings for this bib in the source and destination waves only, locked
+          -- in a fixed order, until this transaction ends.
+          perform pg_advisory_xact_lock(hashtextextended('crossing_bib:' || wave::text || ':' || v_bib::text, 0))
+          from unnest(array[existing.race_id, v_race]) as wave
+          group by wave order by wave::text;
         end if;
         if (existing.rider_id <> v_rider or existing.race_id <> v_race)
-          and exists (select from public.crossings where race_id = existing.race_id and bib = v_bib) then
+          and exists (select from public.crossings where race_id in (existing.race_id, v_race) and bib = v_bib) then
           raise exception 'Row %: bib % already has crossings. Swap bibs with a logged change instead of re-importing.', row_no, v_bib
             using errcode = '55000';
         end if;

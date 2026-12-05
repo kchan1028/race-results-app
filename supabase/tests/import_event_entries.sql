@@ -176,6 +176,26 @@ begin
 end
 $$;
 
+-- Bib 102 has an unassigned crossing in wave A, so it cannot move there from wave B.
+reset role;
+insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+  clock_offset_ms, source, state, device_id, operator_id)
+values (gen_random_uuid(), 1, gen_random_uuid(), current_setting('fixture.wave_a')::uuid, 102, 1901809900000,
+  1901809900000, 0, 'manual', 'accepted', gen_random_uuid(), gen_random_uuid());
+set local role authenticated;
+do $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.organizer'))::text, true);
+  begin
+    perform public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
+      {"row": 2, "bib": 102, "name": "Ben Rider", "team": "New Team", "category": "Women 1/2/3"}
+    ]');
+    raise exception 'Moved a bib into a wave that already has crossings for it';
+  exception when object_not_in_prerequisite_state then null;
+  end;
+end
+$$;
+
 -- A rider entered in another event keeps their details when this event imports them.
 reset role;
 do $$
@@ -200,10 +220,10 @@ begin
   perform public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
     {"row": 2, "bib": 120, "name": "Renamed Rider", "category": "Men 4/5", "licence": "s500005", "birthYear": 1999}
   ]');
-  -- The counts don't reveal that the rider is entered elsewhere: a differing name still counts as updated.
+  -- Counts cover entries only, so a differing name reveals nothing about the shared rider.
   if public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
-    {"row": 2, "bib": 120, "name": "Renamed Again", "category": "Men 4/5", "licence": "s500005"}
-  ]') <> '{"added": 0, "updated": 1, "unchanged": 0}' then
+    {"row": 2, "bib": 120, "name": "Renamed Again", "category": "Men 4/5", "licence": "s500005", "birthYear": 1981}
+  ]') <> '{"added": 0, "updated": 0, "unchanged": 1}' then
     raise exception 'Counts must not depend on other events'' entries';
   end if;
 end
