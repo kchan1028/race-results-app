@@ -64,11 +64,22 @@ begin
   -- Imports for one event run one at a time.
   perform pg_advisory_xact_lock(hashtextextended('import_event_entries:' || target_event::text, 0));
 
+  -- Check again after waiting, and hold the assignment so it can't be revoked mid-import.
+  perform from public.event_staff_assignments
+  where event_id = target_event and user_id = (select auth.uid()) and role = 'organizer'
+  for share;
+  if not found then
+    raise exception 'Only an organizer of this event can import riders' using errcode = '42501';
+  end if;
+
   -- Check number formats first so each error names its spreadsheet row.
   for item in select value from jsonb_array_elements(rows) loop
     row_no := (item->>'row')::integer;
-    if item->>'bib' is not null and item->>'bib' !~ '^[[:space:]]*[0-9]{1,9}[[:space:]]*$' then
-      raise exception 'Row %: the bib is not a whole number', row_no using errcode = '22023';
+    if item->>'bib' is not null and (
+      item->>'bib' !~ '^[[:space:]]*[0-9]{1,10}[[:space:]]*$'
+      or btrim(item->>'bib')::numeric not between 1 and 2147483647
+    ) then
+      raise exception 'Row %: the bib must be a whole number from 1 to 2147483647', row_no using errcode = '22023';
     end if;
     if item->>'birthYear' is not null
       and (item->>'birthYear' !~ '^[0-9]{4}$' or (item->>'birthYear')::integer not between 1900 and 2100) then
@@ -173,7 +184,13 @@ begin
     select * into existing from public.entries where event_id = target_event and bib = v_bib for update;
 
     v_rider := null;
-    if v_licence is not null then
+    if v_licence is not null and existing.id is not null and exists (
+      select from public.riders where id = existing.rider_id and lower(licence_number) = lower(v_licence)
+    ) then
+      -- Same bib, same licence: keep the rider already on the entry, even one without an
+      -- organization, and leave a shared rider's details alone.
+      v_rider := existing.rider_id;
+    elsif v_licence is not null then
       -- Already locked above, so another event's import can't add an entry unseen meanwhile.
       -- Licences match only within this event's organization.
       select id into v_rider from public.riders

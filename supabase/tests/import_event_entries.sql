@@ -127,7 +127,13 @@ begin
     ]');
     raise exception 'Imported a bib that is not a number';
   exception when invalid_parameter_value then
-    if sqlerrm <> 'Row 3: the bib is not a whole number' then raise; end if;
+    if sqlerrm <> 'Row 3: the bib must be a whole number from 1 to 2147483647' then raise; end if;
+  end;
+  begin
+    perform public.import_event_entries(road_day, '[{"row": 5, "bib": 0, "name": "Zed Rider", "category": "Men 4/5"}]');
+    raise exception 'Imported bib 0';
+  exception when invalid_parameter_value then
+    if sqlerrm not like 'Row 5:%' then raise; end if;
   end;
   begin
     perform public.import_event_entries(road_day, '[{"row": 4, "bib": 131, "name": "Ned Rider", "category": "Men 4/5", "birthYear": "1850"}]');
@@ -275,6 +281,31 @@ begin
   end if;
 end
 $$;
+
+-- A rider without an organization (from before rider scoping) keeps their entry on re-import.
+reset role;
+do $$
+declare
+  legacy uuid;
+begin
+  insert into public.riders (name, licence_number) values ('Legacy Rider', 'Y800008') returning id into legacy;
+  insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+  select current_setting('fixture.road_day')::uuid, category.race_id, category.id, legacy, 150
+  from public.categories as category where category.name = 'Men 4/5';
+end
+$$;
+set local role authenticated;
+do $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.organizer'))::text, true);
+  if public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
+    {"row": 2, "bib": 150, "name": "Legacy Rider", "category": "Men 4/5", "licence": "y800008"}
+  ]') <> '{"added": 0, "updated": 0, "unchanged": 1}' then
+    raise exception 'Re-importing a rider without an organization must keep the entry unchanged';
+  end if;
+end
+$$;
+reset role;
 
 -- Crossing writes take the shared (wave, bib) lock that bib moves take exclusively.
 do $$
