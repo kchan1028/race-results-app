@@ -1,0 +1,14 @@
+.controls select,
+.controls button {
+  min-inline-size: 0;
+  min-block-size: var(--target-console);
+}
+
+.controls select {
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  padding-inline: var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}

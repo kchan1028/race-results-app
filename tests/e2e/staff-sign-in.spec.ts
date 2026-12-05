@@ -198,7 +198,7 @@ test('the home page opens staff sign-in @smoke', async ({ page }) => {
   await page.getByRole('link', { name: 'Staff sign-in' }).click();
   await expect(page).toHaveTitle('Staff sign-in · Race Results App');
   await expect(page.getByRole('heading', { level: 1, name: 'Staff sign-in' })).toBeVisible();
-  await expect(page.getByText('For timers and officials. We email you a 6‑digit code. There is no password.')).toBeVisible();
+  await expect(page.getByText('For starters, timers and officials. We email you a 6‑digit code. There is no password.')).toBeVisible();
   await expect(page.getByLabel('Email')).toBeVisible();
 });
 
