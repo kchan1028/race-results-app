@@ -217,3 +217,12 @@ test('a slow failing read never replaces a later preview', async ({ page }) => {
   await expect(page.getByRole('main')).not.toContainText('Slow Rider');
   await expect(page.getByRole('main')).not.toContainText('Row 9');
 });
+
+test('a long value in a problem message wraps instead of widening the page', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/admin/import');
+  const licence = 'L'.repeat(120);
+  await choose(page, 'long.csv', `Name,Category,License Number\nAna,W,${licence}\nBen,W,${licence}\n`);
+  await expect(page.getByRole('listitem')).toContainText('repeats licence');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
