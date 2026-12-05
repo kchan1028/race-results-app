@@ -196,7 +196,8 @@ begin
       select from public.riders where id = existing.rider_id and lower(licence_number) = lower(v_licence)
     ) then
       -- Same bib, same licence: keep the rider already on the entry, even one without an
-      -- organization, and leave a shared rider's details alone.
+      -- organization, and leave a shared rider's details alone. Comparing licences on a bib in
+      -- this event reveals nothing new: the event's organizer manages its entries' licences.
       v_rider := existing.rider_id;
     elsif v_licence is not null then
       -- Already locked above, so another event's import can't add an entry unseen meanwhile.
