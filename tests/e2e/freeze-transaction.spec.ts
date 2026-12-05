@@ -127,6 +127,23 @@ test.describe('freeze transaction', () => {
     expect(observed.visibleNext).toBe('Fia');
   });
 
+  test('a freeze connection lost between queries is replaced and is not reported as an idle close @smoke', () => {
+    const observed = runScenario('dropped-connection', databaseUrl);
+    expect(observed.message).toBe('connection dropped');
+    expect(observed.rolledBack).toBe(true);
+    expect(observed.replacedConnection).toBe(true);
+    expect(observed.reportedAsIdleClose).toBe(false);
+    expect(observed.next).toBe('Fia');
+  });
+
+  test('a reused freeze connection does not collect extra error listeners', () => {
+    const observed = runScenario('reused-connection-listeners', databaseUrl);
+    expect(observed.reused).toBe(true);
+    expect(observed.listenersFirst).toBeGreaterThan(0);
+    expect(observed.listenersSecond).toBe(observed.listenersFirst);
+    expect(observed.listenersThird).toBe(observed.listenersFirst);
+  });
+
   test('an idle freeze connection that closes is reported and the next freeze commits', () => {
     const observed = runScenario('idle-connection-closed', databaseUrl);
     expect(observed.logged).toBe(true);

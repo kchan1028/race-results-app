@@ -184,7 +184,7 @@ Individual results stay in the pull request or a linked report. Every pull reque
 
 ## Freeze transaction
 
-The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
+The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse. It also checks that losing a checked-out connection between queries leaves the next freeze able to commit.
 
 The freeze access SQL test verifies that API accounts cannot execute private freeze functions and that the server role lacks direct table access. The endpoint rehearsal checks authentication, stale review, snapshot replay after a live roster edit, and a missing device report.
 
