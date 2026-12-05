@@ -1,0 +1,134 @@
+-- Registration import for an event's organizer (club design step 6, T18). One call is one
+-- transaction: any problem raises with its spreadsheet row and nothing is written. Riders match
+-- on licence; entries on (event, bib). A missing licence never matches another rider. A bib that
+-- already has crossings is never moved to another rider or wave here.
+create function public.import_event_entries(target_event uuid, rows jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  item jsonb;
+  row_no integer;
+  v_bib integer;
+  v_name text;
+  v_team text;
+  v_category_name text;
+  v_licence text;
+  v_birth_year smallint;
+  v_race uuid;
+  v_category uuid;
+  v_rider uuid;
+  v_matches integer;
+  v_rider_changed integer;
+  existing public.entries%rowtype;
+  added integer := 0;
+  updated integer := 0;
+  unchanged integer := 0;
+  duplicate text;
+begin
+  if not exists (
+    select from public.event_staff_assignments
+    where event_id = target_event and user_id = (select auth.uid()) and role = 'organizer'
+  ) then
+    raise exception 'Only an organizer of this event can import riders' using errcode = '42501';
+  end if;
+  if jsonb_typeof(rows) is distinct from 'array' then
+    raise exception 'Import rows must be a list' using errcode = '22023';
+  end if;
+
+  -- A repeated bib or licence in one file would silently overwrite an earlier row.
+  select item_bib into duplicate
+  from (select value->>'bib' as item_bib from jsonb_array_elements(rows)) as bibs
+  where item_bib is not null group by item_bib having count(*) > 1 limit 1;
+  if duplicate is not null then
+    raise exception 'Bib % appears more than once in the file', duplicate using errcode = '22023';
+  end if;
+  select item_licence into duplicate
+  from (select lower(btrim(value->>'licence')) as item_licence from jsonb_array_elements(rows)) as licences
+  where coalesce(item_licence, '') <> '' group by item_licence having count(*) > 1 limit 1;
+  if duplicate is not null then
+    raise exception 'A licence number appears more than once in the file' using errcode = '22023';
+  end if;
+
+  for item in select value from jsonb_array_elements(rows) loop
+    row_no := (item->>'row')::integer;
+    v_bib := (item->>'bib')::integer;
+    v_name := btrim(coalesce(item->>'name', ''));
+    v_team := nullif(btrim(coalesce(item->>'team', '')), '');
+    v_category_name := btrim(coalesce(item->>'category', ''));
+    v_licence := nullif(regexp_replace(coalesce(item->>'licence', ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'), '');
+    v_birth_year := (item->>'birthYear')::smallint;
+
+    if v_bib is null then
+      raise exception 'Row % has no bib. Add bibs to the file; automatic bib assignment is Planned.', row_no using errcode = '22023';
+    end if;
+    if v_name = '' then
+      raise exception 'Row % has no rider name', row_no using errcode = '22023';
+    end if;
+
+    select count(*), min(category.race_id::text)::uuid, min(category.id::text)::uuid
+    into v_matches, v_race, v_category
+    from public.categories as category
+    join public.races as wave on wave.id = category.race_id
+    where wave.event_id = target_event and lower(category.name) = lower(v_category_name);
+    if v_matches = 0 then
+      raise exception 'Row %: category "%" is not set up for this event', row_no, v_category_name using errcode = '22023';
+    elsif v_matches > 1 then
+      raise exception 'Row %: category "%" is in more than one wave', row_no, v_category_name using errcode = '22023';
+    end if;
+
+    select * into existing from public.entries where event_id = target_event and bib = v_bib;
+
+    v_rider := null;
+    if v_licence is not null then
+      select id into v_rider from public.riders where lower(licence_number) = lower(v_licence);
+    elsif existing.id is not null
+      and (select licence_number from public.riders where id = existing.rider_id) is null then
+      -- Same bib, still no licence: treat it as the same rider and refresh the details.
+      v_rider := existing.rider_id;
+    end if;
+
+    v_rider_changed := 0;
+    if v_rider is null then
+      insert into public.riders (name, licence_number, birth_year)
+      values (v_name, v_licence, v_birth_year)
+      returning id into v_rider;
+    else
+      update public.riders
+      set name = v_name, birth_year = coalesce(v_birth_year, birth_year)
+      where id = v_rider and (name, birth_year) is distinct from (v_name, coalesce(v_birth_year, birth_year));
+      get diagnostics v_rider_changed = row_count;
+    end if;
+
+    begin
+      if existing.id is null then
+        insert into public.entries (event_id, race_id, category_id, rider_id, bib, team)
+        values (target_event, v_race, v_category, v_rider, v_bib, v_team);
+        added := added + 1;
+      elsif (existing.race_id, existing.category_id, existing.rider_id, existing.team)
+        is not distinct from (v_race, v_category, v_rider, v_team) then
+        if v_rider_changed > 0 then updated := updated + 1; else unchanged := unchanged + 1; end if;
+      else
+        if (existing.rider_id <> v_rider or existing.race_id <> v_race)
+          and exists (select from public.crossings where race_id = existing.race_id and bib = v_bib) then
+          raise exception 'Row %: bib % already has crossings. Swap bibs with a logged change instead of re-importing.', row_no, v_bib
+            using errcode = '55000';
+        end if;
+        update public.entries
+        set race_id = v_race, category_id = v_category, rider_id = v_rider, team = v_team
+        where id = existing.id;
+        updated := updated + 1;
+      end if;
+    exception when unique_violation then
+      raise exception 'Row %: this rider is already entered in that wave under another bib', row_no using errcode = '23505';
+    end;
+  end loop;
+
+  return jsonb_build_object('added', added, 'updated', updated, 'unchanged', unchanged);
+end;
+$$;
+
+revoke all on function public.import_event_entries(uuid, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.import_event_entries(uuid, jsonb) to authenticated;

@@ -15,6 +15,16 @@ IDs default to generated UUIDs. Foreign keys prevent deleting a referenced paren
 
 The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) and [database test](../supabase/tests/race_roster.sql) are the source for these constraints.
 
+## Registration import
+
+The [import function](../supabase/migrations/20261205110000_import_event_entries.sql) `import_event_entries(event, rows)` saves a previewed registration file for one event. Only a signed-in organizer of that event can call it, and it returns only the added, updated and unchanged counts.
+
+- One call is one transaction. A problem in any row raises an error naming that row, and nothing is written.
+- Riders match on licence number, ignoring case and surrounding whitespace. A row without a licence keeps the existing rider on its bib only if that rider has no licence either. Otherwise it creates a new rider.
+- Entries match on event and bib. A category name must match exactly one category among the event's waves.
+- A bib or licence repeated in the file, a missing bib or name, and an unknown or ambiguous category are refused.
+- A bib that already has crossings cannot move to another rider or wave by import. That needs a logged swap (Planned).
+
 ## Event staff assignments
 
 The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in and timing-write policies are Planned. The [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql) adds the organizer role for importing registrations. Its access rules are Planned.

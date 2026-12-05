@@ -1,0 +1,181 @@
+begin;
+
+-- All riders, licences and accounts below are fictional.
+do $$
+declare
+  club uuid;
+  road_day uuid;
+  other_day uuid;
+  wave_a uuid;
+  wave_b uuid;
+  organizer uuid := gen_random_uuid();
+  timer uuid := gen_random_uuid();
+  other_organizer uuid := gen_random_uuid();
+begin
+  insert into auth.users (id) values (organizer), (timer), (other_organizer);
+  insert into public.organizations (name) values ('Fixture Club') returning id into club;
+  insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+  values (club, 'Fixture Road Race', '2030-04-06', 'Fixture Park', 'America/Los_Angeles', 'road')
+  returning id into road_day;
+  insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+  values (club, 'Fixture Criterium', '2030-04-07', 'Fixture Streets', 'America/Los_Angeles', 'criterium')
+  returning id into other_day;
+  insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+  values (road_day, 'Wave A', 1901808000000, 3) returning id into wave_a;
+  insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+  values (road_day, 'Wave B', 1901809000000, 3) returning id into wave_b;
+  insert into public.categories (race_id, name) values
+    (wave_a, 'Women 1/2/3'), (wave_b, 'Men 4/5'), (wave_a, 'Juniors'), (wave_b, 'Juniors');
+  insert into public.event_staff_assignments (event_id, user_id, role) values
+    (road_day, organizer, 'organizer'), (road_day, timer, 'timer'), (other_day, other_organizer, 'organizer');
+
+  perform set_config('fixture.road_day', road_day::text, true);
+  perform set_config('fixture.wave_a', wave_a::text, true);
+  perform set_config('fixture.organizer', organizer::text, true);
+  perform set_config('fixture.timer', timer::text, true);
+  perform set_config('fixture.other_organizer', other_organizer::text, true);
+end
+$$;
+
+set local role authenticated;
+
+do $$
+declare
+  road_day uuid := current_setting('fixture.road_day')::uuid;
+  file jsonb := '[
+    {"row": 2, "bib": 101, "name": "Ana Rider", "team": "Fixture Team", "category": "Women 1/2/3", "licence": " F100001 ", "birthYear": 1990},
+    {"row": 3, "bib": 102, "name": "Ben Rider", "team": null, "category": "men 4/5", "licence": null, "birthYear": null}
+  ]';
+  result jsonb;
+begin
+  -- Only an organizer of this event may import.
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.timer'))::text, true);
+  begin
+    perform public.import_event_entries(road_day, file);
+    raise exception 'A timer imported riders';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.other_organizer'))::text, true);
+  begin
+    perform public.import_event_entries(road_day, file);
+    raise exception 'Another event''s organizer imported riders';
+  exception when insufficient_privilege then null;
+  end;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.organizer'))::text, true);
+  result := public.import_event_entries(road_day, file);
+  if result <> '{"added": 2, "updated": 0, "unchanged": 0}' then
+    raise exception 'First import should add both riders, got %', result;
+  end if;
+
+  -- Re-running the same file changes nothing.
+  result := public.import_event_entries(road_day, file);
+  if result <> '{"added": 0, "updated": 0, "unchanged": 2}' then
+    raise exception 'A re-run should change nothing, got %', result;
+  end if;
+
+  -- The blank-licence row keeps its rider by bib; a changed team updates the entry.
+  result := public.import_event_entries(road_day, '[
+    {"row": 2, "bib": 102, "name": "Ben Rider", "team": "New Team", "category": "Men 4/5", "licence": null, "birthYear": 1985}
+  ]');
+  if result <> '{"added": 0, "updated": 1, "unchanged": 0}' then
+    raise exception 'Updating a blank-licence row should update one entry, got %', result;
+  end if;
+
+  -- Problems in any row stop the whole import.
+  begin
+    perform public.import_event_entries(road_day, '[
+      {"row": 2, "bib": 103, "name": "Cy Rider", "category": "Women 1/2/3"},
+      {"row": 3, "bib": 104, "name": "Dee Rider", "category": "Juniors"}
+    ]');
+    raise exception 'Imported a category that is in two waves';
+  exception when invalid_parameter_value then
+    if sqlerrm not like 'Row 3:%more than one wave' then raise; end if;
+  end;
+  begin
+    perform public.import_event_entries(road_day, '[{"row": 2, "bib": 105, "name": "Eve Rider", "category": "Elite"}]');
+    raise exception 'Imported an unknown category';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.import_event_entries(road_day, '[
+      {"row": 2, "bib": 106, "name": "Fay Rider", "category": "Women 1/2/3"},
+      {"row": 3, "bib": 106, "name": "Gus Rider", "category": "Men 4/5"}
+    ]');
+    raise exception 'Imported the same bib twice from one file';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.import_event_entries(road_day, '[
+      {"row": 2, "bib": 107, "name": "Hal Rider", "category": "Men 4/5", "licence": "F200002"},
+      {"row": 3, "bib": 108, "name": "Ivy Rider", "category": "Men 4/5", "licence": "f200002"}
+    ]');
+    raise exception 'Imported the same licence twice from one file';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.import_event_entries(road_day, '[{"row": 2, "name": "Jo Rider", "category": "Men 4/5"}]');
+    raise exception 'Imported a row with no bib';
+  exception when invalid_parameter_value then null;
+  end;
+end
+$$;
+
+reset role;
+
+do $$
+declare
+  road_day uuid := current_setting('fixture.road_day')::uuid;
+  wave_a uuid := current_setting('fixture.wave_a')::uuid;
+begin
+  if (select count(*) from public.entries where event_id = road_day) <> 2
+    or exists (select from public.entries where event_id = road_day and bib in (103, 104, 105, 106, 107, 108))
+    or (select count(*) from public.riders) <> 2 then
+    raise exception 'A failed import must write nothing';
+  end if;
+  if (select licence_number from public.riders where name = 'Ana Rider') <> 'F100001'
+    or (select birth_year from public.riders where name = 'Ben Rider') <> 1985 then
+    raise exception 'Licences must be stored trimmed and blank-licence riders refreshed';
+  end if;
+
+  -- Bib 101 now has a crossing, so it cannot move to another rider.
+  insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+    clock_offset_ms, source, state, device_id, operator_id)
+  values (gen_random_uuid(), 1, gen_random_uuid(), wave_a, 101, 1901809800000, 1901809800000, 0, 'manual',
+    'accepted', gen_random_uuid(), gen_random_uuid());
+end
+$$;
+
+set local role authenticated;
+
+do $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.organizer'))::text, true);
+  begin
+    perform public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
+      {"row": 2, "bib": 101, "name": "Kim Rider", "category": "Women 1/2/3", "licence": "F300003"}
+    ]');
+    raise exception 'Moved a bib with crossings to another rider';
+  exception when object_not_in_prerequisite_state then null;
+  end;
+end
+$$;
+
+reset role;
+
+do $$
+begin
+  if (select r.name from public.entries e join public.riders r on r.id = e.rider_id
+      where e.event_id = current_setting('fixture.road_day')::uuid and e.bib = 101) <> 'Ana Rider' then
+    raise exception 'Bib 101 must stay with its original rider';
+  end if;
+  if exists (
+    select from (values ('anon'), ('service_role')) as roles(role_name)
+    where has_function_privilege(role_name, 'public.import_event_entries(uuid, jsonb)', 'execute')
+  ) then
+    raise exception 'Only signed-in users may call the import';
+  end if;
+end
+$$;
+
+rollback;
