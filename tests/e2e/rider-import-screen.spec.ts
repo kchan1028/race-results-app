@@ -143,8 +143,12 @@ test('an empty file shows no riders and no error', async ({ page }) => {
 
 test('choosing a file previews it in the browser and sends nothing @smoke', async ({ page }) => {
   const writes: string[] = [];
+  const leaks: string[] = [];
   page.on('request', (request) => {
     if (request.method() !== 'GET' && request.method() !== 'HEAD') writes.push(`${request.method()} ${request.url()}`);
+    // Any method: rider data must not appear in a URL or a body.
+    const sent = `${decodeURIComponent(request.url())} ${request.postData() ?? ''}`;
+    if (sent.includes('Ana Rider') || sent.includes('Ana+Rider')) leaks.push(`${request.method()} ${request.url()}`);
   });
   await page.goto('/admin/import');
   await expect(page).toHaveTitle('Import riders · Race Results App');
@@ -158,6 +162,7 @@ test('choosing a file previews it in the browser and sends nothing @smoke', asyn
   await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(writes).toEqual([]);
+  expect(leaks).toEqual([]);
 });
 
 test('a new choice clears the previous start list before the file finishes reading', async ({ page }) => {
