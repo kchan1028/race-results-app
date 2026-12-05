@@ -4,6 +4,7 @@ const captureStoreName = 'captures';
 const finishStoreName = 'device-finishes';
 const clientIndex = 'by-client-id';
 const captureSequenceIndex = 'by-wave-device-sequence';
+export const undoWindowMs = 10_000;
 
 export type TimingWrite = {
   clientId: string;
@@ -26,15 +27,28 @@ type UnknownCapture = {
   crossedAtMs: number;
   clockOffsetMs: number;
 };
+type MeasuredCapture = UnknownCapture & { bib: number | null; capturedAtMs: number };
+
 type CaptureRecord = {
   clientId: string;
   raceId: string;
   deviceId: string;
   sequence: number;
   unknown?: UnknownCapture;
+  measured?: MeasuredCapture;
   resolutionId?: string;
+  undone?: boolean;
   refused?: boolean;
 };
+
+function measuredCapture(payload: TimingWrite['payload']): MeasuredCapture | undefined {
+  const { bib, crossingId, operatorId, crossedAtMs, clockOffsetMs, capturedAtMs } = payload;
+  if ((bib === null || typeof bib === 'number') && typeof crossingId === 'string'
+    && typeof operatorId === 'string' && typeof crossedAtMs === 'number'
+    && typeof clockOffsetMs === 'number' && typeof capturedAtMs === 'number') {
+    return { bib, crossingId, operatorId, crossedAtMs, clockOffsetMs, capturedAtMs };
+  }
+}
 
 function unknownCapture(payload: TimingWrite['payload']): UnknownCapture | undefined {
   const { bib, crossingId, operatorId, crossedAtMs, clockOffsetMs } = payload;
@@ -205,23 +219,59 @@ export async function openTimingOutbox() {
             return;
           }
           if (resumeReport && finish.result) queueResume(queue, finishes, resumeReport);
-          captures.add({ clientId, raceId, deviceId, sequence, unknown: unknownCapture(payload) });
+          captures.add({ clientId, raceId, deviceId, sequence, unknown: unknownCapture(payload), measured: measuredCapture(payload) });
           queue.add({ clientId, raceId, kind, payload: { ...payload, deviceSeq: sequence } });
         };
       };
       await committed(transaction);
     },
 
-    async ownUnknownCaptures(scope: CaptureScope) {
+    async captureDetails(scope: CaptureScope) {
       const captures = database.transaction(captureStoreName).objectStore(captureStoreName);
       const rows: CaptureRecord[] = await requestResult(
         captures.index(captureSequenceIndex).getAll(captureRange(scope.raceId, scope.deviceId)),
       );
-      return rows.flatMap(({ clientId, sequence, unknown, resolutionId, refused }) =>
-        unknown?.operatorId === scope.operatorId
-          ? [{ clientId, sequence, ...unknown, resolved: !!resolutionId && !refused, refused: !!refused }]
-          : [],
-      );
+      const latest = rows.at(-1);
+      return {
+        unknowns: rows.flatMap(({ clientId, sequence, unknown, resolutionId, refused, undone }) =>
+          unknown?.operatorId === scope.operatorId && !undone
+            ? [{ clientId, sequence, ...unknown, resolved: !!resolutionId && !refused, refused: !!refused }]
+            : [],
+        ),
+        undo: latest?.measured?.operatorId === scope.operatorId && !latest.resolutionId
+          ? { clientId: latest.clientId, capturedAtMs: latest.measured.capturedAtMs }
+          : undefined,
+        refusedUndo: rows.some(({ measured, undone, refused }) =>
+          measured?.operatorId === scope.operatorId && undone && refused),
+      };
+    },
+
+    async undoCapture(scope: CaptureScope, captureId: string, revisionId: string, capturedAtMs: number) {
+      requireWriteIds({ clientId: revisionId, raceId: scope.raceId });
+      if (!Number.isSafeInteger(capturedAtMs) || capturedAtMs < 0) {
+        throw new TypeError('Undo needs an epoch time in milliseconds');
+      }
+      const transaction = database.transaction([captureStoreName, storeName], 'readwrite', { durability: 'strict' });
+      const captures = transaction.objectStore(captureStoreName);
+      const latest = captures.index(captureSequenceIndex).openCursor(captureRange(scope.raceId, scope.deviceId), 'prev');
+      let accepted = false;
+      latest.onsuccess = () => {
+        const capture: CaptureRecord | undefined = latest.result?.value;
+        const original = capture?.measured;
+        if (capture?.clientId !== captureId || !original || original.operatorId !== scope.operatorId || capture.resolutionId
+          || capturedAtMs < original.capturedAtMs || capturedAtMs - original.capturedAtMs >= undoWindowMs) return;
+        transaction.objectStore(storeName).add({
+          clientId: revisionId, raceId: scope.raceId, kind: 'crossing',
+          payload: {
+            ...original, deviceId: scope.deviceId, version: 2, source: 'manual',
+            state: 'accepted', deleted: true, capturedAtMs, captureId,
+          },
+        });
+        captures.put({ ...capture, resolutionId: revisionId, undone: true });
+        accepted = true;
+      };
+      await committed(transaction);
+      return accepted;
     },
 
     async markUnresolvedSprint(scope: CaptureScope, captureId: string, revisionId: string, capturedAtMs: number) {
@@ -236,7 +286,7 @@ export async function openTimingOutbox() {
       let accepted = false;
       saved.onsuccess = () => {
         const capture: CaptureRecord | undefined = saved.result;
-        if (!capture?.unknown || capture.raceId !== scope.raceId || capture.deviceId !== scope.deviceId
+        if (!capture?.unknown || capture.undone || capture.raceId !== scope.raceId || capture.deviceId !== scope.deviceId
           || capture.unknown.operatorId !== scope.operatorId) return;
         accepted = true;
         if (capture.resolutionId) return;
@@ -253,7 +303,7 @@ export async function openTimingOutbox() {
       return accepted;
     },
 
-    async recordRefusedSprint(write: TimingWrite) {
+    async recordRefusedCorrection(write: TimingWrite) {
       const transaction = database.transaction([captureStoreName, storeName], 'readwrite', { durability: 'strict' });
       const captures = transaction.objectStore(captureStoreName);
       const queue = transaction.objectStore(storeName);

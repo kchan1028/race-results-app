@@ -1024,7 +1024,7 @@ test('an acknowledged unknown crossing can be marked once without changing the d
     const otherTab = await window.openTimingOutbox();
     try {
       const other = { ...scope, operatorId: 'timer-b' };
-      const foreign = await otherTab.ownUnknownCaptures(other);
+      const foreign = (await otherTab.captureDetails(other)).unknowns;
       const unauthorized = await otherTab.markUnresolvedSprint(other, 'mark-1', 'wrong-owner', 1200);
       await Promise.all([
         outbox.markUnresolvedSprint(scope, 'mark-1', 'revision-1', 1200),
@@ -1033,7 +1033,7 @@ test('an acknowledged unknown crossing can be marked once without changing the d
       await outbox.appendDeviceFinishReport({
         ...scope, clientId: 'finish', enteredBy: scope.operatorId, capturedAtMs: 1300,
       });
-      return { foreign, unauthorized, captures: await outbox.ownUnknownCaptures(scope), writes: await outbox.pending() };
+      return { foreign, unauthorized, captures: (await outbox.captureDetails(scope)).unknowns, writes: await outbox.pending() };
     } finally {
       outbox.close();
       otherTab.close();
@@ -1081,7 +1081,7 @@ test('an upgrade from version three keeps its finish and marks pending unknown c
     const outbox = await window.openTimingOutbox();
     try {
       const finish = await outbox.deviceFinish('other-wave', 'phone');
-      const before = await outbox.ownUnknownCaptures(scope);
+      const before = (await outbox.captureDetails(scope)).unknowns;
       const knownMarked = await outbox.markUnresolvedSprint(scope, 'known', 'known-revision', 1_200);
       const marked = await outbox.markUnresolvedSprint(scope, 'unknown', 'revision', 1_200);
       return { finish, before, knownMarked, marked, pending: await outbox.pending() };
@@ -1130,8 +1130,8 @@ test('an unresolved sprint mark is refused for another wave, device, a known bib
       }
       return {
         refusals, errors,
-        captures: await outbox.ownUnknownCaptures(scope),
-        otherDevice: await outbox.ownUnknownCaptures({ ...scope, deviceId: 'tablet' }),
+        captures: (await outbox.captureDetails(scope)).unknowns,
+        otherDevice: (await outbox.captureDetails({ ...scope, deviceId: 'tablet' })).unknowns,
         pending: (await outbox.pending()).map(({ clientId }) => clientId),
       };
     } finally {
@@ -1144,4 +1144,42 @@ test('an unresolved sprint mark is refused for another wave, device, a known bib
   expect(result.captures).toMatchObject([{ clientId: 'unknown', resolved: false }]);
   expect(result.otherDevice).toEqual([]);
   expect(result.pending).toEqual(['unknown', 'known']);
+});
+
+test('Undo of a synced capture keeps its sequence and can be queued only once across tabs', async ({ page }) => {
+  const state = await page.evaluate(async () => {
+    const first = await window.openTimingOutbox();
+    const second = await window.openTimingOutbox();
+    const scope = { raceId: 'wave', deviceId: 'phone', operatorId: 'timer' };
+    const { raceId, deviceId, operatorId } = scope;
+    try {
+      await first.appendCapture({ clientId: 'original', raceId, kind: 'crossing', payload: {
+        crossingId: 'original', version: 1, source: 'manual', state: 'accepted', deviceId, operatorId,
+        bib: 101, capturedAtMs: 1_000, crossedAtMs: 1_000, clockOffsetMs: 12,
+      } });
+      await first.removeAcknowledged('original');
+      const expired = await first.undoCapture(scope, 'original', 'expired', 11_000);
+      const otherActor = await first.undoCapture({ ...scope, operatorId: 'different' }, 'original', 'foreign', 1_005);
+      const saved = await Promise.all([
+        first.undoCapture(scope, 'original', 'undo-one', 10_999),
+        second.undoCapture(scope, 'original', 'undo-two', 10_999),
+      ]);
+      await first.appendDeviceFinishReport({ clientId: 'finish', raceId, deviceId, enteredBy: operatorId, capturedAtMs: 12_000 });
+      return { expired, otherActor, saved, details: await second.captureDetails(scope), pending: await second.pending() };
+    } finally {
+      first.close();
+      second.close();
+    }
+  });
+
+  expect(state.expired).toBe(false);
+  expect(state.otherActor).toBe(false);
+  expect(state.saved.filter(Boolean)).toHaveLength(1);
+  expect(state.details.undo).toBeUndefined();
+  expect(state.pending).toHaveLength(2);
+  expect(state.pending[0]).toMatchObject({ kind: 'crossing', payload: {
+    crossingId: 'original', version: 2, bib: 101, crossedAtMs: 1_000, clockOffsetMs: 12, deleted: true,
+  } });
+  expect(state.pending[0].payload).not.toHaveProperty('deviceSeq');
+  expect(state.pending[1]).toMatchObject({ kind: 'device_wave_event', payload: { lastSeq: 1, crossingCount: 1 } });
 });
