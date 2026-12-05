@@ -15,6 +15,7 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
       user,
     }));
   });
+  const gunTimeMs = Date.now() - 60_000;
   let offline = false;
   let assignmentsUnavailable = false;
   await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => {
@@ -23,7 +24,7 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
     return route.fulfill({
       json: [{
         race_id: 'fixture-wave', device_id: 'fixture-device', event_name: 'Fixture Criterium',
-        wave_name: 'Junior wave', active_from_ms: 0,
+        wave_name: 'Junior wave', active_from_ms: 0, gun_time_ms: gunTimeMs,
       }],
     });
   });
@@ -63,6 +64,7 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
   await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.reload();
+  await expect(page.getByText(/^Wave time/)).toHaveText(/^Wave time \d+:\d{2}:\d{2}$/);
   await expect(page.getByText('2 waiting to sync')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
   await bib.fill('103');

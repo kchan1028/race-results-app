@@ -52,7 +52,11 @@ createServer(async (req, res) => {
     }
     if (resource === '/rest/v1/rpc/list_my_timing_assignments') {
       return answer((await asStaff(account, 'select * from public.list_my_timing_assignments()'))
-        .map((assignment) => ({ ...assignment, active_from_ms: Number(assignment.active_from_ms) })));
+        .map((assignment) => ({
+          ...assignment,
+          active_from_ms: Number(assignment.active_from_ms),
+          gun_time_ms: assignment.gun_time_ms === null ? null : Number(assignment.gun_time_ms),
+        })));
     }
     if (resource === '/rest/v1/crossings') {
       const row = await bodyOf(req);
