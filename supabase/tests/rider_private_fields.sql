@@ -9,16 +9,22 @@ begin
   insert into public.riders (name, licence_number, birth_year) values ('Fixture Rider A', 'F100001', 1990);
 
   begin
-    insert into public.riders (name, licence_number) values ('Fixture Rider B', ' f100001 ');
-    raise exception 'Allowed the same licence twice with different case and spacing';
+    insert into public.riders (name, licence_number) values ('Fixture Rider B', 'f100001');
+    raise exception 'Allowed the same licence twice with different case';
   exception when unique_violation then null;
+  end;
+
+  begin
+    insert into public.riders (name, licence_number) values ('Fixture Rider B', E'\tF100001\n');
+    raise exception 'Allowed a licence padded with tabs or line breaks';
+  exception when check_violation then null;
   end;
 
   -- Riders without a licence never collide.
   insert into public.riders (name) values ('Fixture Rider C'), ('Fixture Rider D');
 
   begin
-    insert into public.riders (name, licence_number) values ('Fixture Rider E', '  ');
+    insert into public.riders (name, licence_number) values ('Fixture Rider E', E' \t ');
     raise exception 'Allowed a blank licence number';
   exception when check_violation then null;
   end;
