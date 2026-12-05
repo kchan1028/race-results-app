@@ -354,11 +354,68 @@ test('a refused sprint correction stays visible and later corrections can sync @
   expect(writes).toHaveLength(2);
 
   await context.setOffline(false);
-  await expect(page.getByText('Sprint correction refused. Ask the official to review this crossing.')).toBeVisible();
-  await expect(page.getByText('Unresolved sprint', { exact: true })).toHaveCount(1);
+  const unknowns = page.getByRole('region', { name: 'Unknown crossings on this device' });
+  await expect(unknowns.getByText('Sprint correction refused. Ask the official to review this crossing.')).toBeVisible();
+  await expect(unknowns.getByText('Unresolved sprint', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Mark crossing \d+ as unresolved sprint/ })).toHaveCount(0);
   await expect(page.getByText('0 waiting to sync')).toBeVisible();
   expect(writes.slice(2)).toMatchObject(writes.slice(0, 2).map((original) => ({
-    crossing_id: original.crossing_id, crossed_at_ms: original.crossed_at_ms, version: 2, unresolved_sprint: true,
+    crossing_id: original.crossing_id,
+    crossed_at_ms: original.crossed_at_ms,
+    clock_offset_ms: original.clock_offset_ms,
+    bib: null,
+    version: 2,
+    unresolved_sprint: true,
   })));
-  expect(writes.slice(2).every((revision) => !Object.hasOwn(revision, 'device_seq'))).toBe(true);
+  expect(writes.slice(2).every((revision) => !Object.hasOwn(revision, 'device_seq') && !Object.hasOwn(revision, 'capture_id'))).toBe(true);
+
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Unknown crossings on this device' })
+    .getByText('Sprint correction refused. Ask the official to review this crossing.')).toBeVisible();
+  await expect(page.getByText('Unresolved sprint', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  expect(writes).toHaveLength(4);
+});
+
+test('a sprint correction the server did not refuse stays queued for retry', async ({ page, context }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  const writes: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/crossings?*', (route) => {
+    const row = route.request().postDataJSON();
+    writes.push(row);
+    if (row.unresolved_sprint) {
+      return route.fulfill({ status: 400, json: { code: '42501', message: 'Timing write refused' } });
+    }
+    return route.fulfill({ status: 201 });
+  });
+  await page.goto('/time/fixture-wave');
+  await page.getByRole('button', { name: 'Unknown rider' }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+
+  await context.setOffline(true);
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await page.getByRole('button', { name: 'Mark crossing 1 as unresolved sprint' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Sprint correction saved on this device.');
+  await expect(page.getByText('Unresolved sprint', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  expect(writes).toHaveLength(1);
+
+  await context.setOffline(false);
+  await expect(page.getByText('Timing sync paused.')).toBeVisible();
+  await expect(page.getByText('Sprint correction refused. Ask the official to review this crossing.')).toHaveCount(0);
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  expect(writes.filter((row) => row.unresolved_sprint)).toMatchObject([{
+    crossing_id: writes[0].crossing_id,
+    crossed_at_ms: writes[0].crossed_at_ms,
+    clock_offset_ms: writes[0].clock_offset_ms,
+    version: 2,
+  }]);
+
+  await page.getByRole('button', { name: 'Retry sync' }).click();
+  await expect.poll(() => writes.filter((row) => row.unresolved_sprint).length).toBe(2);
+  await expect(page.getByText('Timing sync paused.')).toBeVisible();
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  await expect(page.getByText('Sprint correction refused. Ask the official to review this crossing.')).toHaveCount(0);
 });

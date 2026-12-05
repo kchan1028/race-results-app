@@ -1092,8 +1092,8 @@ test('an upgrade from version three keeps its finish and marks pending unknown c
 
   expect(upgraded.finish).toMatchObject({ clientId: 'end', crossingCount: 4 });
   expect(upgraded.before).toEqual([{
-    clientId: 'unknown', crossingId: 'unknown', operatorId: 'timer',
-    crossedAtMs: 1_100, clockOffsetMs: 5, resolved: false,
+    clientId: 'unknown', sequence: 1, crossingId: 'unknown', operatorId: 'timer',
+    crossedAtMs: 1_100, clockOffsetMs: 5, resolved: false, refused: false,
   }]);
   expect(upgraded.knownMarked).toBe(false);
   expect(upgraded.marked).toBe(true);
@@ -1144,4 +1144,106 @@ test('an unresolved sprint mark is refused for another wave, device, a known bib
   expect(result.captures).toMatchObject([{ clientId: 'unknown', resolved: false }]);
   expect(result.otherDevice).toEqual([]);
   expect(result.pending).toEqual(['unknown', 'known']);
+});
+
+test('a refused sprint correction drops only its own queued revision @smoke', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const scope = { raceId: 'sprint-wave', deviceId: 'phone-a', operatorId: 'timer-a' };
+    const outbox = await window.openTimingOutbox();
+    try {
+      await outbox.appendCapture({
+        clientId: 'mark-1', kind: 'crossing', raceId: scope.raceId,
+        payload: {
+          crossingId: 'mark-1', deviceId: scope.deviceId, operatorId: scope.operatorId, source: 'manual',
+          version: 1, bib: null, crossedAtMs: 1100, capturedAtMs: 1100, clockOffsetMs: 25,
+        },
+      });
+      await outbox.removeAcknowledged('mark-1');
+      const marked = await outbox.markUnresolvedSprint(scope, 'mark-1', 'revision-1', 1200);
+      const queued = (await outbox.pending()).find((write) => write.clientId === 'revision-1');
+      if (!queued) return { marked, missing: true };
+      await outbox.recordRefusedSprint(queued);
+      const refused = await outbox.ownUnknownCaptures(scope);
+      let secondError = '';
+      try {
+        await outbox.recordRefusedSprint(queued);
+      } catch (error) {
+        secondError = (error as Error).name;
+      }
+      return {
+        marked,
+        missing: false,
+        captureId: queued.payload.captureId,
+        refused,
+        secondError,
+        pending: (await outbox.pending()).map(({ clientId }) => clientId),
+      };
+    } finally {
+      outbox.close();
+    }
+  });
+
+  expect(result.marked).toBe(true);
+  expect(result.missing).toBe(false);
+  expect(result.captureId).toBe('mark-1');
+  expect(result.secondError).toBe('');
+  expect(result.refused).toMatchObject([{
+    clientId: 'mark-1', sequence: 1, resolved: false, refused: true,
+  }]);
+  expect(result.pending).toEqual([]);
+});
+
+test('an acknowledged sprint retry does not refuse the capture, and a mismatched revision stays queued', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const scope = { raceId: 'sprint-wave', deviceId: 'phone-a', operatorId: 'timer-a' };
+    const outbox = await window.openTimingOutbox();
+    try {
+      await outbox.appendCapture({
+        clientId: 'mark-1', kind: 'crossing', raceId: scope.raceId,
+        payload: {
+          crossingId: 'mark-1', deviceId: scope.deviceId, operatorId: scope.operatorId, source: 'manual',
+          version: 1, bib: null, crossedAtMs: 1100, capturedAtMs: 1100, clockOffsetMs: 25,
+        },
+      });
+      await outbox.removeAcknowledged('mark-1');
+      await outbox.markUnresolvedSprint(scope, 'mark-1', 'revision-1', 1200);
+      const revision = (await outbox.pending()).find((write) => write.clientId === 'revision-1');
+      if (!revision) return { missing: true };
+      await outbox.removeAcknowledged('revision-1');
+      let acknowledgedError = '';
+      try {
+        await outbox.recordRefusedSprint(revision);
+      } catch (error) {
+        acknowledgedError = (error as Error).name;
+      }
+      const afterAck = await outbox.ownUnknownCaptures(scope);
+      await outbox.append({
+        clientId: 'other-write', raceId: scope.raceId, kind: 'crossing',
+        payload: { ...revision.payload, captureId: 'mark-1' },
+      });
+      let mismatchError = '';
+      try {
+        await outbox.recordRefusedSprint({ ...revision, clientId: 'other-write' });
+      } catch (error) {
+        mismatchError = (error as Error).name;
+      }
+      return {
+        missing: false,
+        acknowledgedError,
+        afterAck,
+        mismatchError,
+        afterMismatch: await outbox.ownUnknownCaptures(scope),
+        pending: (await outbox.pending()).map(({ clientId }) => clientId),
+      };
+    } finally {
+      outbox.close();
+    }
+  });
+
+  expect(result.missing).toBe(false);
+  expect(result.acknowledgedError).toBe('');
+  expect(result.afterAck).toMatchObject([{ clientId: 'mark-1', resolved: true, refused: false }]);
+  expect(result.mismatchError).toBe('AbortError');
+  expect(result.afterMismatch).toMatchObject([{ clientId: 'mark-1', resolved: true, refused: false }]);
+  expect(result.pending).toEqual(['other-write']);
 });
