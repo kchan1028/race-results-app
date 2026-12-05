@@ -18,13 +18,13 @@ function entry(bib: number, category = 'A') {
 
 test('a road group breaks at exactly 1,000 ms between adjacent measured finishers @smoke', () => {
   const rows = computeRoadResults({
-    roster: [entry(1), entry(2, 'B'), entry(3), entry(4)],
-    crossings: [timed(4, 13_000), timed(3, 11_999), timed(1, 10_000), timed(2, 10_999)],
+    roster: [entry(1), entry(2, 'B'), entry(3), entry(4), entry(5)],
+    crossings: [timed(4, 13_000), timed(3, 11_999), timed(1, 10_000), timed(2, 10_999), timed(5, 13_200)],
     rulings: [], gunTimeMs,
   });
   expect(rows.map(({ bib, place, groupElapsedMs, gapMs }) => [bib, place, groupElapsedMs, gapMs]))
-    .toEqual([[1, 1, 10_000, 0], [2, 1, 10_000, 0], [3, 2, 11_999, 1_999], [4, 3, 13_000, 3_000]]);
-  expect(rows.slice(1).every(({ nearGroupBoundary }) => nearGroupBoundary)).toBe(true);
+    .toEqual([[1, 1, 10_000, 0], [2, 1, 10_000, 0], [3, 2, 11_999, 1_999], [4, 3, 13_000, 3_000], [5, 4, 13_000, 3_000]]);
+  expect(rows.map(({ nearGroupBoundary }) => nearGroupBoundary)).toEqual([false, true, true, true, false]);
 });
 
 test('an unmeasured placement keeps its order and makes the following group time uncertain', () => {
@@ -67,6 +67,8 @@ test('the road fixture scores deterministically by category and keeps a same-tim
   const rows = computeRoadResults(inputs);
   expect(computeRoadResults({ ...inputs, crossings: [...crossings].reverse() })).toEqual(rows);
   expect(rows.slice(0, 5).map(({ bib }) => bib)).toEqual(race.expected.finishCrossingOrderPrefix);
+  expect(rows.filter(({ status }) => status === 'OK').map(({ finishOrder }) => finishOrder))
+    .toEqual(Array.from({ length: 34 }, (_, index) => index + 1));
   expect(rows.filter(({ place }) => place === 1).map(({ bib }) => bib)).toEqual([101, 102]);
   expect(new Set(rows.filter(({ bib }) => bib === 101 || bib === 103).map(({ groupElapsedMs }) => groupElapsedMs)).size).toBe(1);
   expect(rows.slice(-2).map(({ bib, status }) => [bib, status])).toEqual([[135, 'DNF'], [136, 'DNS']]);

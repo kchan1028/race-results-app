@@ -54,7 +54,7 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
   let winnerTime: number | null = null;
   let previousMeasured: number | null = null;
   let groupTime: number | null = null;
-  let nearGroupBoundary = false;
+  let finishOrder = 0;
   let uncertainGroupTime = false;
   let unmeasuredSinceLast = false;
 
@@ -72,25 +72,24 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
     });
   }
 
-  scoredCrossings.forEach((crossing, index) => {
+  for (const crossing of scoredCrossings) {
     const { bib, crossed_at_ms } = crossing;
-    if (bib === null || lastByBib.get(bib) !== crossing) return;
+    if (bib === null || lastByBib.get(bib) !== crossing) continue;
     const entry = entries.get(bib);
-    if (!entry || isNonFinisher(rulingByEntry.get(entry.entry_id)?.kind ?? 'clear')) return;
+    if (!entry || isNonFinisher(rulingByEntry.get(entry.entry_id)?.kind ?? 'clear')) continue;
     const { category_id: categoryId } = entry;
     const elapsedMs = crossed_at_ms === null ? null : crossed_at_ms - gunTimeMs;
+    let nearGroupBoundary = false;
     if (elapsedMs === null) {
       unmeasuredSinceLast = true;
     } else {
       if (!Number.isSafeInteger(elapsedMs) || elapsedMs < 0) throw new RangeError('A road finisher cannot finish before the gun');
       if (finishers.length === 0) winnerTime = elapsedMs;
       const separation = previousMeasured === null ? null : elapsedMs - previousMeasured;
+      nearGroupBoundary = separation !== null && Math.abs(separation - roadGroupGapMs) <= groupBoundaryToleranceMs;
       if (separation === null || separation >= roadGroupGapMs) {
         groupTime = elapsedMs;
-        nearGroupBoundary = separation !== null && separation <= roadGroupGapMs + groupBoundaryToleranceMs;
         uncertainGroupTime = unmeasuredSinceLast;
-      } else if (roadGroupGapMs - separation <= groupBoundaryToleranceMs) {
-        nearGroupBoundary = true;
       }
       previousMeasured = elapsedMs;
       unmeasuredSinceLast = false;
@@ -103,9 +102,10 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
       && groupElapsedMs !== null && !uncertainGroupTime
       && groupElapsedMs > winnerTime * (1 + timeLimitPercent / 100);
     const categoryPlace = (categoryPlaces.get(categoryId) ?? 0) + 1;
+    finishOrder += 1;
     const result: RoadResult = {
       bib, categoryId, status: overLimit ? 'OTL' : 'OK',
-      place: overLimit ? null : categoryPlace, finishOrder: index + 1, elapsedMs, groupElapsedMs,
+      place: overLimit ? null : categoryPlace, finishOrder, elapsedMs, groupElapsedMs,
       gapMs: leader == null || groupElapsedMs === null ? null : groupElapsedMs - leader,
       nearGroupBoundary, uncertainGroupTime: elapsedMs === null || uncertainGroupTime,
     };
@@ -115,7 +115,7 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
       categoryPlaces.set(categoryId, categoryPlace);
       finishers.push(result);
     }
-  });
+  }
 
   nonFinishers.sort((a, b) =>
     nonFinisherOrder.indexOf(a.status) - nonFinisherOrder.indexOf(b.status)
