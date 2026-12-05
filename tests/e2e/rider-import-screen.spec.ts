@@ -350,6 +350,15 @@ test('an organizer saves a clean preview to the chosen event and sees the counts
     target_event: target,
     rows: [{ row: 2, name: 'Ana Rider', category: 'Women 1/2/3', bib: 101, team: null, licence: null, birthYear: null }],
   }]);
+
+  await choose(page, 'replacement.csv', cleanExport.replace('101', '102'));
+  await expect(selector).toHaveValue('');
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toHaveCount(0);
+  await selector.selectOption(target);
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  expect(savedRequests).toHaveLength(2);
+  expect(savedRequests[1]).toMatchObject({ target_event: target, rows: [{ bib: 102 }] });
 });
 
 test('a signed-in timer can preview a file but has no events to save it to', async ({ page }) => {

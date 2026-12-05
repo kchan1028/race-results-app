@@ -124,7 +124,7 @@ export function ImportPreview() {
             : !client ? <p>Saving riders is unavailable on this server.</p>
             : session === undefined ? <p role="status">Checking sign-in…</p>
             : !session ? <p><a href="/sign-in">Sign in</a> as an organizer to save riders. Then choose the CSV again.</p>
-            : <SaveImport key={session.user.id} client={client} session={session} entries={preview.entries} onSaving={(pending) => {
+            : <SaveImport key={`${session.user.id}:${previewSelection}`} client={client} session={session} entries={preview.entries} onSaving={(pending) => {
               if (selection.current === previewSelection && currentAccount.current === session.user.id) {
                 setSaving(pending);
               }
