@@ -23,6 +23,11 @@ const reasons: Record<string, string> = {
   'invalid-result-rows': 'The result rows could not be matched.',
 };
 
+const explanations: Record<string, string> = {
+  'uncertain-group': 'Group time needs review after an unmeasured placement.',
+  'close-group-gap': 'The measured gap is close to the group cutoff.',
+};
+
 function wholeNumber(cell: string, minimum: number) {
   if (cell === '') return null;
   const value = Number(cell);
@@ -158,7 +163,7 @@ export function OfficialResultsPanel({ raceId, snapshotSeq }: { raceId: string; 
           )}
           {!!report.explained?.length && (
             <ul aria-label="Explained differences">
-              {report.explained.map(({ bib, field, reason }) => <li key={`${bib}:${field}`}>Bib {bib} · {reason}</li>)}
+              {report.explained.map(({ bib, field, reason }) => <li key={`${bib}:${field}`}>Bib {bib} · {explanations[reason] ?? reason}</li>)}
             </ul>
           )}
         </div>

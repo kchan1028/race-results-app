@@ -45,8 +45,8 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Live wave wrap-up evidence query | Implemented | [Database tests](supabase/tests/race_confirmations.sql) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Official timing review and unmeasured placements | Implemented | [Review browser test](tests/e2e/timing-official-review.spec.ts) |
-| Freeze and reopen criterium results | Implemented | [Freeze panel browser test](tests/e2e/official-freeze-panel.spec.ts) |
-| Compare a frozen criterium with pasted official rows | Implemented | [Comparison panel browser test](tests/e2e/official-comparison-panel.spec.ts) |
+| Freeze and reopen criterium and road results | Implemented | [Freeze panel browser test](tests/e2e/official-freeze-panel.spec.ts) |
+| Compare frozen road and criterium results with pasted official rows | Implemented | [Comparison panel browser test](tests/e2e/official-comparison-panel.spec.ts) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
 | Offline timing storage | Implemented | [Browser storage tests](tests/e2e/timing-outbox.spec.ts) |
@@ -111,5 +111,4 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Connect road scoring to snapshot freeze, replay and comparison.
-2. Run the [synthetic rehearsal](tests/e2e/synthetic-timing-rehearsal.spec.ts) through the console's screens once the console exists.
+1. Repeat the [production timing rehearsal](docs/runbooks/local-setup.md#production-timing-rehearsal) before the Omnium rehearsal.

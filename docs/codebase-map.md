@@ -23,7 +23,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Freeze endpoint | [Route](../src/app/api/waves/[raceId]/freeze/route.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [SQL access tests](../supabase/tests/freeze_server_access.sql) |
 | Timing console capture | [Timing console](../src/app/time/timing-console.tsx) | [Timing console requirements](../product.md#timing-console-p0) | [Offline capture browser test](../tests/e2e/timing-console-capture.spec.ts) |
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
-| Criterium comparison | [Verdict rules](../src/shared/diff/criterium-comparison.ts) | [Trial success criteria](designs/club-mvp-shadow-mode.md#success-criteria) | [Comparison tests](../tests/unit/criterium-comparison.test.mjs) |
+| Frozen results comparison | [Verdict rules](../src/shared/diff/criterium-comparison.ts) | [Trial success criteria](designs/club-mvp-shadow-mode.md#success-criteria) | [Comparison tests](../tests/unit/criterium-comparison.test.mjs) |
 | Criterium replay | [Scoring inputs and places](../src/shared/engine/criterium-results.ts) | [Results rules](../product.md#results-rules) | [Scoring tests](../tests/e2e/criterium-frozen-results.spec.ts) |
 | Road scoring | [Finish groups and category places](../src/shared/engine/road-results.ts) | [Manual road timing rule](../product.md#results-rules) | [Road scoring tests](../tests/e2e/road-results.spec.ts) |
 | Criterium finisher ranking | [Ranking](../src/shared/engine/criterium-finishers.ts) | [Results rules](../product.md#results-rules) | [Ranking tests](../tests/unit/criterium-finishers.test.mjs) |
