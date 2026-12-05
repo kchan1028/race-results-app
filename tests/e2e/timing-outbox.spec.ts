@@ -1005,3 +1005,49 @@ test('an upgrade keeps the latest pending end and ignores rows that are not a de
   expect(upgraded.pending[9].payload.deviceSeq).toBe(5);
   expect(upgraded.after).toBeUndefined();
 });
+
+test('an acknowledged unknown crossing can be marked once without changing the device count @smoke', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const scope = { raceId: 'sprint-wave', deviceId: 'phone-a', operatorId: 'timer-a' };
+    const first = await window.openTimingOutbox();
+    await first.appendCapture({
+      clientId: 'mark-1', kind: 'crossing', raceId: scope.raceId,
+      payload: {
+        crossingId: 'mark-1', deviceId: scope.deviceId, operatorId: scope.operatorId, source: 'manual',
+        version: 1, bib: null, crossedAtMs: 1100, capturedAtMs: 1100, clockOffsetMs: 25,
+      },
+    });
+    await first.removeAcknowledged('mark-1');
+    first.close();
+
+    const outbox = await window.openTimingOutbox();
+    const otherTab = await window.openTimingOutbox();
+    try {
+      const other = { ...scope, operatorId: 'timer-b' };
+      const foreign = await otherTab.ownUnknownCaptures(other);
+      const unauthorized = await otherTab.markUnresolvedSprint(other, 'mark-1', 'wrong-owner', 1200);
+      await Promise.all([
+        outbox.markUnresolvedSprint(scope, 'mark-1', 'revision-1', 1200),
+        otherTab.markUnresolvedSprint(scope, 'mark-1', 'revision-2', 1200),
+      ]);
+      await outbox.appendDeviceFinishReport({
+        ...scope, clientId: 'finish', enteredBy: scope.operatorId, capturedAtMs: 1300,
+      });
+      return { foreign, unauthorized, captures: await outbox.ownUnknownCaptures(scope), writes: await outbox.pending() };
+    } finally {
+      outbox.close();
+      otherTab.close();
+    }
+  });
+  expect(result.foreign).toEqual([]);
+  expect(result.unauthorized).toBe(false);
+  expect(result.captures).toMatchObject([{ clientId: 'mark-1', resolved: true }]);
+  expect(result.writes).toMatchObject([
+    { kind: 'crossing', payload: {
+      crossingId: 'mark-1', version: 2, bib: null, unresolvedSprint: true,
+      crossedAtMs: 1100, clockOffsetMs: 25, capturedAtMs: 1200,
+    } },
+    { kind: 'device_wave_event', payload: { crossingCount: 1, lastSeq: 1 } },
+  ]);
+  expect(result.writes[0].payload).not.toHaveProperty('deviceSeq');
+});
