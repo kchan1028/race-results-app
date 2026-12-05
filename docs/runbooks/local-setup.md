@@ -43,6 +43,12 @@ Set `RACE_FREEZE_DATABASE_URL` for a server login that inherits `race_freeze_exe
 
 The route at `/api/waves/[raceId]/freeze` uses an official’s Supabase access token. GET previews the current wave, POST confirms the reviewed input revision, and GET with `snapshot` replays a saved result. The route currently handles criterium waves before official results are loaded. Official results import and the comparison verdict are Planned.
 
+## Private comparison endpoint
+
+An assigned official can send normalized scoring rows to `POST /api/waves/[raceId]/official-results` after freezing a preselected wave. Send `snapshotSeq`, a UUID `loadId`, and `rows`. The same load ID with the same normalized rows returns the saved load. Use a new ID for corrected official rows.
+
+A row includes `bib` and `status`. Where available, send `place`, `laps_down`, `elapsed_ms`, `finish` (`solo` or `bunch`), `group_elapsed_ms`, and `place_changed_after_protest`. Finish classifications and protest reasons come from official race evidence. The response gives the verdict and explains skipped comparisons. Organizer file parsing is Planned.
+
 ## Generate database types
 
 With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.

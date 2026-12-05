@@ -1,5 +1,5 @@
 // Spawned with Node's react-server condition so the server-only import resolves.
-// Serves the freeze route and a staff-session stub. Prints one READY line on stdout.
+// Serves timing review routes and a staff-session stub. Prints one READY line on stdout.
 import { createServer } from 'node:http';
 import { writeSync } from 'node:fs';
 
@@ -60,13 +60,17 @@ const authPort = await listen(auth);
 process.env.NEXT_PUBLIC_SUPABASE_URL = `http://127.0.0.1:${authPort}`;
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'fixture-publishable-key';
 
-const { GET, POST } = await import('../../src/app/api/waves/[raceId]/freeze/route.ts');
+const freeze = await import('../../src/app/api/waves/[raceId]/freeze/route.ts');
+const officialResults = await import('../../src/app/api/waves/[raceId]/official-results/route.ts');
 
 const app = createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-    const match = url.pathname.match(/^\/api\/waves\/([^/]+)\/freeze$/);
-    if (!match || (request.method !== 'GET' && request.method !== 'POST')) {
+    const match = url.pathname.match(/^\/api\/waves\/([^/]+)\/(freeze|official-results)$/);
+    const handler = match?.[2] === 'freeze'
+      ? ({ GET: freeze.GET, POST: freeze.POST })[request.method]
+      : request.method === 'POST' && officialResults.POST;
+    if (!match || !handler) {
       response.writeHead(404);
       response.end();
       return;
@@ -82,7 +86,7 @@ const app = createServer(async (request, response) => {
       body: rawBody && rawBody.length > 0 ? rawBody : undefined,
     });
     const context = { params: Promise.resolve({ raceId: decodeURIComponent(match[1]) }) };
-    const result = request.method === 'POST' ? await POST(incoming, context) : await GET(incoming, context);
+    const result = await handler(incoming, context);
     const payload = Buffer.from(await result.arrayBuffer());
     response.writeHead(result.status, Object.fromEntries(result.headers));
     response.end(payload);
