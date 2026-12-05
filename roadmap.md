@@ -45,6 +45,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Official timing review and unmeasured placements | Implemented | [Review browser test](tests/e2e/timing-official-review.spec.ts) |
 | Freeze and reopen criterium results | Implemented | [Freeze panel browser test](tests/e2e/official-freeze-panel.spec.ts) |
+| Compare a frozen criterium with pasted official rows | Implemented | [Comparison panel browser test](tests/e2e/official-comparison-panel.spec.ts) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
 | Offline timing storage | Implemented | [Browser storage tests](tests/e2e/timing-outbox.spec.ts) |
@@ -109,6 +110,6 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Start the signed-in timing sync from the timing console once it exists. Add the console action for unresolved sprints. Connect crossing review, the private evidence query and the remaining readiness inputs to wrap-up and freeze. Preserve the evidence used at freeze.
+1. Add the console action for recording an unresolved sprint.
 2. Confirm the Omnium group gap rule before building the road engine.
 3. Run the [synthetic rehearsal](tests/e2e/synthetic-timing-rehearsal.spec.ts) through the console's screens once the console exists.

@@ -194,4 +194,4 @@ The endpoint test checks that only the assigned official can load rows, a retry 
 
 The [freeze panel test](../../tests/e2e/official-freeze-panel.spec.ts) confirms the reviewed revision, shows the saved result from the response, and reopens the snapshot after reload. It checks the incomplete-device-evidence message.
 
-The [comparison panel test](../../tests/e2e/official-comparison-panel.spec.ts) checks pasted official rows, duplicate-bib feedback, and reuse of the same load ID after a lost reply.
+The [comparison panel test](../../tests/e2e/official-comparison-panel.spec.ts) checks the scoring fields in the preview, duplicate-bib feedback, and reuse of the same load ID when the official previews again after a lost reply.
