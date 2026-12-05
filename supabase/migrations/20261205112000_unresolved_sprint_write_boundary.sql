@@ -41,7 +41,6 @@ begin
     or exists (
       select from public.result_snapshots as snapshot
       where snapshot.race_id = new.race_id
-        and snapshot.frozen_at_ms <= new.captured_at_ms - new.clock_offset_ms
     ) then
     raise exception 'The unresolved sprint correction was refused' using errcode = 'P0010';
   end if;

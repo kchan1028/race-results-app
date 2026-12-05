@@ -357,9 +357,6 @@ begin
     (second_crossing, 1, gen_random_uuid(), wave, 1500, 1500, 50, 'manual', 'accepted', phone, timer);
   insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
   values (wave, 1, 500, 'radio', timer);
-  insert into public.result_snapshots (race_id, seq, frozen_by, frozen_at_ms, engine_version,
-    gun_time_version, crossings_watermark, rulings_watermark, created_after_official_load, device_evidence)
-  values (wave, 1, timer, 2000, 'fixture', 1, '{}', '{}', false, '[]');
   perform set_config('fixture.first_crossing', first_crossing::text, true);
   perform set_config('fixture.second_crossing', second_crossing::text, true);
 end
@@ -387,13 +384,6 @@ begin
   values (first_crossing, 2, correction, wave, 2049, 1000, 50, 'manual', 'accepted', phone, timer, true)
   on conflict (client_id, race_id, device_id, operator_id) do nothing;
 
-  begin
-    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
-      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, unresolved_sprint)
-    values (second_crossing, 2, gen_random_uuid(), wave, 2050, 1500, 50, 'manual', 'accepted', phone, timer, true);
-    raise exception 'A timer revised a crossing after the freeze';
-  exception when sqlstate 'P0010' then null;
-  end;
   for payload in
     select * from (values
       (103, 'manual', 'accepted', false, 50, '23514'),
@@ -414,6 +404,31 @@ begin
     end;
   end loop;
   perform set_config('fixture.sprint_correction', correction::text, true);
+end
+$$;
+reset role;
+
+insert into public.result_snapshots (race_id, seq, frozen_by, frozen_at_ms, engine_version,
+  gun_time_version, crossings_watermark, rulings_watermark, created_after_official_load, device_evidence)
+values (current_setting('fixture.wave')::uuid, 1, current_setting('fixture.timer')::uuid,
+  2000, 'fixture', 1, '{}', '{}', false, '[]');
+
+set local role authenticated;
+do $$
+declare
+  capture_time bigint;
+begin
+  foreach capture_time in array array[1500, 2050] loop
+    begin
+      insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+        crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, unresolved_sprint)
+      values (current_setting('fixture.second_crossing')::uuid, 2, gen_random_uuid(),
+        current_setting('fixture.wave')::uuid, capture_time, 1500, 50, 'manual', 'accepted',
+        current_setting('fixture.phone')::uuid, current_setting('fixture.timer')::uuid, true);
+      raise exception 'A timer revised a crossing after the freeze';
+    exception when sqlstate 'P0010' then null;
+    end;
+  end loop;
 end
 $$;
 reset role;
