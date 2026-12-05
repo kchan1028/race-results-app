@@ -67,3 +67,9 @@ npx playwright test --config playwright.offline.config.ts
 ```
 
 Open the assigned wave while connected to prepare the page and clock offset. The browser can reopen the prepared page in the same tab while the original local session is available. The rehearsal uses a production build because the development client needs a live-reload connection when it starts.
+
+## Production timing rehearsal
+
+With Node, Docker and Chromium for Playwright installed, run `scripts/rehearse-timing.sh`. The runner builds the app, starts a disposable PostgreSQL database with fictional riders and staff, and runs the timing and official review screens. Ports 3154 and 3155 on loopback must be free.
+
+Each run saves its Playwright trace, screenshots and server logs in a new folder under `test-results/`. The run passes when the device report has 11 crossings, the official places the remaining rider, and the frozen comparison returns PASS for all 12 finishers. The fixture supplies local authentication and normalized official rows.

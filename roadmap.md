@@ -11,7 +11,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Stack decision | Accepted (2026-11-30) | [ADR 0001](docs/decisions/0001-stack.md) |
 | Phase 0 club scope and synthetic fixtures | Verified | [Scope PR](https://github.com/kchan1028/race-results-app/pull/7) and [fixture PR](https://github.com/kchan1028/race-results-app/pull/8) |
 | Synthetic timing rehearsal (modules) | Implemented | [Rehearsal spec](tests/e2e/synthetic-timing-rehearsal.spec.ts) |
-| Automated console rehearsal | Planned | [Production Playwright scenario](docs/testing/test-plan.md#automated-timing-rehearsal) |
+| Automated console rehearsal | Implemented | [Production timing rehearsal](docs/runbooks/local-setup.md#production-timing-rehearsal) |
 | Local app scaffold | Implemented | [Setup runbook](docs/runbooks/local-setup.md) and [home smoke test](tests/e2e/home.spec.ts) |
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
 | Event staff assignment storage | Implemented | [Assignment migration and tests](docs/data-model.md#event-staff-assignments) |
