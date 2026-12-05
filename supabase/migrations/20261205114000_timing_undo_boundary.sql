@@ -10,6 +10,9 @@ begin
   if (select auth.uid()) is null then
     return new;
   end if;
+  if new.unresolved_sprint then
+    raise exception 'Undo cannot also mark an unresolved sprint' using errcode = '23514';
+  end if;
   if not timing_private.is_bound_timing_operator(new.race_id, new.device_id, new.operator_id) then
     raise exception 'This timer cannot undo the crossing' using errcode = '42501';
   end if;
@@ -62,5 +65,5 @@ revoke all on function timing_private.check_timer_undo()
   from public, anon, authenticated, service_role;
 
 create trigger check_timer_undo before insert on public.crossings
-for each row when (new.deleted and not new.unresolved_sprint)
+for each row when (new.deleted)
 execute function timing_private.check_timer_undo();
