@@ -1,0 +1,46 @@
+@property --wave-hold-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.controls button {
+  min-block-size: var(--target-console, 56px);
+  padding-inline: 0.75rem;
+  border: 1px solid var(--color-border, #6b7773);
+  border-radius: 0.5rem;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #172522);
+  font: inherit;
+}
+
+.controls button:focus-visible {
+  outline: 3px solid var(--color-focus, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.end::before {
+  content: '';
+  display: inline-block;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: conic-gradient(var(--color-accent, #0b5d4b) var(--wave-hold-angle), #d8dfdb 0);
+  mask-image: radial-gradient(transparent 48%, #000 50%);
+}
+
+.end[data-holding='true']::before {
+  animation: fill 1s linear forwards;
+}
+
+@keyframes fill {
+  to { --wave-hold-angle: 360deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .end[data-holding='true']::before {
+    animation: none;
+  }
+}
