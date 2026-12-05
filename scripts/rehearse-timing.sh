@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-mkdir -p test-results
-run_dir=$(mktemp -d test-results/production-timing.XXXXXX)
+mkdir -p rehearsal-results
+run_dir=$(mktemp -d rehearsal-results/production-timing.XXXXXX)
 fixture_password=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')
 container=
 app_pid=
