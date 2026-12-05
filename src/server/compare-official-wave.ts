@@ -22,6 +22,7 @@ export function loadAndCompareOfficialWave(raceId: string, snapshotSeq: number, 
     if (replay.status !== 'replayed') return replay;
 
     const { snapshot, crossings, results } = replay;
+    if (snapshot.engineVersion !== 'criterium-finish-v1') return { status: 'unsupported' } as const;
     if (!snapshot.preselected || snapshot.createdAfterOfficialLoad || !snapshot.confirmedLaps) {
       return { status: 'ineligible' } as const;
     }

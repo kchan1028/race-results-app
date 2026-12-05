@@ -679,7 +679,7 @@ test.describe('freeze endpoint', () => {
     expect(await lowercase.json()).toMatchObject({ status: 'preview', snapshotSeq: 1 });
   });
 
-  test('an empty wave stays blocked and a road wave is unsupported', async ({ request }) => {
+  test('an empty wave stays blocked and a road wave can load its preview', async ({ request }) => {
     for (const snapshot of ['', '0', '01', '1.5', '-1', '2147483648']) {
       const invalid = await freezeResponse(request, waveId, { token: 'official', snapshot });
       expect(invalid.status, snapshot).toBe(400);
@@ -710,8 +710,8 @@ test.describe('freeze endpoint', () => {
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${emptyWaveId}'`)).toBe('0');
 
     const road = await freezeResponse(request, roadWaveId, { token: 'official' });
-    expect(road.status).toBe(409);
-    expect(road.body).toEqual({ status: 'unsupported' });
+    expect(road.status).toBe(200);
+    expect(road.body).toMatchObject({ status: 'preview', results: null, snapshotSeq: 0 });
     const roadReplay = await freezeResponse(request, roadWaveId, { token: 'official', snapshot: '1' });
     expect(roadReplay.status).toBe(404);
     expect(roadReplay.body).toEqual({ status: 'missing-snapshot' });
@@ -1248,5 +1248,46 @@ test.describe('freeze endpoint', () => {
     expect(outsiderLoad.body).toEqual({ status: 'missing-snapshot' });
 
     expect(psql(`select count(*) from public.official_result_loads where race_id = '${compareWaveId}'`)).toBe('2');
+  });
+
+  test('a road freeze replays the group times and original roster', async ({ request }) => {
+    const category = randomUUID();
+    const phone = randomUUID();
+    psql(`
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${roadWaveId}', 1, ${gunMs}, 'radio', '${officialId}');
+      insert into public.categories (id, race_id, name) values ('${category}', '${roadWaveId}', 'A');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${roadWaveId}', '${phone}', 'primary', ${gunMs});
+
+      with riders as (
+        insert into public.riders (name) values ('Road fixture A'), ('Road fixture B'), ('Road fixture C') returning id
+      )
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select wave.event_id, wave.id, '${category}', rider.id, 100 + row_number() over (order by rider.id)
+      from riders as rider cross join public.races as wave where wave.id = '${roadWaveId}';
+      insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id)
+      select gen_random_uuid(), 1, gen_random_uuid(), '${roadWaveId}', bib, ${gunMs} + elapsed, ${gunMs} + elapsed,
+        0, 'manual', 'accepted', '${phone}', '${officialId}'
+      from (values (101, 5000), (102, 5999), (103, 6999)) as marks(bib, elapsed);
+    `);
+    const preview = await freezeResponse(request, roadWaveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    const frozen = await freezeResponse(request, roadWaveId, { token: 'official', reviewedInput: preview.body.revision });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body).toMatchObject({
+      discipline: 'road',
+      snapshotSeq: 1,
+      results: [
+        { bib: 101, place: 1, elapsedMs: 5_000, groupElapsedMs: 5_000 },
+        { bib: 102, place: 2, elapsedMs: 5_999, groupElapsedMs: 5_000 },
+        { bib: 103, place: 3, elapsedMs: 6_999, groupElapsedMs: 6_999 },
+      ],
+    });
+    psql(`update public.entries set bib = 199 where race_id = '${roadWaveId}' and bib = 102;`);
+    const replayed = await freezeResponse(request, roadWaveId, { token: 'official', snapshot: '1' });
+    expect(replayed.status).toBe(200);
+    expect(replayed.body).toMatchObject({ discipline: 'road', results: frozen.body.results });
   });
 });
