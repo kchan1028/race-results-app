@@ -1,5 +1,9 @@
 // @covers src/app/api/waves/**/freeze/route.ts
 // @covers src/server/prepare-wave-freeze.ts
+// @covers src/server/staff-session.ts
+// @covers src/app/api/waves/**/official-results/route.ts
+// @covers src/server/compare-official-wave.ts
+// @covers supabase/migrations/20261205101000_record_official_results.sql
 // @covers supabase/migrations/20261204136000_freeze_server_access.sql
 // @covers supabase/migrations/20261204137000_replay_frozen_wave.sql
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -17,6 +21,27 @@ type CommandResult = {
   status: number | null;
   stdout: string;
   stderr: string;
+};
+
+type OfficialLoadBody = {
+  status?: string;
+  error?: string;
+  snapshotSeq?: number;
+  officialLoad?: number;
+  report?: {
+    verdict: string;
+    counts: {
+      officialFinishers: number;
+      capturedFinishers: number;
+      capturedFinishRows: number;
+      uncertainRows: number;
+    };
+    differences: { bib: number; field: string; shadow: number | null; official: number | null }[];
+    explained: unknown[];
+    missingBibs: number[];
+    lapsNotComparable: number[];
+    timesNotComparable: number[];
+  };
 };
 
 type FreezeBody = {
@@ -126,6 +151,20 @@ function bearer(token: string) {
   return { authorization: `Bearer ${token}` };
 }
 
+async function officialResultsResponse(
+  request: APIRequestContext,
+  raceId: string,
+  data: unknown,
+  token = 'official',
+) {
+  const response = await request.post(`${driverOrigin}/api/waves/${raceId}/official-results`, {
+    headers: bearer(token),
+    data,
+  });
+  const body = await response.json() as OfficialLoadBody;
+  return { status: response.status(), cacheControl: response.headers()['cache-control'], body };
+}
+
 async function freezeResponse(
   request: APIRequestContext,
   raceId: string,
@@ -213,6 +252,45 @@ test('the freeze route requires a staff session and a reviewed revision @smoke',
   expect(await unreachableSignIn.json()).toEqual({ error: 'freeze-unavailable' });
 });
 
+test('official results require a staff session before they read a wave @smoke', async ({ request }) => {
+  const raceId = '11111111-1111-4111-8111-111111111111';
+  const missingSession = await request.post(`/api/waves/${raceId}/official-results`, {
+    data: {
+      snapshotSeq: 1,
+      loadId: '11111111-1111-4111-8111-111111111112',
+      rows: [{ bib: 7, status: 'OK' }],
+    },
+  });
+  expect(missingSession.status()).toBe(401);
+  expect(missingSession.headers()['cache-control']).toBe('private, no-store');
+  expect(await missingSession.json()).toEqual({ error: 'sign-in-required' });
+
+  const blankBearer = await request.post(`/api/waves/${raceId}/official-results`, {
+    headers: { authorization: 'Bearer' },
+    data: { snapshotSeq: 1, loadId: '11111111-1111-4111-8111-111111111112', rows: [{ bib: 7 }] },
+  });
+  expect(blankBearer.status()).toBe(401);
+  expect(blankBearer.headers()['cache-control']).toBe('private, no-store');
+  expect(await blankBearer.json()).toEqual({ error: 'sign-in-required' });
+
+  const invalidWave = await request.post('/api/waves/not-a-wave/official-results', { data: {} });
+  expect(invalidWave.status()).toBe(400);
+  expect(invalidWave.headers()['cache-control']).toBe('private, no-store');
+  expect(await invalidWave.json()).toEqual({ error: 'invalid-wave' });
+
+  const unreachableSignIn = await request.post(`/api/waves/${raceId}/official-results`, {
+    headers: bearer('fixture-token'),
+    data: {
+      snapshotSeq: 1,
+      loadId: '11111111-1111-4111-8111-111111111112',
+      rows: [{ bib: 7, status: 'OK' }],
+    },
+  });
+  expect(unreachableSignIn.status()).toBe(503);
+  expect(unreachableSignIn.headers()['cache-control']).toBe('private, no-store');
+  expect(await unreachableSignIn.json()).toEqual({ error: 'comparison-unavailable' });
+});
+
 test.describe('freeze endpoint', () => {
   test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
@@ -260,6 +338,7 @@ test.describe('freeze endpoint', () => {
         ('${waveId}', '${critEventId}', 'Fixture crit wave', ${gunMs}, 1, null),
         ('${emptyWaveId}', '${critEventId}', 'Empty crit wave', ${gunMs}, 12, null),
         ('${roadWaveId}', '${roadEventId}', 'Fixture road wave', ${gunMs}, null, 1000);
+      update public.races set preselected_for_shadow = true where id = '${waveId}';
       insert into public.categories (id, race_id, name) values ('${categoryId}', '${waveId}', 'A');
       insert into public.riders (id, name) values ('${riderId}', 'Fixture rider'), ('${addedRiderId}', 'Added rider');
       insert into public.entries (id, event_id, race_id, category_id, rider_id, bib) values
@@ -507,6 +586,34 @@ test.describe('freeze endpoint', () => {
     }]);
     expect(replay.body.deviceEvidence).toEqual([{ device_id: deviceId, status: 'missing' }]);
 
+    const officialResultsUrl = `${driverOrigin}/api/waves/${waveId}/official-results`;
+    const data = {
+      snapshotSeq: 1,
+      loadId: randomUUID(),
+      rows: [{ bib: 7, status: 'OK', place: 1, laps_down: 0, elapsed_ms: 5_000, finish: 'solo' }],
+    };
+    const timerLoad = await request.post(officialResultsUrl, { headers: bearer('timer'), data });
+    expect(timerLoad.status()).toBe(404);
+    const officialLoad = await request.post(officialResultsUrl, { headers: bearer('official'), data });
+    expect(officialLoad.status()).toBe(201);
+    expect(officialLoad.headers()['cache-control']).toBe('private, no-store');
+    const report = await officialLoad.json();
+    expect(report).toEqual({
+      status: 'compared',
+      snapshotSeq: 1,
+      officialLoad: 1,
+      report: { verdict: 'UNVERIFIED', reason: 'device-evidence' },
+    });
+    const retry = await request.post(officialResultsUrl, { headers: bearer('official'), data });
+    expect(retry.status()).toBe(201);
+    expect(await retry.json()).toEqual(report);
+    const differentLoad = await request.post(officialResultsUrl, {
+      headers: bearer('official'),
+      data: { ...data, rows: [{ ...data.rows[0], elapsed_ms: 5_001 }] },
+    });
+    expect(differentLoad.status()).toBe(409);
+    expect(psql(`select count(*) from public.official_result_loads where race_id = '${waveId}'`)).toBe('1');
+
     const laterSnapshot = await freezeResponse(request, waveId, { token: 'official', snapshot: '2' });
     expect(laterSnapshot.status).toBe(404);
     expect(laterSnapshot.body).toEqual({ status: 'missing-snapshot' });
@@ -572,7 +679,7 @@ test.describe('freeze endpoint', () => {
     expect(await lowercase.json()).toMatchObject({ status: 'preview', snapshotSeq: 1 });
   });
 
-  test('an empty wave stays blocked and a road wave is unsupported', async ({ request }) => {
+  test('an empty wave stays blocked and a road wave can load its preview', async ({ request }) => {
     for (const snapshot of ['', '0', '01', '1.5', '-1', '2147483648']) {
       const invalid = await freezeResponse(request, waveId, { token: 'official', snapshot });
       expect(invalid.status, snapshot).toBe(400);
@@ -603,8 +710,8 @@ test.describe('freeze endpoint', () => {
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${emptyWaveId}'`)).toBe('0');
 
     const road = await freezeResponse(request, roadWaveId, { token: 'official' });
-    expect(road.status).toBe(409);
-    expect(road.body).toEqual({ status: 'unsupported' });
+    expect(road.status).toBe(200);
+    expect(road.body).toMatchObject({ status: 'preview', results: null, snapshotSeq: 0 });
     const roadReplay = await freezeResponse(request, roadWaveId, { token: 'official', snapshot: '1' });
     expect(roadReplay.status).toBe(404);
     expect(roadReplay.body).toEqual({ status: 'missing-snapshot' });
@@ -728,6 +835,50 @@ test.describe('freeze endpoint', () => {
       status: 'OK',
       place: 1,
     }]);
+
+    const pinnedRows = [{ bib: 11, status: 'OK', place: 1, laps_down: 0, elapsed_ms: 5_000, finish: 'solo' }];
+    expect(psql(`
+      select scoring_context ->> 'preselected'
+      from public.result_snapshots where race_id = '${pinnedWaveId}' and seq = 1;
+    `)).toBe('false');
+    psql(`update public.races set preselected_for_shadow = true where id = '${pinnedWaveId}'`);
+    const notPreselected = await officialResultsResponse(request, pinnedWaveId, {
+      snapshotSeq: 1,
+      loadId: randomUUID(),
+      rows: pinnedRows,
+    });
+    expect(notPreselected.status).toBe(409);
+    expect(notPreselected.cacheControl).toBe('private, no-store');
+    expect(notPreselected.body).toEqual({ status: 'ineligible' });
+
+    const unsupported = await officialResultsResponse(request, pinnedWaveId, {
+      snapshotSeq: 3,
+      loadId: randomUUID(),
+      rows: pinnedRows,
+    });
+    expect(unsupported.status).toBe(409);
+    expect(unsupported.cacheControl).toBe('private, no-store');
+    expect(unsupported.body).toEqual({ status: 'unsupported' });
+
+    psql(`
+      insert into public.result_snapshots (
+        race_id, seq, frozen_by, engine_version, gun_time_version, crossings_watermark,
+        rulings_watermark, confirmation_id, device_evidence, scoring_context
+      )
+      select race_id, 4, frozen_by, engine_version, gun_time_version, crossings_watermark,
+        rulings_watermark, null, device_evidence, jsonb_set(scoring_context, '{preselected}', 'true'::jsonb)
+      from public.result_snapshots
+      where race_id = '${pinnedWaveId}' and seq = 1;
+    `);
+    const unconfirmed = await officialResultsResponse(request, pinnedWaveId, {
+      snapshotSeq: 4,
+      loadId: randomUUID(),
+      rows: pinnedRows,
+    });
+    expect(unconfirmed.status).toBe(409);
+    expect(unconfirmed.cacheControl).toBe('private, no-store');
+    expect(unconfirmed.body).toEqual({ status: 'ineligible' });
+    expect(psql(`select count(*) from public.official_result_loads where race_id = '${pinnedWaveId}'`)).toBe('0');
   });
 
   test('a finisher beyond the lap count is invalid and writes nothing', async ({ request }) => {
@@ -868,5 +1019,358 @@ test.describe('freeze endpoint', () => {
     expect(cleared.status).toBe(200);
     expect(cleared.body.status).toBe('replayed');
     expect(cleared.body.results).toEqual(clearedResults);
+  });
+
+  test('an official result load must name a snapshot, a request, and scoring rows', async ({ request }) => {
+    const loadId = randomUUID();
+    const row = { bib: 7, status: 'OK' };
+    const rejected = [
+      {},
+      { snapshotSeq: 0, loadId, rows: [row] },
+      { snapshotSeq: 1.5, loadId, rows: [row] },
+      { snapshotSeq: 2147483648, loadId, rows: [row] },
+      { snapshotSeq: 1, loadId: 'load', rows: [row] },
+      { snapshotSeq: 1, loadId, rows: [] },
+      { snapshotSeq: 1, loadId, rows: [null] },
+      { snapshotSeq: 1, loadId, rows: [7] },
+      { snapshotSeq: 1, loadId, rows: [[row]] },
+    ];
+    for (const data of rejected) {
+      const response = await officialResultsResponse(request, waveId, data);
+      expect(response.status, JSON.stringify(data)).toBe(400);
+      expect(response.cacheControl).toBe('private, no-store');
+      expect(response.body).toEqual({ error: 'invalid-official-results' });
+    }
+
+    const invalidJson = await request.post(`${driverOrigin}/api/waves/${waveId}/official-results`, {
+      headers: { ...bearer('official'), 'content-type': 'application/json' },
+      data: '{',
+    });
+    expect(invalidJson.status()).toBe(400);
+    expect(invalidJson.headers()['cache-control']).toBe('private, no-store');
+    expect(await invalidJson.json()).toEqual({ error: 'invalid-official-results' });
+    expect(psql(`select count(*) from public.official_result_loads where race_id = '${waveId}'`)).toBe('1');
+  });
+
+  test('a matched preselected wave passes official rows and fails a solo time beyond one second @smoke', async ({ request }) => {
+    const compareWaveId = randomUUID();
+    const compareCategoryId = randomUUID();
+    const compareDeviceId = randomUUID();
+    const compareConfirmationId = randomUUID();
+    const finisherCount = 12;
+    const finishers = Array.from({ length: finisherCount }, (_, index) => ({
+      riderId: randomUUID(),
+      entryId: randomUUID(),
+      crossingId: randomUUID(),
+      clientId: randomUUID(),
+      bib: 101 + index,
+      elapsedMs: 4_000 + index * 200,
+    }));
+    const riderValues = finishers.map(({ riderId, bib }) => `('${riderId}', 'Fixture Rider ${bib}')`).join(',\n');
+    const entryValues = finishers.map(({ entryId, riderId, bib }) =>
+      `('${entryId}'::uuid, '${riderId}'::uuid, ${bib})`).join(',\n');
+    const crossingValues = finishers.map(({ crossingId, clientId, bib, elapsedMs }, index) => {
+      const at = gunMs + elapsedMs;
+      return `('${crossingId}', 1, '${clientId}', '${compareWaveId}', ${bib}, ${at}, ${at}, 0, 'manual', 'accepted', '${compareDeviceId}', '${officialId}', ${index + 1})`;
+    }).join(',\n');
+
+    psql(`
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
+      select '${compareWaveId}', event_id, 'Compared crit wave', ${gunMs}, 1, null
+      from public.races where id = '${waveId}';
+      update public.races set preselected_for_shadow = true where id = '${compareWaveId}';
+      insert into public.categories (id, race_id, name) values ('${compareCategoryId}', '${compareWaveId}', 'A');
+      insert into public.riders (id, name) values ${riderValues};
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select entry.entry_id, race.event_id, race.id, '${compareCategoryId}', entry.rider_id, entry.bib
+      from public.races as race
+      join (values ${entryValues}) as entry(entry_id, rider_id, bib) on true
+      where race.id = '${compareWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values
+        ('${compareWaveId}', 1, ${gunMs}, 'starter_phone', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms) values
+        ('${compareWaveId}', '${compareDeviceId}', 'primary', ${gunMs}, null);
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq
+      ) values ${crossingValues};
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, captured_at_ms, source, entered_by
+      ) values (
+        '${randomUUID()}', '${compareWaveId}', '${compareDeviceId}', 'end', ${finisherCount},
+        ${gunMs}, 'paper', '${officialId}'
+      );
+      insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
+      select '${compareConfirmationId}', '${compareWaveId}', 'Fixture Observer', '${officialId}',
+        timing_private.current_ruling_watermark('${compareWaveId}'::uuid);
+    `);
+
+    const firstPreview = await freezeResponse(request, compareWaveId, { token: 'official' });
+    expect(firstPreview.status).toBe(200);
+    const firstFreeze = await freezeResponse(request, compareWaveId, {
+      token: 'official',
+      reviewedInput: firstPreview.body.revision,
+    });
+    expect(firstFreeze.status).toBe(201);
+    expect(firstFreeze.body.snapshotSeq).toBe(1);
+    expect(firstFreeze.body.deviceEvidenceComplete).toBe(true);
+    expect(firstFreeze.body.results).toHaveLength(finisherCount);
+
+    const secondPreview = await freezeResponse(request, compareWaveId, { token: 'official' });
+    expect(secondPreview.status).toBe(200);
+    const secondFreeze = await freezeResponse(request, compareWaveId, {
+      token: 'official',
+      reviewedInput: secondPreview.body.revision,
+    });
+    expect(secondFreeze.status).toBe(201);
+    expect(secondFreeze.body.snapshotSeq).toBe(2);
+    expect(psql(`
+      select string_agg(seq::text || ':' || created_after_official_load::text, ',' order by seq)
+      from public.result_snapshots where race_id = '${compareWaveId}';
+    `)).toBe('1:false,2:false');
+    expect(psql(`
+      select string_agg(seq::text || ':' || (scoring_context ->> 'preselected'), ',' order by seq)
+      from public.result_snapshots where race_id = '${compareWaveId}';
+    `)).toBe('1:true,2:true');
+    psql(`update public.races set preselected_for_shadow = false where id = '${compareWaveId}'`);
+
+    const shadow = firstFreeze.body.results ?? [];
+    const rows = shadow.map((row) => ({
+      bib: row.bib,
+      status: row.status,
+      place: row.place,
+      laps_down: row.lapsDown,
+      elapsed_ms: row.elapsedMs,
+      finish: 'solo',
+    }));
+    const passLoadId = randomUUID();
+    const passData = { snapshotSeq: 1, loadId: passLoadId, rows };
+    const passed = await officialResultsResponse(request, compareWaveId, passData);
+    const passReport = {
+      verdict: 'PASS',
+      counts: {
+        officialFinishers: finisherCount,
+        capturedFinishers: finisherCount,
+        capturedFinishRows: finisherCount,
+        uncertainRows: 0,
+      },
+      differences: [],
+      explained: [],
+      missingBibs: [],
+      lapsNotComparable: [],
+      timesNotComparable: [],
+    };
+    expect(passed.status).toBe(201);
+    expect(passed.cacheControl).toBe('private, no-store');
+    expect(passed.body).toEqual({ status: 'compared', snapshotSeq: 1, officialLoad: 1, report: passReport });
+
+    const passRetry = await officialResultsResponse(request, compareWaveId, passData);
+    expect(passRetry.status).toBe(201);
+    expect(passRetry.body).toEqual(passed.body);
+    expect(psql(`select count(*) from public.official_result_loads where race_id = '${compareWaveId}'`)).toBe('1');
+
+    const slowBib = rows[0]?.bib;
+    const slowShadow = rows[0]?.elapsed_ms;
+    const failedRows = rows.map((row, index) => (
+      index === 0 ? { ...row, elapsed_ms: (row.elapsed_ms ?? 0) + 1_001 } : row
+    ));
+    const failData = { snapshotSeq: 1, loadId: randomUUID(), rows: failedRows };
+    const failed = await officialResultsResponse(request, compareWaveId, failData);
+    expect(failed.status).toBe(201);
+    expect(failed.cacheControl).toBe('private, no-store');
+    expect(failed.body).toEqual({
+      status: 'compared',
+      snapshotSeq: 1,
+      officialLoad: 2,
+      report: {
+        ...passReport,
+        verdict: 'FAIL',
+        differences: [{ bib: slowBib, field: 'elapsedMs', shadow: slowShadow, official: (slowShadow ?? 0) + 1_001 }],
+      },
+    });
+    const failRetry = await officialResultsResponse(request, compareWaveId, failData);
+    expect(failRetry.status).toBe(201);
+    expect(failRetry.body).toEqual(failed.body);
+    expect(psql(`select count(*) from public.official_result_loads where race_id = '${compareWaveId}'`)).toBe('2');
+
+    const reusedRequest = await officialResultsResponse(request, compareWaveId, { ...passData, snapshotSeq: 2 });
+    expect(reusedRequest.status).toBe(409);
+    expect(reusedRequest.cacheControl).toBe('private, no-store');
+    expect(reusedRequest.body).toEqual({ error: 'wave-changed' });
+
+    const unknownBib = await officialResultsResponse(request, compareWaveId, {
+      snapshotSeq: 1,
+      loadId: randomUUID(),
+      rows: [{ bib: 999, status: 'OK', place: 1, laps_down: 0, elapsed_ms: 4_000, finish: 'solo' }],
+    });
+    expect(unknownBib.status).toBe(422);
+    expect(unknownBib.cacheControl).toBe('private, no-store');
+    expect(unknownBib.body).toEqual({ error: 'invalid-official-results' });
+
+    const missingSnapshot = await officialResultsResponse(request, compareWaveId, { ...passData, snapshotSeq: 9, loadId: randomUUID() });
+    expect(missingSnapshot.status).toBe(404);
+    expect(missingSnapshot.body).toEqual({ status: 'missing-snapshot' });
+    expect(psql(`select count(*) from public.official_result_loads where race_id = '${compareWaveId}'`)).toBe('2');
+
+    const thirdPreview = await freezeResponse(request, compareWaveId, { token: 'official' });
+    expect(thirdPreview.status).toBe(200);
+    const thirdFreeze = await freezeResponse(request, compareWaveId, {
+      token: 'official',
+      reviewedInput: thirdPreview.body.revision,
+    });
+    expect(thirdFreeze.status).toBe(201);
+    expect(thirdFreeze.body.snapshotSeq).toBe(3);
+    expect(psql(`
+      select string_agg(seq::text || ':' || created_after_official_load::text, ',' order by seq)
+      from public.result_snapshots where race_id = '${compareWaveId}';
+    `)).toBe('1:false,2:false,3:true');
+    expect(psql(`
+      select scoring_context ->> 'preselected'
+      from public.result_snapshots where race_id = '${compareWaveId}' and seq = 3;
+    `)).toBe('false');
+
+    const afterLoad = await officialResultsResponse(request, compareWaveId, {
+      snapshotSeq: 3,
+      loadId: randomUUID(),
+      rows,
+    });
+    expect(afterLoad.status).toBe(409);
+    expect(afterLoad.cacheControl).toBe('private, no-store');
+    expect(afterLoad.body).toEqual({ status: 'ineligible' });
+
+    const outsiderLoad = await officialResultsResponse(request, compareWaveId, {
+      snapshotSeq: 1,
+      loadId: randomUUID(),
+      rows,
+    }, 'outsider');
+    expect(outsiderLoad.status).toBe(404);
+    expect(outsiderLoad.cacheControl).toBe('private, no-store');
+    expect(outsiderLoad.body).toEqual({ status: 'missing-snapshot' });
+
+    expect(psql(`select count(*) from public.official_result_loads where race_id = '${compareWaveId}'`)).toBe('2');
+  });
+
+  test('a road freeze replays the group times and original roster', async ({ request }) => {
+    const category = randomUUID();
+    const phone = randomUUID();
+    psql(`
+      update public.races set preselected_for_shadow = true where id = '${roadWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${roadWaveId}', 1, ${gunMs}, 'radio', '${officialId}');
+      insert into public.categories (id, race_id, name) values ('${category}', '${roadWaveId}', 'A');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${roadWaveId}', '${phone}', 'primary', ${gunMs});
+
+      with riders as (
+        insert into public.riders (name) values ('Road fixture A'), ('Road fixture B'), ('Road fixture C') returning id
+      )
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select wave.event_id, wave.id, '${category}', rider.id, 100 + row_number() over (order by rider.id)
+      from riders as rider cross join public.races as wave where wave.id = '${roadWaveId}';
+      insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq)
+      select gen_random_uuid(), 1, gen_random_uuid(), '${roadWaveId}', bib, ${gunMs} + elapsed, ${gunMs} + elapsed,
+        0, 'manual', 'accepted', '${phone}', '${officialId}', bib - 100
+      from (values (101, 5000), (102, 5999), (103, 6999)) as marks(bib, elapsed);
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+        last_seq, captured_at_ms, source, entered_by)
+      values (gen_random_uuid(), '${roadWaveId}', '${phone}', 'end', 3, 3, ${gunMs + 8_000}, 'device', '${officialId}');
+    `);
+    const preview = await freezeResponse(request, roadWaveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    const frozen = await freezeResponse(request, roadWaveId, { token: 'official', reviewedInput: preview.body.revision });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body).toMatchObject({
+      discipline: 'road',
+      snapshotSeq: 1,
+      results: [
+        { bib: 101, place: 1, elapsedMs: 5_000, groupElapsedMs: 5_000 },
+        { bib: 102, place: 2, elapsedMs: 5_999, groupElapsedMs: 5_000 },
+        { bib: 103, place: 3, elapsedMs: 6_999, groupElapsedMs: 6_999 },
+      ],
+    });
+    psql(`update public.entries set bib = 199 where race_id = '${roadWaveId}' and bib = 102;`);
+    const replayed = await freezeResponse(request, roadWaveId, { token: 'official', snapshot: '1' });
+    expect(replayed.status).toBe(200);
+    expect(replayed.body).toMatchObject({ discipline: 'road', results: frozen.body.results });
+
+    const rows = [
+      { bib: 101, status: 'OK', place: 1, elapsed_ms: 5_000, group_elapsed_ms: 5_000, finish: 'bunch' },
+      { bib: 102, status: 'OK', place: 2, elapsed_ms: 5_999, group_elapsed_ms: 5_000, finish: 'bunch' },
+      { bib: 103, status: 'OK', place: 3, elapsed_ms: 6_999, finish: 'solo' },
+    ];
+    const compared = await officialResultsResponse(request, roadWaveId, { snapshotSeq: 1, loadId: randomUUID(), rows });
+    expect(compared.status).toBe(201);
+    expect(compared.body).toMatchObject({ report: { verdict: 'PASS', counts: { capturedFinishers: 3 } } });
+  });
+
+  test('a road comparison explains a group-time disagreement inside the cutoff and fails one outside it', async ({ request }) => {
+    const gapWaveId = randomUUID();
+    const category = randomUUID();
+    const phone = randomUUID();
+    const leader = randomUUID();
+    const close = randomUUID();
+    const far = randomUUID();
+    psql(`
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
+      select '${gapWaveId}', event_id, 'Road group boundary', ${gunMs}, null, 1000
+      from public.races where id = '${roadWaveId}';
+      update public.races set preselected_for_shadow = true where id = '${gapWaveId}';
+      insert into public.categories (id, race_id, name) values ('${category}', '${gapWaveId}', 'A');
+      insert into public.riders (id, name) values
+        ('${leader}', 'Gap leader'), ('${close}', 'Gap close'), ('${far}', 'Gap far');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select gen_random_uuid(), race.event_id, race.id, '${category}', entry.rider_id, entry.bib
+      from public.races as race
+      join (values ('${leader}'::uuid, 201), ('${close}'::uuid, 202), ('${far}'::uuid, 203)) as entry(rider_id, bib) on true
+      where race.id = '${gapWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${gapWaveId}', 1, ${gunMs}, 'radio', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${gapWaveId}', '${phone}', 'primary', ${gunMs});
+      insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq)
+      select gen_random_uuid(), 1, gen_random_uuid(), '${gapWaveId}', bib, ${gunMs} + elapsed, ${gunMs} + elapsed,
+        0, 'manual', 'accepted', '${phone}', '${officialId}', seq
+      from (values (201, 10000, 1), (202, 10700, 2), (203, 12001, 3)) as marks(bib, elapsed, seq);
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+        last_seq, captured_at_ms, source, entered_by)
+      values (gen_random_uuid(), '${gapWaveId}', '${phone}', 'end', 3, 3, ${gunMs + 13_000}, 'device', '${officialId}');
+    `);
+
+    const preview = await freezeResponse(request, gapWaveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    const frozen = await freezeResponse(request, gapWaveId, { token: 'official', reviewedInput: preview.body.revision });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body).toMatchObject({
+      discipline: 'road',
+      results: [
+        { bib: 201, place: 1, elapsedMs: 10_000, groupElapsedMs: 10_000, nearGroupBoundary: false },
+        { bib: 202, place: 2, elapsedMs: 10_700, groupElapsedMs: 10_000, nearGroupBoundary: true },
+        { bib: 203, place: 3, elapsedMs: 12_001, groupElapsedMs: 12_001, nearGroupBoundary: false },
+      ],
+    });
+
+    const rows = [
+      { bib: 201, status: 'OK', place: 1, elapsed_ms: 10_000, group_elapsed_ms: 10_000, finish: 'bunch' },
+      { bib: 202, status: 'OK', place: 2, elapsed_ms: 10_700, group_elapsed_ms: 10_700, finish: 'bunch' },
+      { bib: 203, status: 'OK', place: 3, elapsed_ms: 12_001, group_elapsed_ms: 13_000, finish: 'bunch' },
+    ];
+    const compared = await officialResultsResponse(request, gapWaveId, { snapshotSeq: 1, loadId: randomUUID(), rows });
+    expect(compared.status).toBe(201);
+    expect(compared.body).toEqual({
+      status: 'compared',
+      snapshotSeq: 1,
+      officialLoad: 1,
+      report: {
+        verdict: 'FAIL',
+        counts: { officialFinishers: 3, capturedFinishers: 3, capturedFinishRows: 3, uncertainRows: 0 },
+        differences: [{ bib: 203, field: 'groupElapsedMs', shadow: 12_001, official: 13_000 }],
+        explained: [{ bib: 202, field: 'groupElapsedMs', reason: 'close-group-gap' }],
+        missingBibs: [],
+        lapsNotComparable: [],
+        timesNotComparable: [],
+      },
+    });
   });
 });

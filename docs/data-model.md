@@ -86,7 +86,7 @@ The [crossing migration](../supabase/migrations/20261201140000_crossing_history.
 
 The planned results engine will select the latest version of each crossing and include it only if accepted and active. The database stores placement references for unmeasured crossings. The [crossing order](../src/shared/engine/crossing-order.ts) places each one just before its measured anchor.
 
-The [sprint migration](../supabase/migrations/20261203113000_crossing_unresolved_sprint.sql) adds the flag, and the [timing sender](../src/client/outbox/supabase.ts) maps `unresolvedSprint` from queued corrections to the database column. The console action and signed-in sync are Planned.
+The [sprint migration](../supabase/migrations/20261203113000_crossing_unresolved_sprint.sql) adds the flag, and the [timing sender](../src/client/outbox/supabase.ts) maps `unresolvedSprint` from queued corrections to the database column. Timers can mark a crossing from the device that recorded it. The [write boundary](../supabase/migrations/20261205112000_unresolved_sprint_write_boundary.sql) keeps the original measured time and refuses corrections made on or after the first freeze. Refused corrections stay visible on the device while the queue sends later writes.
 
 ### Crossing device sequence
 
@@ -144,4 +144,6 @@ An insert copies the wave’s entry IDs, rider IDs, category IDs and bibs into `
 
 ## Official comparison rows
 
-The [official-results migration](../supabase/migrations/20261204135500_official_result_loads.sql) stores each normalized load in `official_result_loads`. The load belongs to a wave and a snapshot taken before the first official load. Bibs match the snapshot roster. The table retains scoring fields such as status, place and elapsed time. It drops other source fields before storage. Rows and loads are append-only and private. The same migration adds the wave’s preselection flag for the shadow trial. The manual entry and file import interfaces are Planned.
+The [official-results migration](../supabase/migrations/20261204135500_official_result_loads.sql) stores each normalized load in `official_result_loads`. The load belongs to a wave and a snapshot taken before the first official load. Bibs match the snapshot roster. The table retains scoring fields such as status, place and elapsed time. It drops other source fields before storage. Rows and loads are append-only and private. The same migration adds the wave’s preselection flag for the shadow trial. Officials can paste prepared rows from the review screen. Direct file import is Planned.
+
+The [comparison migration](../supabase/migrations/20261205101000_record_official_results.sql) records preselection at freeze. It serializes freeze and load writes on the wave and uses the request ID to return the same saved load after a retry.

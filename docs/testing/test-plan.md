@@ -84,15 +84,21 @@ The database suite also loads the synthetic event seed twice and checks that the
 
 The [fixture module](../../tests/fixtures/synthetic-races.mjs) models the two Berkeley Omnium race days as separate events. The road race has 36 entries over three laps, with two categories sharing a start wave, a bunch finish and a withdrawal. The criterium has 40 entries over 24 laps, with a lapped rider, two riders pulled on the same lap, and a missed finish crossing reconstructed from video without a measured time. Both include a rider who did not start. The [road race schedule](https://usac-laravel-api-uploads-production.s3.amazonaws.com/3f28af4b-dc13-42ce-8904-cd536056a295.pdf#page=3) and [criterium course description](https://berkeleyomnium.com/berkeley-streets-criterium) informed the race shapes. All fixture riders, bib assignments, times and outcomes are invented.
 
-Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The road fixture includes a bunch well inside the example gap in the product brief. Test the exact boundary once the group gap rule is settled.
+Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The [road scoring tests](../../tests/e2e/road-results.spec.ts) cover 999 ms and 1,000 ms gaps, mixed categories, an unmeasured placement, a configured cutoff and deterministic replay.
 
 The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) check corrected device handoff times, unmeasured placement, lap deficits and pull order.
 
-The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device finish state survives acknowledgment and that resumed timing queues one Resume event ahead of the next crossing. An older local database retains its pending finish and capture sequence.
+The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device finish state survives acknowledgment and that resumed timing queues one Resume event ahead of the next crossing. An older local database retains its pending finish and capture sequence. An unknown crossing can be marked once after acknowledgment. Its correction preserves the measured time and leaves the device finish count unchanged.
+
+### Official timing review
+
+The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order.
 
 ### Timing console capture
 
-The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. A production-build [offline reload spec](../../tests/rehearsal/timing-offline-reload.spec.ts) opens an assigned wave while connected, then reloads and records another capture offline. It checks that capture stays available when assignment requests fail after reconnect and after a reload. A different timer cannot reopen the cached assignment.
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. A production-build [offline reload spec](../../tests/rehearsal/timing-offline-reload.spec.ts) opens an assigned wave while connected, then reloads and records another capture offline. It checks that capture stays available when assignment requests fail after reconnect and after a reload. A different timer cannot reopen the cached assignment. The capture spec also checks that a refused sprint correction stays visible and later corrections still sync. The timing-policy SQL fixture checks the freeze time boundary and retry behavior.
+
+The [End Wave browser test](../../tests/e2e/timing-end-wave.spec.ts) checks that a short press cancels, holding with a pointer or keyboard saves a report, the display confirms when the report syncs, and a new capture or explicit reopen queues Resume.
 
 ### Automated timing rehearsal
 
@@ -103,7 +109,7 @@ Use the criterium fixture above to rehearse a synthetic finish in Chromium. Play
 3. Record a simulated video ruling that inserts bib 102 between 101 and 103. Bib 102 must have no measured time.
 4. Compare the finish with the fixture. The first three bibs must be 101, 102 and 103 in that order.
 
-The [synthetic rehearsal spec](../../tests/e2e/synthetic-timing-rehearsal.spec.ts) runs these steps against the browser outbox, sync, Supabase sender and results engine modules, with a simulated server. It also checks that the queue survives a reload while offline and that a lost server reply is retried without a duplicate row. Run this scenario against the production console once implemented. Check persistence across reload, retry after a lost server response, and comparison from a frozen snapshot in the production test. Race-day effort and agreement with official results are measured separately.
+The [synthetic rehearsal spec](../../tests/e2e/synthetic-timing-rehearsal.spec.ts) runs these steps against the browser outbox, sync, Supabase sender and results engine modules, with a simulated server. It also checks that the queue survives a reload while offline and that a lost server reply is retried without a duplicate row. Use the [production timing rehearsal](../runbooks/local-setup.md#production-timing-rehearsal) to exercise the timer and official screens against disposable PostgreSQL. The browser trace covers offline reload, retry after a lost response, and comparison from a frozen snapshot. Race-day effort and agreement with official results are measured separately.
 
 ## 3. Independent verification
 
@@ -179,8 +185,16 @@ Individual results stay in the pull request or a linked report. Every pull reque
 
 ## Freeze transaction
 
-The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
+The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse. It also checks that losing a checked-out connection between queries leaves the next freeze able to commit.
 
 The freeze access SQL test verifies that API accounts cannot execute private freeze functions and that the server role lacks direct table access. The endpoint rehearsal checks authentication, stale review, snapshot replay after a live roster edit, and a missing device report.
 
 The [criterium comparison tests](../../tests/unit/criterium-comparison.test.mjs) exercise the 90% coverage floor, strict 10% uncertainty ceiling, device evidence, one-second time tolerance, and the reasons that exclude a result from comparison.
+
+The endpoint test checks that only the assigned official can load rows, a retry stores one load, and missing device evidence returns UNVERIFIED. A disposable comparison rehearsal freezes 12 synthetic finishers, loads the official rows, and checks PASS, a greater-than-one-second solo-time FAIL, an idempotent retry, and a later snapshot’s post-load marker.
+
+The [freeze endpoint test](../../tests/e2e/freeze-endpoint.spec.ts) replays a road snapshot after a live bib edit and checks both sides of the group cutoff. It also compares a frozen road wave with official rows without requiring lap confirmation. The comparator tests cover explained group gaps and uncertain times.
+
+The [freeze panel test](../../tests/e2e/official-freeze-panel.spec.ts) confirms the reviewed revision, shows the saved result from the response, and reopens the snapshot after reload. It checks the incomplete-device-evidence message.
+
+The [comparison panel test](../../tests/e2e/official-comparison-panel.spec.ts) checks the scoring fields in the preview, duplicate-bib feedback, and reuse of the same load ID when the official previews again after a lost reply.

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { computeCriteriumResults, scoringCrossingsInDeviceWindows } from '../shared/engine/criterium-results';
 import { selectCrossingsToFix } from '../shared/engine/result-inputs';
 import { raceReadiness } from '../shared/engine/race-readiness';
+import { computeRoadResults } from '../shared/engine/road-results';
 import { withFreezeTransaction } from './freeze-database';
 
 type Inputs = Omit<Parameters<typeof computeCriteriumResults>[0], 'gunTimeMs' | 'roster' | 'lapCount'> & {
@@ -18,7 +19,19 @@ type Inputs = Omit<Parameters<typeof computeCriteriumResults>[0], 'gunTimeMs' | 
   deviceEvidence: Parameters<typeof raceReadiness>[0]['deviceEvidence'];
 };
 
-const engineVersion = 'criterium-finish-v1';
+const criteriumEngine = 'criterium-finish-v1';
+const roadEngine = 'road-finish-v1';
+
+function scoreFrozenInputs(
+  engineVersion: string,
+  inputs: { roster: Inputs['scoringRoster']; crossings: Inputs['crossings']; rulings: Inputs['rulings']; gunTimeMs: number; lapCount: number | null },
+) {
+  if (engineVersion === roadEngine) {
+    return computeRoadResults(inputs).map((row) => ({ ...row, lapsDown: null }));
+  }
+  if (inputs.lapCount === null) throw new RangeError('A criterium needs a lap count');
+  return computeCriteriumResults({ ...inputs, lapCount: inputs.lapCount });
+}
 
 export async function prepareWaveFreeze(raceId: string, officialId: string, reviewedInput?: string) {
   return withFreezeTransaction(async (tx) => {
@@ -27,7 +40,10 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     );
     const inputs = read.rows[0].inputs;
     if (!inputs) return { status: 'forbidden' } as const;
-    if (inputs.discipline !== 'criterium' || inputs.lapCount === null) return { status: 'unsupported' } as const;
+    if (inputs.discipline !== 'road' && (inputs.discipline !== 'criterium' || inputs.lapCount === null)) {
+      return { status: 'unsupported' } as const;
+    }
+    const engineVersion = inputs.discipline === 'road' ? roadEngine : criteriumEngine;
 
     const revision = createHash('sha256').update(JSON.stringify([engineVersion, inputs])).digest('hex');
     if (reviewedInput !== undefined && reviewedInput !== revision) return { status: 'changed' } as const;
@@ -49,7 +65,7 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     let results = null;
     if (!readiness.freezeBlockers.includes('crossings') && inputs.gunTime) {
       try {
-        results = computeCriteriumResults({
+        results = scoreFrozenInputs(engineVersion, {
           roster: inputs.scoringRoster,
           crossings,
           rulings: inputs.rulings,
@@ -71,6 +87,7 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     return {
       status: 'frozen', snapshotSeq: saved.rows[0].seq,
       results, deviceEvidenceComplete: readiness.liveDeviceEvidenceComplete,
+      ...(engineVersion === roadEngine && { discipline: 'road' as const }),
     } as const;
   });
 }
@@ -79,29 +96,40 @@ type Replay = Pick<Inputs, 'raceId' | 'lapCount' | 'scoringRoster' | 'devices' |
   gunTimeMs: number;
   engineVersion: string;
   snapshotSeq: number;
+  preselected: boolean;
+  createdAfterOfficialLoad: boolean;
+  confirmedLaps: boolean;
 };
+
+type FreezeDatabase = Parameters<Parameters<typeof withFreezeTransaction>[0]>[0];
+
+export async function readWaveFreeze(tx: FreezeDatabase, raceId: string, seq: number, officialId: string) {
+  const read = await tx.query<{ snapshot: Replay | null }>(
+    'select timing_private.replay_frozen_wave($1, $2, $3) as snapshot', [raceId, seq, officialId],
+  );
+  const snapshot = read.rows[0].snapshot;
+  if (!snapshot) return { status: 'missing-snapshot' } as const;
+  const validEngine = snapshot.engineVersion === roadEngine
+    || (snapshot.engineVersion === criteriumEngine && !!snapshot.lapCount);
+  if (!validEngine || !Array.isArray(snapshot.devices)) {
+    return { status: 'unsupported' } as const;
+  }
+  const crossings = scoringCrossingsInDeviceWindows(raceId, snapshot.crossings, snapshot.devices);
+  const results = scoreFrozenInputs(snapshot.engineVersion, {
+    roster: snapshot.scoringRoster, crossings, rulings: snapshot.rulings,
+    lapCount: snapshot.lapCount, gunTimeMs: snapshot.gunTimeMs,
+  });
+  return { status: 'replayed', snapshot, results, crossings } as const;
+}
 
 export async function replayWaveFreeze(raceId: string, seq: number, officialId: string) {
   return withFreezeTransaction(async (tx) => {
-    const read = await tx.query<{ snapshot: Replay | null }>(
-      'select timing_private.replay_frozen_wave($1, $2, $3) as snapshot', [raceId, seq, officialId],
-    );
-    const snapshot = read.rows[0].snapshot;
-    if (!snapshot) return { status: 'missing-snapshot' } as const;
-    if (snapshot.engineVersion !== engineVersion || !snapshot.lapCount || !Array.isArray(snapshot.devices)) {
-      return { status: 'unsupported' } as const;
-    }
-    const crossings = scoringCrossingsInDeviceWindows(raceId, snapshot.crossings, snapshot.devices);
-    const results = computeCriteriumResults({
-      roster: snapshot.scoringRoster,
-      crossings,
-      rulings: snapshot.rulings,
-      lapCount: snapshot.lapCount,
-      gunTimeMs: snapshot.gunTimeMs,
-    });
+    const result = await readWaveFreeze(tx, raceId, seq, officialId);
+    if (result.status !== 'replayed') return result;
     return {
-      status: 'replayed', results, snapshotSeq: snapshot.snapshotSeq,
-      deviceEvidence: snapshot.deviceEvidence,
+      status: result.status, results: result.results, snapshotSeq: result.snapshot.snapshotSeq,
+      deviceEvidence: result.snapshot.deviceEvidence,
+      ...(result.snapshot.engineVersion === roadEngine && { discipline: 'road' as const }),
     } as const;
   });
 }

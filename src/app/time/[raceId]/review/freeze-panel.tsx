@@ -1,0 +1,130 @@
+'use client';
+
+import { useState } from 'react';
+import { browserSupabase } from '../../../../client/supabase';
+import type { computeCriteriumResults } from '../../../../shared/engine/criterium-results';
+import styles from './wave-review.module.css';
+import { OfficialResultsPanel } from './official-results-panel';
+
+type Result = Pick<ReturnType<typeof computeCriteriumResults>[number], 'bib' | 'place' | 'status' | 'elapsedMs'> & {
+  groupElapsedMs?: number | null;
+  uncertainGroupTime?: boolean;
+};
+type Preview = {
+  status: 'preview';
+  results: Result[] | null;
+  revision: string;
+  readiness: { freezeBlockers: string[] };
+  snapshotSeq: number;
+};
+type Snapshot = { results: Result[]; snapshotSeq: number };
+
+const blockerText: Record<string, string> = {
+  gun_time: 'Record the actual gun time.',
+  crossings: 'Fix the flagged crossings.',
+  lap_confirmation: 'Confirm the lap exceptions.',
+  stale_lap_confirmation: 'Confirm the updated lap exceptions.',
+};
+
+export function FreezePanel({ raceId }: { raceId: string }) {
+  const [preview, setPreview] = useState<Preview>();
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const blockers = preview?.readiness.freezeBlockers.filter((item) => item !== 'rider_results') ?? [];
+  const rows = snapshot?.results ?? preview?.results;
+
+  async function request(reviewedInput?: string, snapshotSeq?: number) {
+    setBusy(true);
+    setMessage('');
+    try {
+      const client = browserSupabase();
+      const { data } = (await client?.auth.getSession()) ?? {};
+      if (!data?.session) {
+        setMessage('Sign in to review or freeze a wave.');
+        return;
+      }
+
+      const url = `/api/waves/${raceId}/freeze`;
+      const headers = {
+        Authorization: `Bearer ${data.session.access_token}`,
+        'Content-Type': 'application/json',
+      };
+      const response = await fetch(snapshotSeq ? `${url}?snapshot=${snapshotSeq}` : url, {
+        headers,
+        method: reviewedInput ? 'POST' : 'GET',
+        body: reviewedInput ? JSON.stringify({ reviewedInput }) : undefined,
+      });
+      const result = await response.json();
+      if (result.status === 'changed') {
+        setPreview(undefined);
+        setMessage('The wave changed. Review the current results before freezing.');
+      } else if (result.status === 'preview') {
+        setSnapshot(undefined);
+        setPreview(result);
+      } else if (result.status === 'replayed') {
+        setSnapshot(result);
+        setPreview(undefined);
+      } else if (result.status === 'frozen') {
+        setPreview(undefined);
+        setSnapshot(result);
+        setMessage(result.deviceEvidenceComplete
+          ? `Snapshot ${result.snapshotSeq} saved.`
+          : `Snapshot ${result.snapshotSeq} saved. Device evidence is incomplete.`);
+      } else if (result.status === 'blocked') {
+        setMessage('Complete the wrap-up checks before freezing.');
+      } else {
+        setMessage('Couldn’t load the freeze results. Check the wave and try again.');
+      }
+    } catch {
+      setMessage('Couldn’t confirm the request. Review the current results before trying again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="freeze-heading">
+      <h2 id="freeze-heading">Freeze results</h2>
+      <div className={styles.placement}>
+        <button type="button" disabled={busy} onClick={() => void request()}>
+          {busy ? 'Working…' : 'Review results'}
+        </button>
+        {!!preview?.snapshotSeq && (
+          <button type="button" disabled={busy} onClick={() => void request(undefined, preview.snapshotSeq)}>
+            Open snapshot {preview.snapshotSeq}
+          </button>
+        )}
+      </div>
+      {blockers.length > 0 && (
+        <ul aria-label="Freeze blockers">
+          {blockers.map((item) => <li key={item}>{blockerText[item] ?? item}</li>)}
+        </ul>
+      )}
+      {rows && (
+        <>
+          <h3>{snapshot ? `Snapshot ${snapshot.snapshotSeq}` : 'Results to review'}</h3>
+          <ul aria-label={snapshot ? 'Frozen results' : 'Results to review'}>
+            {rows.map(({ bib, place, status, elapsedMs, groupElapsedMs, uncertainGroupTime }) => (
+              <li key={bib}>
+                {place === null ? status : `Place ${place}`} · Bib {bib}
+                {elapsedMs !== null && ` · ${((groupElapsedMs ?? elapsedMs) / 1000).toFixed(3)} s`}
+                {groupElapsedMs != null && uncertainGroupTime && ' · Group time needs review'}
+                {elapsedMs === null && status === 'OK' && ' · No measured time'}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {preview?.results && blockers.length === 0 && (
+        <div className={styles.placement}>
+          <button type="button" disabled={busy} onClick={() => void request(preview.revision)}>
+            Confirm reviewed results and freeze
+          </button>
+        </div>
+      )}
+      <p aria-live="polite">{message}</p>
+      {snapshot && <OfficialResultsPanel key={snapshot.snapshotSeq} raceId={raceId} snapshotSeq={snapshot.snapshotSeq} />}
+    </section>
+  );
+}

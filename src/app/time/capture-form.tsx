@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { openTimingOutbox, type PendingTimingWrite } from '../../client/outbox';
 import styles from './capture-form.module.css';
 
+type UnknownRows = Awaited<ReturnType<Awaited<ReturnType<typeof openTimingOutbox>>['ownUnknownCaptures']>>;
+
 type CaptureContext = {
   raceId: string;
   deviceId: string;
@@ -25,6 +27,7 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
 }) {
   const [bib, setBib] = useState('');
   const [crossings, setCrossings] = useState<PendingTimingWrite[]>();
+  const [unknowns, setUnknowns] = useState<UnknownRows>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -39,7 +42,11 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
         const outbox = await openTimingOutbox();
         try {
           const pending = pendingCrossings(await outbox.pending(), captureContext);
-          if (!cancelled) setCrossings(pending);
+          const unknown = await outbox.ownUnknownCaptures(captureContext);
+          if (!cancelled) {
+            setCrossings(pending);
+            setUnknowns(unknown);
+          }
         } finally {
           outbox.close();
         }
@@ -84,11 +91,12 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
             state: 'accepted',
             deleted: false,
           },
-        });
+        }, { clientId: crypto.randomUUID(), enteredBy: context.operatorId, capturedAtMs });
         saved = true;
         onRecorded();
         setBib('');
         setCrossings(pendingCrossings(await outbox.pending(), context));
+        setUnknowns(await outbox.ownUnknownCaptures(context));
         setMessage(riderBib === null ? 'Unknown rider saved on this device.' : `Bib ${riderBib} saved on this device.`);
       } finally {
         outbox.close();
@@ -97,6 +105,30 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
       setMessage(saved
         ? 'Crossing saved on this device. Reload to refresh the queue.'
         : 'Crossing wasn’t saved. Try again.');
+    } finally {
+      saving.current = false;
+      setBusy(false);
+      input.current?.focus();
+    }
+  }
+
+  async function markSprint(captureId: string) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    try {
+      const outbox = await openTimingOutbox();
+      try {
+        const saved = await outbox.markUnresolvedSprint(context, captureId, crypto.randomUUID(), Date.now());
+        setMessage(saved ? 'Sprint correction saved on this device.' : 'This crossing is unavailable. Reload the timing console.');
+        if (saved) onRecorded();
+        setUnknowns(await outbox.ownUnknownCaptures(context));
+        setCrossings(pendingCrossings(await outbox.pending(), context));
+      } finally {
+        outbox.close();
+      }
+    } catch {
+      setMessage('Couldn’t confirm the sprint correction. Try again.');
     } finally {
       saving.current = false;
       setBusy(false);
@@ -126,10 +158,29 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
         </div>
       </form>
       <p role="status">{message}</p>
+      {unknowns.length > 0 && (
+        <section aria-labelledby="unknown-crossings-heading">
+          <h3 id="unknown-crossings-heading">Unknown crossings on this device</h3>
+          <ol reversed>
+            {[...unknowns].reverse().map(({ clientId, sequence, resolved, refused }) => (
+              <li key={clientId} value={sequence}>
+                {refused ? 'Sprint correction refused. Ask the official to review this crossing.'
+                  : resolved ? 'Unresolved sprint'
+                  : <div className={styles.actions}>
+                    <button type="button" disabled={busy} onClick={() => void markSprint(clientId)}
+                      aria-label={`Mark crossing ${sequence} as unresolved sprint`}>
+                      Mark as unresolved sprint
+                    </button>
+                  </div>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {crossings && crossings.length > 0 && (
         <>
-          <h3>Recent queued crossings</h3>
-          <ol reversed>
+          <h3 id="queued-crossings-heading">Recent queued crossings</h3>
+          <ol reversed aria-labelledby="queued-crossings-heading">
             {crossings.slice(-8).reverse().map(({ clientId, payload }) => (
               <li key={clientId}>{typeof payload.bib === 'number' ? `Bib ${payload.bib}` : 'Unknown rider'}</li>
             ))}

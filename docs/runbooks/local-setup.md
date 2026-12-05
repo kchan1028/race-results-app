@@ -43,6 +43,12 @@ Set `RACE_FREEZE_DATABASE_URL` for a server login that inherits `race_freeze_exe
 
 The route at `/api/waves/[raceId]/freeze` uses an official’s Supabase access token. GET previews the current wave, POST confirms the reviewed input revision, and GET with `snapshot` replays a saved result. The route currently handles criterium waves before official results are loaded. Official results import and the comparison verdict are Planned.
 
+## Private comparison endpoint
+
+An assigned official can send normalized scoring rows to `POST /api/waves/[raceId]/official-results` after freezing a preselected wave. Send `snapshotSeq`, a UUID `loadId`, and `rows`. The same load ID with the same normalized rows returns the saved load. Use a new ID for corrected official rows.
+
+A row includes `bib` and `status`. Where available, send `place`, `laps_down`, `elapsed_ms`, `finish` (`solo` or `bunch`), `group_elapsed_ms`, and `place_changed_after_protest`. Finish classifications and protest reasons come from official race evidence. The response gives the verdict and explains skipped comparisons. Organizer file parsing is Planned.
+
 ## Generate database types
 
 With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.
@@ -61,3 +67,9 @@ npx playwright test --config playwright.offline.config.ts
 ```
 
 Open the assigned wave while connected to prepare the page and clock offset. The browser can reopen the prepared page in the same tab while the original local session is available. The rehearsal uses a production build because the development client needs a live-reload connection when it starts.
+
+## Production timing rehearsal
+
+With Node, Docker and Chromium for Playwright installed, run `scripts/rehearse-timing.sh`. The runner builds the app, starts a disposable PostgreSQL database with fictional riders and staff, and runs the timing and official review screens. Ports 3154 and 3155 on loopback must be free.
+
+Each run saves its Playwright trace, screenshots and server logs in a new folder under `rehearsal-results/`. The run passes when the device report has 11 crossings, the official places the remaining rider, and the frozen comparison returns PASS for all 12 finishers. The fixture supplies local authentication. The test sets synthetic finish times and uses the same schedule to prepare its official rows before freezing.

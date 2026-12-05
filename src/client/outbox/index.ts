@@ -19,6 +19,31 @@ type TimingCapture = TimingWrite & {
   payload: { deviceId: string; source: 'manual'; version: 1 };
 };
 
+type CaptureScope = { raceId: string; deviceId: string; operatorId: string };
+type UnknownCapture = {
+  crossingId: string;
+  operatorId: string;
+  crossedAtMs: number;
+  clockOffsetMs: number;
+};
+type CaptureRecord = {
+  clientId: string;
+  raceId: string;
+  deviceId: string;
+  sequence: number;
+  unknown?: UnknownCapture;
+  resolutionId?: string;
+  refused?: boolean;
+};
+
+function unknownCapture(payload: TimingWrite['payload']): UnknownCapture | undefined {
+  const { bib, crossingId, operatorId, crossedAtMs, clockOffsetMs } = payload;
+  if (bib === null && typeof crossingId === 'string' && typeof operatorId === 'string'
+    && typeof crossedAtMs === 'number' && typeof clockOffsetMs === 'number') {
+    return { crossingId, operatorId, crossedAtMs, clockOffsetMs };
+  }
+}
+
 type DeviceReport = Pick<TimingWrite, 'clientId' | 'raceId'> & {
   deviceId: string;
   enteredBy: string;
@@ -84,7 +109,7 @@ function committed(transaction: IDBTransaction): Promise<void> {
 }
 
 export async function openTimingOutbox() {
-  const request = indexedDB.open(databaseName, 3);
+  const request = indexedDB.open(databaseName, 4);
   request.onupgradeneeded = ({ oldVersion }) => {
     if (oldVersion === 0) {
       const store = request.result.createObjectStore(storeName, {
@@ -97,20 +122,39 @@ export async function openTimingOutbox() {
       const captures = request.result.createObjectStore(captureStoreName, { keyPath: 'clientId' });
       captures.createIndex(captureSequenceIndex, ['raceId', 'deviceId', 'sequence'], { unique: true });
     }
-    const finishes = request.result.createObjectStore(finishStoreName, { keyPath: ['raceId', 'deviceId'] });
-    if (oldVersion > 0) {
-      // An older local database can still have a finish report waiting to sync.
+    if (oldVersion < 3) {
+      const finishes = request.result.createObjectStore(finishStoreName, { keyPath: ['raceId', 'deviceId'] });
+      if (oldVersion > 0) {
+        // An older local database can still have a finish report waiting to sync.
+        const pending = request.transaction!.objectStore(storeName).openCursor();
+        pending.onsuccess = () => {
+          const cursor = pending.result;
+          if (!cursor) return;
+          const { kind, payload, raceId, clientId } = cursor.value as TimingWrite;
+          if (kind === 'device_wave_event' && payload.source === 'device' && typeof payload.deviceId === 'string') {
+            if (payload.kind === 'end' && typeof payload.crossingCount === 'number') {
+              finishes.put({ raceId, clientId, deviceId: payload.deviceId, crossingCount: payload.crossingCount });
+            } else if (payload.kind === 'resume') {
+              finishes.delete([raceId, payload.deviceId]);
+            }
+          }
+          cursor.continue();
+        };
+      }
+    }
+    if (oldVersion >= 2) {
+      const captures = request.transaction!.objectStore(captureStoreName);
       const pending = request.transaction!.objectStore(storeName).openCursor();
       pending.onsuccess = () => {
         const cursor = pending.result;
         if (!cursor) return;
-        const { kind, payload, raceId, clientId } = cursor.value as TimingWrite;
-        if (kind === 'device_wave_event' && payload.source === 'device' && typeof payload.deviceId === 'string') {
-          if (payload.kind === 'end' && typeof payload.crossingCount === 'number') {
-            finishes.put({ raceId, clientId, deviceId: payload.deviceId, crossingCount: payload.crossingCount });
-          } else if (payload.kind === 'resume') {
-            finishes.delete([raceId, payload.deviceId]);
-          }
+        const { kind, payload, clientId } = cursor.value as TimingWrite;
+        const unknown = kind === 'crossing' && payload.version === 1 && unknownCapture(payload);
+        if (unknown) {
+          const saved = captures.get(clientId);
+          saved.onsuccess = () => {
+            if (saved.result) captures.put({ ...saved.result, unknown });
+          };
         }
         cursor.continue();
       };
@@ -161,9 +205,69 @@ export async function openTimingOutbox() {
             return;
           }
           if (resumeReport && finish.result) queueResume(queue, finishes, resumeReport);
-          captures.add({ clientId, raceId, deviceId, sequence });
+          captures.add({ clientId, raceId, deviceId, sequence, unknown: unknownCapture(payload) });
           queue.add({ clientId, raceId, kind, payload: { ...payload, deviceSeq: sequence } });
         };
+      };
+      await committed(transaction);
+    },
+
+    async ownUnknownCaptures(scope: CaptureScope) {
+      const captures = database.transaction(captureStoreName).objectStore(captureStoreName);
+      const rows: CaptureRecord[] = await requestResult(
+        captures.index(captureSequenceIndex).getAll(captureRange(scope.raceId, scope.deviceId)),
+      );
+      return rows.flatMap(({ clientId, sequence, unknown, resolutionId, refused }) =>
+        unknown?.operatorId === scope.operatorId
+          ? [{ clientId, sequence, ...unknown, resolved: !!resolutionId && !refused, refused: !!refused }]
+          : [],
+      );
+    },
+
+    async markUnresolvedSprint(scope: CaptureScope, captureId: string, revisionId: string, capturedAtMs: number) {
+      requireWriteIds({ clientId: revisionId, raceId: scope.raceId });
+      if (!Number.isSafeInteger(capturedAtMs) || capturedAtMs < 0) {
+        throw new TypeError('A crossing correction needs an epoch time in milliseconds');
+      }
+      const transaction = database.transaction([captureStoreName, storeName], 'readwrite', { durability: 'strict' });
+      const captures = transaction.objectStore(captureStoreName);
+      const queue = transaction.objectStore(storeName);
+      const saved = captures.get(captureId);
+      let accepted = false;
+      saved.onsuccess = () => {
+        const capture: CaptureRecord | undefined = saved.result;
+        if (!capture?.unknown || capture.raceId !== scope.raceId || capture.deviceId !== scope.deviceId
+          || capture.unknown.operatorId !== scope.operatorId) return;
+        accepted = true;
+        if (capture.resolutionId) return;
+        queue.add({
+          clientId: revisionId, raceId: scope.raceId, kind: 'crossing',
+          payload: {
+            ...capture.unknown, deviceId: scope.deviceId, version: 2, source: 'manual',
+            bib: null, state: 'accepted', deleted: false, unresolvedSprint: true, capturedAtMs, captureId,
+          },
+        });
+        captures.put({ ...capture, resolutionId: revisionId });
+      };
+      await committed(transaction);
+      return accepted;
+    },
+
+    async recordRefusedSprint(write: TimingWrite) {
+      const transaction = database.transaction([captureStoreName, storeName], 'readwrite', { durability: 'strict' });
+      const captures = transaction.objectStore(captureStoreName);
+      const queue = transaction.objectStore(storeName);
+      const saved = captures.get(String(write.payload.captureId));
+      const key = queue.index(clientIndex).getKey(write.clientId);
+      key.onsuccess = () => {
+        if (key.result === undefined) return;
+        const capture: CaptureRecord | undefined = saved.result;
+        if (capture?.resolutionId !== write.clientId) {
+          transaction.abort();
+          return;
+        }
+        captures.put({ ...capture, refused: true });
+        queue.delete(key.result);
       };
       await committed(transaction);
     },

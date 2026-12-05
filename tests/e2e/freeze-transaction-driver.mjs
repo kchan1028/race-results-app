@@ -148,13 +148,18 @@ const scenarios = {
   },
 
   async 'dropped-connection'() {
+    const lines = recordConsoleErrors();
     return withRoster(async (side) => {
       let failure = { message: '', code: '' };
+      let lostPid = 0;
       try {
         await withFreezeTransaction(async (client) => {
           await client.query("insert into roster (id, name) values (4, 'Dina')");
           const pid = await client.query('select pg_backend_pid() as pid');
+          lostPid = Number(pid.rows[0].pid);
+          const disconnected = new Promise((resolve) => client.once('end', resolve));
           await side.query('select pg_terminate_backend($1::int)', [pid.rows[0].pid]);
+          await disconnected;
           throw new Error('connection dropped');
         });
       } catch (error) {
@@ -162,15 +167,18 @@ const scenarios = {
       }
       const left = await side.query('select count(*)::int as n from roster where id = 4');
       const next = await withFreezeTransaction(async (client) => {
+        const identity = await client.query('select pg_backend_pid() as pid');
         await client.query("insert into roster (id, name) values (5, 'Fia')");
         const row = await client.query('select name from roster where id = 5');
-        return row.rows[0].name;
+        return { pid: Number(identity.rows[0].pid), name: row.rows[0].name };
       });
       const visible = await side.query('select name from roster where id = 5');
       return {
         message: failure.message,
         rolledBack: left.rows[0].n === 0,
-        next,
+        replacedConnection: lostPid !== 0 && next.pid !== lostPid,
+        reportedAsIdleClose: lines.some((line) => line.includes(idleCloseMessage)),
+        next: next.name,
         visibleNext: visible.rows[0].name,
       };
     });
@@ -198,6 +206,24 @@ const scenarios = {
         replacedConnection: Number(next.pid) !== Number(pid),
         next: next.name,
         visibleNext: visible.rows[0].name,
+      };
+    });
+  },
+
+  async 'reused-connection-listeners'() {
+    return withRoster(async () => {
+      const inside = async () => withFreezeTransaction(async (client) => {
+        const identity = await client.query('select pg_backend_pid() as pid');
+        return { pid: Number(identity.rows[0].pid), listeners: client.listenerCount('error') };
+      });
+      const first = await inside();
+      const second = await inside();
+      const third = await inside();
+      return {
+        reused: first.pid === second.pid && second.pid === third.pid,
+        listenersFirst: first.listeners,
+        listenersSecond: second.listeners,
+        listenersThird: third.listeners,
       };
     });
   },
