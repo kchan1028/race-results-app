@@ -124,11 +124,11 @@ begin
   order by rider.id
   for update;
 
-  -- Take every (wave, bib) lock a move could need, for each bib already entered, in one sorted
-  -- pass: its current wave and the wave its category names. Timing transactions that take these
-  -- locks in another order then wait instead of deadlocking.
-  perform pg_advisory_xact_lock(hashtextextended('crossing_bib:' || wave::text || ':' || bib::text, 0))
-  from (
+  -- Take every (wave, bib) lock a move could need, for each bib already entered: its current wave
+  -- and the wave its category names. The import only tries these locks and never waits while
+  -- holding others, so it can't deadlock with timing writes; if timing holds one, it stops.
+  if exists (
+    select from (
     select entry.race_id as wave, entry.bib
     from public.entries as entry
     join jsonb_array_elements(rows) as item on (item.value->>'bib')::integer = entry.bib
@@ -140,8 +140,12 @@ begin
     join public.categories as category on lower(category.name) = lower(btrim(item.value->>'category'))
     join public.races as wave on wave.id = category.race_id and wave.event_id = target_event
     where entry.event_id = target_event
-  ) as move_locks
-  order by wave::text, bib;
+    ) as move_locks
+    where not pg_try_advisory_xact_lock(hashtextextended('crossing_bib:' || wave::text || ':' || bib::text, 0))
+  ) then
+    raise exception 'Timing is recording crossings for a bib in this file. Try the import again in a moment.'
+      using errcode = '55P03';
+  end if;
 
   for item in select value from jsonb_array_elements(rows) loop
     row_no := (item->>'row')::integer;
@@ -197,6 +201,8 @@ begin
 
     begin
       if existing.id is null then
+        -- A new entry may take a bib that timers already recorded as unknown: linking those
+        -- crossings to the late registration is the intended "record it anyway" flow, not a move.
         insert into public.entries (event_id, race_id, category_id, rider_id, bib, team)
         values (target_event, v_race, v_category, v_rider, v_bib, v_team);
         added := added + 1;
