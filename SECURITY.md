@@ -28,6 +28,8 @@ The import event list returns only the IDs, names and dates of events the signed
 
 The timing assignment query returns only the signed-in timer’s own open device assignments, including the latest saved gun time for each assigned wave. It grants no direct access to the wave, event, binding or start history tables. To reopen offline, the console keeps the assignments and clock offset in the current tab. It checks the saved owner against the local session before using that data and clears it on sign-out.
 
+Only an official assigned to the event can record or correct a wave’s gun time before its first freeze. The database records the signed-in official in the start history.
+
 Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
 
 The official wave review query returns live timing and roster bibs only to officials assigned to the event. A timer’s unresolved sprint correction must come from the assigned device, keep the measured crossing time and reach the server before the first freeze. Retrying a correction the server already accepted still acknowledges the saved row. A timer Undo appends a deletion for their own recent manual capture on the assigned device. The server rejects new Undo writes after the first freeze.

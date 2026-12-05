@@ -44,6 +44,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Crossing placement order | Implemented | [Order tests](tests/unit/crossing-order.test.mjs) |
 | Crossing review selection | Implemented | [Result input tests](tests/unit/result-inputs.test.mjs) |
 | Timer Undo server boundary | Implemented | [Policy tests](supabase/tests/timing_write_policies.sql) |
+| Save and correct a wave’s gun time | In progress | [Database write and policy tests](supabase/tests/record_race_start.sql). Official controls are planned. |
 | Elapsed wave clock on assigned timer console | Implemented | [Timing console browser test](tests/e2e/timing-console-capture.spec.ts) |
 | Timing console Undo | Implemented | [Undo browser tests](tests/e2e/timing-console-capture.spec.ts) |
 | Unresolved sprint corrections | Implemented | [Crossing history](docs/data-model.md#crossing-history) and [console test](tests/e2e/timing-console-capture.spec.ts) |

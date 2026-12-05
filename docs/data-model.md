@@ -144,9 +144,9 @@ The [race start migration](../supabase/migrations/20261201160000_race_start_hist
 |---|---|
 | `race_id`, `version`, `previous_version` | The wave and a positive version identify a start record. A correction appends the next version in that wave. |
 | `gun_ms` | Actual start in UTC epoch milliseconds. |
-| `source`, `entered_by` | Evidence came from the starter's phone or a radio call. The actor is recorded as a UUID. Actor authorization comes with the access policies. |
+| `source`, `entered_by` | Evidence came from the starter's phone or a radio call. The database records the assigned official’s account ID. |
 
-The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. Each snapshot references the gun time version it used. The [SQL tests](../supabase/tests/race_start_history.sql) check start corrections and the evidence source.
+The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. Each snapshot references the gun time version it used. The [gun-time function](../supabase/migrations/20261205120000_record_race_start.sql) appends the next version when the official supplies the current version, or zero for the first start. It returns the original version when that official retries an identical save. New versions require an unfrozen wave. The [SQL tests](../supabase/tests/record_race_start.sql) cover permission, retries, stale edits and freeze.
 
 ## Frozen result snapshots
 
