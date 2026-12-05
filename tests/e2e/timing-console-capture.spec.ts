@@ -97,7 +97,7 @@ test('offline captures survive reopening and sync once after a lost reply @smoke
   expect([...bodies.values()].map((row) => row.bib)).toEqual([101, null]);
 });
 
-test('the wave clock runs offline and uses the corrected start on reconnect', async ({ page, context }) => {
+test('the wave clock runs offline and uses the corrected start on reconnect @smoke', async ({ page, context }) => {
   const now = Date.UTC(2026, 11, 5, 12);
   await page.clock.setFixedTime(now);
   await signInTimer(page);
@@ -115,6 +115,36 @@ test('the wave clock runs offline and uses the corrected start on reconnect', as
   await stubTiming(page, [{ ...juniorWave, gun_time_ms: now - 57_000 }], now + 1000);
   await context.setOffline(false);
   await expect(waveTime).toHaveText('Wave time 0:00:58');
+});
+
+test('a null gun time stays blank and the clock waits until the start', async ({ page }) => {
+  const now = Date.UTC(2026, 11, 5, 12);
+  await page.clock.setFixedTime(now);
+  await signInTimer(page);
+  await stubTiming(page, [{ ...juniorWave, gun_time_ms: null }], now);
+
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByText('No saved gun time')).toBeVisible();
+  await expect(page.getByText(/^Wave time/)).toHaveCount(0);
+
+  await stubTiming(page, [{ ...juniorWave, gun_time_ms: now + 5_000 }], now);
+  await page.reload();
+  const waveTime = page.getByText(/^Wave time/);
+  await expect(waveTime).toHaveText('Wave time 0:00:00');
+  await page.clock.setFixedTime(now + 4_000);
+  await expect(waveTime).toHaveText('Wave time 0:00:00');
+  await page.clock.setFixedTime(now + 6_000);
+  await expect(waveTime).toHaveText('Wave time 0:00:01');
+});
+
+test('the wave clock shows whole hours and keeps minutes under 60', async ({ page }) => {
+  const now = Date.UTC(2026, 11, 5, 12);
+  await page.clock.setFixedTime(now);
+  await signInTimer(page);
+  await stubTiming(page, [{ ...juniorWave, gun_time_ms: now - 3_665_000 }], now);
+
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByText(/^Wave time/)).toHaveText('Wave time 1:01:05');
 });
 
 test('a capture while online is sent once and leaves the queue empty @smoke', async ({ page }) => {
