@@ -226,3 +226,30 @@ test('a long value in a problem message wraps instead of widening the page', asy
   await expect(page.getByRole('listitem')).toContainText('repeats licence');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+test('the file chooser stays disabled until the page script is running @smoke', async ({ page, browser, baseURL }) => {
+  // Without the page script, the first HTML keeps the control disabled so an early choice is not lost.
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const frozen = await context.newPage();
+  try {
+    await frozen.goto('/admin/import');
+    await expect(frozen.getByLabel('Registration CSV')).toBeDisabled();
+  } finally {
+    await context.close();
+  }
+  await page.goto('/admin/import');
+  await expect(page.getByLabel('Registration CSV')).toBeEnabled();
+});
+
+test('a file the browser cannot read as text shows a plain error and no preview', async ({ page }) => {
+  await page.goto('/admin/import');
+  await page.evaluate(() => {
+    File.prototype.text = function () {
+      return Promise.reject('not an Error');
+    };
+  });
+  await choose(page, 'riders.csv', 'Name,Category\nAna,W\n');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Error: This file couldn’t be read as a CSV.');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'riders.csv' })).toHaveCount(0);
+});
