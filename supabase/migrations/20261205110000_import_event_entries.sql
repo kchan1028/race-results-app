@@ -2,6 +2,27 @@
 -- transaction: any problem raises with its spreadsheet row and nothing is written. Riders match
 -- on licence; entries on (event, bib). A missing licence never matches another rider. A bib that
 -- already has crossings is never moved to another rider or wave here.
+-- Crossing writes and bib moves coordinate on one (wave, bib) lock, so a move never races a
+-- crossing for that bib and never blocks timing elsewhere.
+create function public.lock_crossing_bib()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.bib is not null then
+    perform pg_advisory_xact_lock_shared(hashtextextended('crossing_bib:' || new.race_id::text || ':' || new.bib::text, 0));
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.lock_crossing_bib() from public, anon, authenticated, service_role;
+
+create trigger crossings_lock_bib
+before insert on public.crossings
+for each row execute function public.lock_crossing_bib();
+
 create function public.import_event_entries(target_event uuid, rows jsonb)
 returns jsonb
 language plpgsql
@@ -47,7 +68,8 @@ begin
     if item->>'bib' is not null and item->>'bib' !~ '^[[:space:]]*[0-9]{1,9}[[:space:]]*$' then
       raise exception 'Row %: the bib is not a whole number', row_no using errcode = '22023';
     end if;
-    if item->>'birthYear' is not null and item->>'birthYear' !~ '^[0-9]{4}$' then
+    if item->>'birthYear' is not null
+      and (item->>'birthYear' !~ '^[0-9]{4}$' or (item->>'birthYear')::integer not between 1900 and 2100) then
       raise exception 'Row %: the birth year is not a four-digit year', row_no using errcode = '22023';
     end if;
   end loop;
@@ -69,6 +91,20 @@ begin
   if duplicate is not null then
     raise exception 'A licence number appears more than once in the file' using errcode = '22023';
   end if;
+
+  -- Lock every rider this file can touch, in id order, so concurrent imports never deadlock.
+  perform from public.riders as rider
+  where lower(rider.licence_number) in (
+      select lower(regexp_replace(value->>'licence', '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+      from jsonb_array_elements(rows) where value->>'licence' is not null
+    )
+    or rider.id in (
+      select entry.rider_id from public.entries as entry
+      where entry.event_id = target_event
+        and entry.bib in (select (value->>'bib')::integer from jsonb_array_elements(rows) where value->>'bib' is not null)
+    )
+  order by rider.id
+  for update;
 
   for item in select value from jsonb_array_elements(rows) loop
     row_no := (item->>'row')::integer;
@@ -101,13 +137,12 @@ begin
 
     v_rider := null;
     if v_licence is not null then
-      -- Lock the shared rider so another event's import can't add an entry unseen meanwhile.
-      select id into v_rider from public.riders where lower(licence_number) = lower(v_licence) for update;
+      -- Already locked above, so another event's import can't add an entry unseen meanwhile.
+      select id into v_rider from public.riders where lower(licence_number) = lower(v_licence);
     elsif existing.id is not null
       and (select licence_number from public.riders where id = existing.rider_id) is null then
       -- Same bib, still no licence: treat it as the same rider and refresh the details.
       v_rider := existing.rider_id;
-      perform from public.riders where id = v_rider for update;
     end if;
 
     v_rider_changed := 0;
@@ -117,13 +152,15 @@ begin
       returning id into v_rider;
     else
       -- A rider shared with another event keeps their details; this organizer may only edit
-      -- riders entered in no other event.
+      -- riders entered in no other event. The count reflects the requested change either way, so
+      -- it never reveals whether a rider is entered elsewhere.
+      select count(*) into v_rider_changed from public.riders
+      where id = v_rider and (name, birth_year) is distinct from (v_name, coalesce(v_birth_year, birth_year));
       update public.riders
       set name = v_name, birth_year = coalesce(v_birth_year, birth_year)
       where id = v_rider
         and (name, birth_year) is distinct from (v_name, coalesce(v_birth_year, birth_year))
         and not exists (select from public.entries where rider_id = v_rider and event_id <> target_event);
-      get diagnostics v_rider_changed = row_count;
     end if;
 
     begin
@@ -136,9 +173,8 @@ begin
         if v_rider_changed > 0 then updated := updated + 1; else unchanged := unchanged + 1; end if;
       else
         if existing.rider_id <> v_rider or existing.race_id <> v_race then
-          -- Hold off new crossings until this short transaction ends, so none can land between
-          -- the check and the move. Timers' queued writes retry afterwards.
-          lock table public.crossings in share mode;
+          -- Hold off new crossings for this wave and bib only, until this transaction ends.
+          perform pg_advisory_xact_lock(hashtextextended('crossing_bib:' || existing.race_id::text || ':' || v_bib::text, 0));
         end if;
         if (existing.rider_id <> v_rider or existing.race_id <> v_race)
           and exists (select from public.crossings where race_id = existing.race_id and bib = v_bib) then

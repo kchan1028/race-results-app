@@ -123,8 +123,8 @@ begin
     if sqlerrm <> 'Row 3: the bib is not a whole number' then raise; end if;
   end;
   begin
-    perform public.import_event_entries(road_day, '[{"row": 4, "bib": 131, "name": "Ned Rider", "category": "Men 4/5", "birthYear": "90"}]');
-    raise exception 'Imported a two-digit birth year';
+    perform public.import_event_entries(road_day, '[{"row": 4, "bib": 131, "name": "Ned Rider", "category": "Men 4/5", "birthYear": "1850"}]');
+    raise exception 'Imported an implausible birth year';
   exception when invalid_parameter_value then
     if sqlerrm <> 'Row 4: the birth year is not a four-digit year' then raise; end if;
   end;
@@ -200,6 +200,12 @@ begin
   perform public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
     {"row": 2, "bib": 120, "name": "Renamed Rider", "category": "Men 4/5", "licence": "s500005", "birthYear": 1999}
   ]');
+  -- The counts don't reveal that the rider is entered elsewhere: a differing name still counts as updated.
+  if public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
+    {"row": 2, "bib": 120, "name": "Renamed Again", "category": "Men 4/5", "licence": "s500005"}
+  ]') <> '{"added": 0, "updated": 1, "unchanged": 0}' then
+    raise exception 'Counts must not depend on other events'' entries';
+  end if;
 end
 $$;
 reset role;
@@ -226,6 +232,15 @@ begin
     where has_function_privilege(role_name, 'public.import_event_entries(uuid, jsonb)', 'execute')
   ) then
     raise exception 'Only signed-in users may call the import';
+  end if;
+end
+$$;
+
+-- Crossing writes take the shared (wave, bib) lock that bib moves take exclusively.
+do $$
+begin
+  if not exists (select from pg_trigger where tgname = 'crossings_lock_bib' and tgrelid = 'public.crossings'::regclass) then
+    raise exception 'Crossing inserts must take the bib lock';
   end if;
 end
 $$;
