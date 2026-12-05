@@ -8,6 +8,7 @@
 // @covers supabase/migrations/20261203103000_race_confirmations.sql
 // @covers supabase/migrations/20261203110000_wave_wrap_up_evidence.sql
 // @covers supabase/migrations/20261204133000_official_wave_review.sql
+// @covers supabase/migrations/20261205121000_official_review_gun_time.sql
 // @covers supabase/tests/fixtures/schema-bootstrap.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -815,6 +816,10 @@ test.describe('device finish evidence', () => {
       official: [{
         discipline: 'criterium',
         gun_time_ms: start + 600,
+        gun_time_context: {
+          version: 2, source: 'starter_phone', event_date: '2030-04-07',
+          timezone: 'America/Los_Angeles', locked: false,
+        },
         lap_confirmation: 'missing',
         device_evidence: [],
         wave_bibs: [4, 12],
