@@ -1,0 +1,49 @@
+\getenv fixture_db_password POSTGRES_PASSWORD
+create role fixture_freeze login password :'fixture_db_password';
+grant race_freeze_executor to fixture_freeze;
+
+insert into auth.users (id) values
+  ('10000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000002');
+insert into public.organizations (id, name) values ('20000000-0000-4000-8000-000000000001', 'Fixture club');
+insert into public.events (id, organization_id, name, event_date, venue, timezone, discipline)
+values ('20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', 'Fixture crit', '2030-04-07', 'Fixture park', 'America/Los_Angeles', 'criterium');
+insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+values ('20000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', 'Fixture wave', 1000, 24);
+insert into public.categories (id, race_id, name) values ('20000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000003', 'A');
+insert into public.event_staff_assignments (event_id, user_id, role) values
+  ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','official'),
+  ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','timer');
+do $$
+declare
+  bib integer;
+  rider uuid;
+begin
+  for bib in 101..103 loop
+    insert into public.riders(name) values ('Fixture rider ' || bib) returning id into rider;
+    insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+    values ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000004',rider,bib);
+  end loop;
+end $$;
+insert into public.race_starts (race_id,version,gun_ms,source,entered_by)
+values ('20000000-0000-4000-8000-000000000003',1,1000,'radio','10000000-0000-4000-8000-000000000001');
+insert into public.race_confirmations (race_id,observer_name,confirmed_by,ruling_watermark)
+values ('20000000-0000-4000-8000-000000000003','Fixture observer','10000000-0000-4000-8000-000000000001','{}');
+insert into public.race_devices (race_id,device_id,role,active_from_ms)
+values ('20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000005','primary',1000);
+update public.races set preselected_for_shadow = true;
+do $$
+declare
+  bib integer;
+  rider uuid;
+begin
+  for bib in 104..112 loop
+    insert into public.riders(name) values ('Fixture rider ' || bib) returning id into rider;
+    insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+    values ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000004',rider,bib);
+  end loop;
+end $$;
+
+insert into public.race_device_timers(race_id,device_id,event_id,timer_id)
+values ('20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000005',
+        '20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002');

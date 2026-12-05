@@ -1,0 +1,116 @@
+import { expect, test, type BrowserContext } from '@playwright/test';
+
+async function signInFixture(context: BrowserContext, token: string, id: string) {
+  await context.addInitScript(({ accessToken, account }) => {
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({
+      access_token: accessToken,
+      refresh_token: 'fixture-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: account, aud: 'authenticated' },
+    }));
+  }, { accessToken: token, account: id });
+}
+
+test('the timing console and judge complete the synthetic freeze and comparison', async ({ browser, request }) => {
+  const timer = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const judge = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const wave = '20000000-0000-4000-8000-000000000003';
+  const gunTimeMs = 1_000; // The seeded wave's gun time.
+  const firstFinishMs = Date.now();
+  const sheet = Array.from({ length: 12 }, (_, index) => ({
+    bib: 101 + index, place: index + 1, finishMs: firstFinishMs + index * 250,
+  }));
+  try {
+    await signInFixture(timer, 'fixture-timer', '10000000-0000-4000-8000-000000000002');
+    await signInFixture(judge, 'fixture-official', '10000000-0000-4000-8000-000000000001');
+    const timingPage = await timer.newPage();
+    const judgingPage = await judge.newPage();
+    let replyLost = false;
+    await timingPage.route('**/rest/v1/crossings?*', async (route) => {
+      if (replyLost) return route.continue();
+      replyLost = true;
+      const stored = await route.fetch({ maxRetries: 0 });
+      expect(stored.status()).toBe(201);
+      await route.abort('connectionreset');
+    });
+
+    await test.step('Capture bibs 101 and 103 while offline', async () => {
+      await timingPage.goto(`/time/${wave}`);
+      await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
+      await expect.poll(() => timingPage.evaluate(async () => {
+        return !!navigator.serviceWorker.controller && !!(await caches.match(window.location.href));
+      })).toBe(true);
+      await timer.setOffline(true);
+      const input = timingPage.getByRole('textbox', { name: 'Bib number' });
+      for (const { bib, finishMs } of [sheet[0], sheet[2]]) {
+        await timingPage.clock.setFixedTime(finishMs);
+        await input.fill(String(bib));
+        await input.press('Enter');
+        await expect(timingPage.getByText(`Bib ${bib} saved on this device.`)).toBeVisible();
+      }
+      await expect(timingPage.getByText('2 waiting to sync')).toBeVisible();
+      await timingPage.reload();
+      await expect(timingPage.getByText('2 waiting to sync')).toBeVisible();
+      await expect(timingPage.getByRole('listitem')).toHaveText(['Bib 103', 'Bib 101']);
+      await timingPage.screenshot({ path: test.info().outputPath('offline-captures.png') });
+      for (const { bib, finishMs } of sheet.slice(3)) {
+        await timingPage.clock.setFixedTime(finishMs);
+        await input.fill(String(bib));
+        await input.press('Enter');
+        await expect(timingPage.getByText(`Bib ${bib} saved on this device.`)).toBeVisible();
+      }
+      // setFixedTime fixes Date for captures and leaves the browser's setTimeout running.
+      await timingPage.getByRole('button', { name: 'Hold to end wave' }).click({ delay: 1_050 });
+      await expect(timingPage.getByText('Wave ended. Recorded 11 crossings.')).toBeVisible();
+    });
+
+    await test.step('Reconnect and retry the lost acknowledgment', async () => {
+      await timer.setOffline(false);
+      const retry = timingPage.getByRole('button', { name: 'Retry sync' });
+      await expect(retry).toBeVisible();
+      await retry.click();
+      await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
+    });
+
+    await test.step('Place bib 102 before 103 from video', async () => {
+      await judgingPage.goto(`/time/${wave}/review`);
+      await expect(judgingPage.getByText('1 of 1 device reports matched')).toBeVisible();
+      await judgingPage.getByLabel('Rider bib').fill('102');
+      await judgingPage.getByLabel('Place before').selectOption({ label: 'Bib 103' });
+      await judgingPage.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
+      await judgingPage.getByRole('button', { name: 'Save placement' }).click();
+      await expect(judgingPage.getByText('Bib 102 placed without a measured time.')).toBeVisible();
+    });
+
+    await test.step('Freeze, replay, then load the official rows', async () => {
+      await judgingPage.getByRole('button', { name: 'Review results' }).click();
+      await judgingPage.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+      await expect(judgingPage.getByText('Snapshot 1 saved.')).toBeVisible();
+      const first = judgingPage.getByRole('list', { name: 'Frozen results' }).getByRole('listitem');
+      await expect(first).toHaveCount(12);
+      await expect(first.nth(0)).toContainText('Place 1 · Bib 101');
+      await expect(first.nth(1)).toHaveText('Place 2 · Bib 102 · No measured time');
+      await expect(first.nth(2)).toContainText('Place 3 · Bib 103');
+
+      const response = await request.get(`/api/waves/${wave}/freeze?snapshot=1`, {
+        headers: { Authorization: 'Bearer fixture-official' },
+      });
+      expect(response.ok()).toBeTruthy();
+      const snapshot = await response.json();
+      expect(snapshot.results.map(({ bib, place }: { bib: number; place: number }) => ({ bib, place })))
+        .toEqual(sheet.map(({ bib, place }) => ({ bib, place })));
+      const officialRows = sheet.map(({ bib, place, finishMs }) =>
+        [bib, 'OK', place, 0, finishMs - gunTimeMs, 'solo'].join('\t'),
+      );
+      await judgingPage.getByLabel('Official results for snapshot 1').fill(officialRows.join('\n'));
+      await judgingPage.getByRole('button', { name: 'Preview official rows' }).click();
+      await judgingPage.getByRole('button', { name: 'Load and compare' }).click();
+      await expect(judgingPage.getByRole('heading', { name: 'Verdict PASS' })).toBeVisible();
+      await expect(judgingPage.getByRole('list', { name: 'Explained differences' })).toContainText('Bib 102');
+      await expect(judgingPage.getByText('12 of 12 official finishers captured')).toBeVisible();
+      await judgingPage.screenshot({ path: test.info().outputPath('frozen-comparison.png') });
+    });
+  } finally {
+    await Promise.all([timer.close(), judge.close()]);
+  }
+});

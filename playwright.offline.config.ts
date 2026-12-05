@@ -5,6 +5,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: './tests/rehearsal',
+  testMatch: 'timing-offline-reload.spec.ts',
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
   use: { baseURL, trace: 'retain-on-failure' },
   webServer: {

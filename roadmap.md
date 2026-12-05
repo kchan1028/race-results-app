@@ -11,7 +11,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Stack decision | Accepted (2026-11-30) | [ADR 0001](docs/decisions/0001-stack.md) |
 | Phase 0 club scope and synthetic fixtures | Verified | [Scope PR](https://github.com/kchan1028/race-results-app/pull/7) and [fixture PR](https://github.com/kchan1028/race-results-app/pull/8) |
 | Synthetic timing rehearsal (modules) | Implemented | [Rehearsal spec](tests/e2e/synthetic-timing-rehearsal.spec.ts) |
-| Automated console rehearsal | Planned | [Production Playwright scenario](docs/testing/test-plan.md#automated-timing-rehearsal) |
+| Automated console rehearsal | Implemented | [Production timing rehearsal](docs/runbooks/local-setup.md#production-timing-rehearsal) |
 | Local app scaffold | Implemented | [Setup runbook](docs/runbooks/local-setup.md) and [home smoke test](tests/e2e/home.spec.ts) |
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
 | Event staff assignment storage | Implemented | [Assignment migration and tests](docs/data-model.md#event-staff-assignments) |
@@ -40,6 +40,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Crossing placement order | Implemented | [Order tests](tests/unit/crossing-order.test.mjs) |
 | Crossing review selection | Implemented | [Result input tests](tests/unit/result-inputs.test.mjs) |
 | Unresolved sprint corrections | Implemented | [Crossing history](docs/data-model.md#crossing-history) and [console test](tests/e2e/timing-console-capture.spec.ts) |
+| Road finish groups and category scoring | Implemented | [Road scoring tests](tests/e2e/road-results.spec.ts) |
 | Frozen result snapshot storage | Implemented | [Snapshot schema and tests](docs/data-model.md#frozen-result-snapshots) |
 | Live wave wrap-up evidence query | Implemented | [Database tests](supabase/tests/race_confirmations.sql) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
@@ -58,7 +59,7 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 
 - **Goal:** settle the questions that shape the build and collect test data.
 - **Work:** record the approved club scope ([OD-5](product.md#od-5-club-tool-or-product)), add synthetic road and criterium fixtures, and run a synthetic timing rehearsal. Collect feedback from Carlos when available. Track federation exports and the public domain under [open decisions](product.md#open-decisions).
-- **Schema and engine gate:** verify the club scope and commit synthetic fixtures before schema work. Confirm the road group gap rule before engine work. Both can proceed while OD-7 is open.
+- **Schema and engine gate:** verify the club scope and commit synthetic fixtures before schema work. The club trial’s [manual road group rule](product.md#results-rules) is set. OD-7 remains open.
 - **Console gate:** Use the [synthetic finish rehearsal](docs/testing/test-plan.md#automated-timing-rehearsal) to develop the console. Pass the scenario on the production console before the Omnium rehearsal. Workflow observation and volunteer effort estimates can inform later changes. [Owner decision](product.md#console-development-rehearsal).
 
 ## Phase 1: Timing MVP
@@ -110,5 +111,5 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Confirm the Omnium group gap rule before building the road engine.
+1. Connect road scoring to snapshot freeze, replay and comparison.
 2. Run the [synthetic rehearsal](tests/e2e/synthetic-timing-rehearsal.spec.ts) through the console's screens once the console exists.

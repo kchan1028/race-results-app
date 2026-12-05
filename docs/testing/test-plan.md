@@ -83,7 +83,7 @@ The database suite also loads the synthetic event seed twice and checks that the
 
 The [fixture module](../../tests/fixtures/synthetic-races.mjs) models the two Berkeley Omnium race days as separate events. The road race has 36 entries over three laps, with two categories sharing a start wave, a bunch finish and a withdrawal. The criterium has 40 entries over 24 laps, with a lapped rider, two riders pulled on the same lap, and a missed finish crossing reconstructed from video without a measured time. Both include a rider who did not start. The [road race schedule](https://usac-laravel-api-uploads-production.s3.amazonaws.com/3f28af4b-dc13-42ce-8904-cd536056a295.pdf#page=3) and [criterium course description](https://berkeleyomnium.com/berkeley-streets-criterium) informed the race shapes. All fixture riders, bib assignments, times and outcomes are invented.
 
-Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The road fixture includes a bunch well inside the example gap in the product brief. Test the exact boundary once the group gap rule is settled.
+Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integrity. When the results engine exists, load both fixtures in its unit tests and compare computed outcomes with the expected outcomes, including when the input crossing order is shuffled. The [road scoring tests](../../tests/e2e/road-results.spec.ts) cover 999 ms and 1,000 ms gaps, mixed categories, an unmeasured placement, a configured cutoff and deterministic replay.
 
 The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) check corrected device handoff times, unmeasured placement, lap deficits and pull order.
 
@@ -108,7 +108,7 @@ Use the criterium fixture above to rehearse a synthetic finish in Chromium. Play
 3. Record a simulated video ruling that inserts bib 102 between 101 and 103. Bib 102 must have no measured time.
 4. Compare the finish with the fixture. The first three bibs must be 101, 102 and 103 in that order.
 
-The [synthetic rehearsal spec](../../tests/e2e/synthetic-timing-rehearsal.spec.ts) runs these steps against the browser outbox, sync, Supabase sender and results engine modules, with a simulated server. It also checks that the queue survives a reload while offline and that a lost server reply is retried without a duplicate row. Run this scenario against the production console once implemented. Check persistence across reload, retry after a lost server response, and comparison from a frozen snapshot in the production test. Race-day effort and agreement with official results are measured separately.
+The [synthetic rehearsal spec](../../tests/e2e/synthetic-timing-rehearsal.spec.ts) runs these steps against the browser outbox, sync, Supabase sender and results engine modules, with a simulated server. It also checks that the queue survives a reload while offline and that a lost server reply is retried without a duplicate row. Use the [production timing rehearsal](../runbooks/local-setup.md#production-timing-rehearsal) to exercise the timer and official screens against disposable PostgreSQL. The browser trace covers offline reload, retry after a lost response, and comparison from a frozen snapshot. Race-day effort and agreement with official results are measured separately.
 
 ## 3. Independent verification
 
