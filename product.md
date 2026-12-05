@@ -81,7 +81,7 @@ The requirements below describe the broader product. Phase 1.5 adds time trials,
 
 ### Roles (P0)
 
-Owner, organizer, timer and official roles sign in. Everyone else reads public pages without signing in.
+Owners, organizers, starters, timers and officials sign in. Starters can record the first gun time for waves in their assigned event. Everyone else reads public pages without signing in.
 
 Rider records belong to the organization that imported them, so one club's import can't create or change another club's riders. Linking a rider's history across clubs would need an explicit step (project owner decision, 2026-12-05).
 
@@ -140,7 +140,7 @@ Store raw crossings, never stored places ([ADR 0002](docs/decisions/0002-results
 | Clock | Device clock offset measured against the server at race start and stored with each crossing; warn if drift exceeds 200 ms |
 | Load | 2,000 concurrent spectators on one event page |
 | Data integrity | Crossings are append-only; nothing is hard-deleted after an event goes Provisional |
-| Security | Role-based access (owner, organizer, timer, official, public); timers sign in, the public does not |
+| Security | Role-based access (owner, organizer, starter, timer, official, public); timers sign in, the public does not |
 | Privacy | Public pages show only name, team and category; licence numbers and birth years stay private; a rider can ask to be hidden |
 | Accessibility | WCAG 2.2 AA on every screen ([ACCESSIBILITY.md](ACCESSIBILITY.md)); the timing console is readable in direct sun (high contrast, large tap targets) |
 | Retention | Results archived permanently with stable URLs |

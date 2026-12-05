@@ -9,7 +9,7 @@ Club timing staff use the app to record and compare a private set of results. On
 1. Confirm the selected wave, categories, finish window, and who will start, time and judge the wave. Check the event day before checking bibs.
 2. Charge the timing phone and the replacement phone. Bring a battery pack. Open the timing app from the home screen and sign in while connected.
 3. Join the wave online on the primary phone. Check that the console reports enough storage, records the phone’s clock offset, and shows the correct wave.
-4. Have the starter record the actual gun time by phone or radio. The finish timer records crossings. Save the actual start time and its source before freezing the results.
+4. On the starter’s phone, sign in with an account assigned as starter for the event. Open **Start a wave**, select the wave and tap **Record gun time** at the start. Keep the page open until it confirms the save. Reload the finish timer’s wave to pick up the saved start. If the save cannot be confirmed, retry from that page or report the time by radio for the official to enter on **Wave review**.
 5. If storing crossings fails or nobody can confirm the actual start, record the issue in the rehearsal notes. Continue the official timing workflow.
 
 ## During the finish

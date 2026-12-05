@@ -29,7 +29,7 @@ The [import event query](../supabase/migrations/20261205113000_list_my_import_ev
 
 ## Event staff assignments
 
-The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in and timing-write policies are Planned. The [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql) adds the organizer role for [registration import](#registration-import).
+The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. An account can hold more than one role or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. The [starter migration](../supabase/migrations/20261205122000_starter_phone_capture.sql) adds the starter role and lists waves in the signed-in starter’s assigned events. The [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql) adds the organizer role for [registration import](#registration-import).
 
 The [database tests](../supabase/tests/event_staff_assignments.sql) use synthetic account IDs and verify the event and account references, allowed roles, account removal and API grants.
 
@@ -144,9 +144,9 @@ The [race start migration](../supabase/migrations/20261201160000_race_start_hist
 |---|---|
 | `race_id`, `version`, `previous_version` | The wave and a positive version identify a start record. A correction appends the next version in that wave. |
 | `gun_ms` | Actual start in UTC epoch milliseconds. |
-| `source`, `entered_by` | Evidence came from the starter's phone or a radio call. The database records the assigned official’s account ID. |
+| `source`, `entered_by` | Evidence came from the starter's phone or a radio call. The database records the signed-in account that saved the start. |
 
-The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. Each snapshot references the gun time version it used. The [gun-time function](../supabase/migrations/20261205120000_record_race_start.sql) appends the next version when the official supplies the current version, or zero for the first start. It returns the original version when that official retries an identical save. New versions require an unfrozen wave. The [SQL tests](../supabase/tests/record_race_start.sql) cover permission, retries, stale edits and freeze.
+The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. Each snapshot references the gun time version it used. The [gun-time function](../supabase/migrations/20261205122000_starter_phone_capture.sql) appends the next version when the official supplies the current version, or zero for the first start. An assigned starter can save version one with the phone source. A retry from the same account with the same version, time and source receives the original version. New versions require an unfrozen wave. The [SQL tests](../supabase/tests/record_race_start.sql) cover permission, retries, stale edits and freeze.
 
 ## Frozen result snapshots
 

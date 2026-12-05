@@ -9,7 +9,7 @@ export default function SignInPage() {
   return (
     <main>
       <h1>Staff sign-in</h1>
-      <p>For timers and officials. We email you a 6‑digit code. There is no password.</p>
+      <p>For starters, timers and officials. We email you a 6‑digit code. There is no password.</p>
       <SignInForm />
     </main>
   );

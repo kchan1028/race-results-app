@@ -4,7 +4,8 @@ grant race_freeze_executor to fixture_freeze;
 
 insert into auth.users (id) values
   ('10000000-0000-4000-8000-000000000001'),
-  ('10000000-0000-4000-8000-000000000002');
+  ('10000000-0000-4000-8000-000000000002'),
+  ('10000000-0000-4000-8000-000000000003');
 insert into public.organizations (id, name) values ('20000000-0000-4000-8000-000000000001', 'Fixture club');
 insert into public.events (id, organization_id, name, event_date, venue, timezone, discipline)
 values ('20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', 'Fixture crit', '2030-04-07', 'Fixture park', 'America/Los_Angeles', 'criterium');
@@ -13,7 +14,8 @@ values ('20000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-0000000
 insert into public.categories (id, race_id, name) values ('20000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000003', 'A');
 insert into public.event_staff_assignments (event_id, user_id, role) values
   ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','official'),
-  ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','timer');
+  ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','timer'),
+  ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000003','starter');
 do $$
 declare
   bib integer;
@@ -25,8 +27,6 @@ begin
     values ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000004',rider,bib);
   end loop;
 end $$;
-insert into public.race_starts (race_id,version,gun_ms,source,entered_by)
-values ('20000000-0000-4000-8000-000000000003',1,1000,'radio','10000000-0000-4000-8000-000000000001');
 insert into public.race_confirmations (race_id,observer_name,confirmed_by,ruling_watermark)
 values ('20000000-0000-4000-8000-000000000003','Fixture observer','10000000-0000-4000-8000-000000000001','{}');
 insert into public.race_devices (race_id,device_id,role,active_from_ms)

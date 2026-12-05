@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isAuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
 import { browserSupabase, codeVerifierSupabase } from '../../client/supabase';
@@ -150,6 +151,7 @@ export function SignInForm() {
       {step.name === 'signed-in' && (
         <div className="stack">
           <p className="status">Signed in as <strong>{step.email}</strong></p>
+          <Link href="/start">Start a wave</Link>
           <button type="button" className="secondary" disabled={signingOut} onClick={signOut}>Sign out</button>
         </div>
       )}

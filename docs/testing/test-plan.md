@@ -93,6 +93,10 @@ The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) c
 
 The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device finish state survives acknowledgment and that resumed timing queues one Resume event ahead of the next crossing. An older local database retains its pending finish and capture sequence. An unknown crossing can be marked once after acknowledgment. Its correction preserves the measured time and leaves the device finish count unchanged.
 
+### Starter phone
+
+The [starter browser tests](../../tests/e2e/starter-phone-capture.spec.ts) check sign-in, wave selection, clock calibration and retrying the original timestamp. The [policy tests](../../supabase/tests/starter_phone_capture.sql) cover event isolation and the first-save limit. The [production rehearsal](../../tests/rehearsal/production-timing.spec.ts) starts the wave on a separate phone before the timer records crossings.
+
 ### Official timing review
 
 The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order. It also checks that gun-time entry uses the event time zone, handles clock changes, retries a lost reply, refreshes a stale edit and locks when the wave freezes. The [production-build rehearsal](../../tests/rehearsal/production-timing.spec.ts) saves the start source through the form and freezes the wave in disposable Postgres.

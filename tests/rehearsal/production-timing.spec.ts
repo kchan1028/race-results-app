@@ -14,13 +14,25 @@ async function signInFixture(context: BrowserContext, token: string, id: string)
 test('the timing console and judge complete the synthetic freeze and comparison', async ({ browser, request }) => {
   const timer = await browser.newContext({ viewport: { width: 375, height: 800 } });
   const judge = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const starter = await browser.newContext({ viewport: { width: 320, height: 700 } });
   const wave = '20000000-0000-4000-8000-000000000003';
-  const gunTimeMs = 1_000; // The seeded wave's gun time.
+  const gunTimeMs = 1_000; // The fixture starter’s measured gun time.
   const firstFinishMs = Date.now();
   const sheet = Array.from({ length: 12 }, (_, index) => ({
     bib: 101 + index, place: index + 1, finishMs: firstFinishMs + index * 250,
   }));
   try {
+    await test.step('Starter records the wave’s gun time on the phone', async () => {
+      await signInFixture(starter, 'fixture-starter', '10000000-0000-4000-8000-000000000003');
+      const page = await starter.newPage();
+      await page.clock.setFixedTime(gunTimeMs);
+      await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: gunTimeMs }));
+      await page.goto('/start');
+      await page.getByLabel('Wave').selectOption(wave);
+      await page.getByRole('button', { name: 'Record gun time' }).click();
+      await expect(page.getByRole('status')).toHaveText('Gun time saved.');
+    });
+
     await signInFixture(timer, 'fixture-timer', '10000000-0000-4000-8000-000000000002');
     await signInFixture(judge, 'fixture-official', '10000000-0000-4000-8000-000000000001');
     const timingPage = await timer.newPage();
@@ -81,9 +93,10 @@ test('the timing console and judge complete the synthetic freeze and comparison'
     await test.step('Save the start source reported by the starter', async () => {
       await judgingPage.goto(`/time/${wave}/review`);
       const gunTime = judgingPage.getByRole('region', { name: 'Gun time' });
-      await gunTime.getByLabel('Start source').selectOption('starter_phone');
-      await gunTime.getByRole('button', { name: 'Save gun time' }).click();
       await expect(gunTime.getByText(/Saved.*Starter’s phone/)).toBeVisible();
+      await gunTime.getByLabel('Start source').selectOption('radio');
+      await gunTime.getByRole('button', { name: 'Save gun time' }).click();
+      await expect(gunTime.getByText(/Saved.*Radio/)).toBeVisible();
     });
 
     await test.step('Place bib 102 before 103 from video', async () => {
@@ -125,6 +138,6 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await judgingPage.screenshot({ path: test.info().outputPath('frozen-comparison.png') });
     });
   } finally {
-    await Promise.all([timer.close(), judge.close()]);
+    await Promise.all([timer.close(), judge.close(), starter.close()]);
   }
 });

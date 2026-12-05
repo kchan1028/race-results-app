@@ -4,7 +4,8 @@ const { Pool } = require('pg');
 const wave = '20000000-0000-4000-8000-000000000003';
 const timer = '10000000-0000-4000-8000-000000000002';
 const judge = '10000000-0000-4000-8000-000000000001';
-const authorization = { 'Bearer fixture-timer': timer, 'Bearer fixture-official': judge };
+const starter = '10000000-0000-4000-8000-000000000003';
+const authorization = { 'Bearer fixture-timer': timer, 'Bearer fixture-official': judge, 'Bearer fixture-starter': starter };
 const connectionString = process.env.RACE_TEST_POSTGRES_URL;
 assert.equal(new URL(connectionString).hostname, '127.0.0.1');
 const db = new Pool({ connectionString });
@@ -49,6 +50,9 @@ createServer(async (req, res) => {
     if (resource === '/auth/v1/user') return answer({ id: account });
     if (resource === '/rest/v1/rpc/timing_server_epoch_ms') {
       return answer(Number((await asStaff(account, 'select public.timing_server_epoch_ms() as ms'))[0].ms));
+    }
+    if (resource === '/rest/v1/rpc/list_my_starter_waves') {
+      return answer(await asStaff(account, 'select race_id, event_name, event_date::text, wave_name, started from public.list_my_starter_waves()'));
     }
     if (resource === '/rest/v1/rpc/list_my_timing_assignments') {
       return answer((await asStaff(account, 'select * from public.list_my_timing_assignments()'))
