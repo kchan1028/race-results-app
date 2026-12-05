@@ -1051,3 +1051,97 @@ test('an acknowledged unknown crossing can be marked once without changing the d
   ]);
   expect(result.writes[0].payload).not.toHaveProperty('deviceSeq');
 });
+
+test('an upgrade from version three keeps its finish and marks pending unknown crossings @smoke', async ({ page }) => {
+  const upgraded = await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('race-results-timing-outbox', 3);
+      request.onerror = () => reject(request.error);
+      request.onupgradeneeded = () => {
+        const writes = request.result.createObjectStore('writes', { keyPath: 'sequence', autoIncrement: true });
+        writes.createIndex('by-client-id', 'clientId', { unique: true });
+        const unknown = { deviceId: 'phone', operatorId: 'timer', source: 'manual', version: 1, deviceSeq: 1,
+          bib: null, crossingId: 'unknown', crossedAtMs: 1_100, capturedAtMs: 1_100, clockOffsetMs: 5 };
+        writes.add({ clientId: 'unknown', raceId: 'wave', kind: 'crossing', payload: unknown });
+        writes.add({ clientId: 'known', raceId: 'wave', kind: 'crossing',
+          payload: { ...unknown, crossingId: 'known', bib: '12', deviceSeq: 2 } });
+        const captures = request.result.createObjectStore('captures', { keyPath: 'clientId' });
+        captures.createIndex('by-wave-device-sequence', ['raceId', 'deviceId', 'sequence'], { unique: true });
+        captures.add({ clientId: 'unknown', raceId: 'wave', deviceId: 'phone', sequence: 1 });
+        captures.add({ clientId: 'known', raceId: 'wave', deviceId: 'phone', sequence: 2 });
+        const finishes = request.result.createObjectStore('device-finishes', { keyPath: ['raceId', 'deviceId'] });
+        finishes.add({ raceId: 'other-wave', deviceId: 'phone', clientId: 'end', crossingCount: 4 });
+      };
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+    });
+    const scope = { raceId: 'wave', deviceId: 'phone', operatorId: 'timer' };
+    const outbox = await window.openTimingOutbox();
+    try {
+      const finish = await outbox.deviceFinish('other-wave', 'phone');
+      const before = await outbox.ownUnknownCaptures(scope);
+      const knownMarked = await outbox.markUnresolvedSprint(scope, 'known', 'known-revision', 1_200);
+      const marked = await outbox.markUnresolvedSprint(scope, 'unknown', 'revision', 1_200);
+      return { finish, before, knownMarked, marked, pending: await outbox.pending() };
+    } finally {
+      outbox.close();
+    }
+  });
+
+  expect(upgraded.finish).toMatchObject({ clientId: 'end', crossingCount: 4 });
+  expect(upgraded.before).toEqual([{
+    clientId: 'unknown', crossingId: 'unknown', operatorId: 'timer',
+    crossedAtMs: 1_100, clockOffsetMs: 5, resolved: false,
+  }]);
+  expect(upgraded.knownMarked).toBe(false);
+  expect(upgraded.marked).toBe(true);
+  expect(upgraded.pending.map(({ clientId }) => clientId)).toEqual(['unknown', 'known', 'revision']);
+  expect(upgraded.pending[2].payload).toMatchObject({
+    crossingId: 'unknown', version: 2, unresolvedSprint: true, crossedAtMs: 1_100, capturedAtMs: 1_200,
+  });
+});
+
+test('an unresolved sprint mark is refused for another wave, device, a known bib or bad input', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const scope = { raceId: 'wave', deviceId: 'phone', operatorId: 'timer' };
+    const outbox = await window.openTimingOutbox();
+    const base = { deviceId: 'phone', operatorId: 'timer', source: 'manual' as const, version: 1 as const,
+      crossedAtMs: 1_100, capturedAtMs: 1_100, clockOffsetMs: 0 };
+    try {
+      await outbox.appendCapture({ clientId: 'unknown', raceId: 'wave', kind: 'crossing',
+        payload: { ...base, bib: null, crossingId: 'unknown' } });
+      await outbox.appendCapture({ clientId: 'known', raceId: 'wave', kind: 'crossing',
+        payload: { ...base, bib: '7', crossingId: 'known' } });
+      const refusals = {
+        otherWave: await outbox.markUnresolvedSprint({ ...scope, raceId: 'other' }, 'unknown', 'r1', 1_200),
+        otherDevice: await outbox.markUnresolvedSprint({ ...scope, deviceId: 'tablet' }, 'unknown', 'r2', 1_200),
+        knownBib: await outbox.markUnresolvedSprint(scope, 'known', 'r3', 1_200),
+        missing: await outbox.markUnresolvedSprint(scope, 'nothing', 'r4', 1_200),
+      };
+      const errors: string[] = [];
+      for (const [revisionId, capturedAtMs] of [[' ', 1_200], ['r5', -1], ['r6', 1.5]] as const) {
+        try {
+          await outbox.markUnresolvedSprint(scope, 'unknown', revisionId, capturedAtMs);
+        } catch (error) {
+          errors.push((error as Error).name);
+        }
+      }
+      return {
+        refusals, errors,
+        captures: await outbox.ownUnknownCaptures(scope),
+        otherDevice: await outbox.ownUnknownCaptures({ ...scope, deviceId: 'tablet' }),
+        pending: (await outbox.pending()).map(({ clientId }) => clientId),
+      };
+    } finally {
+      outbox.close();
+    }
+  });
+
+  expect(result.refusals).toEqual({ otherWave: false, otherDevice: false, knownBib: false, missing: false });
+  expect(result.errors).toEqual(['TypeError', 'TypeError', 'TypeError']);
+  expect(result.captures).toMatchObject([{ clientId: 'unknown', resolved: false }]);
+  expect(result.otherDevice).toEqual([]);
+  expect(result.pending).toEqual(['unknown', 'known']);
+});
