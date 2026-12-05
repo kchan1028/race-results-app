@@ -3,7 +3,7 @@
 // @covers src/app/time/timing-console.tsx
 // @covers src/app/time/capture-form.tsx
 // @covers src/client/outbox/index.ts
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
 const operatorId = 'fixture-timer';
 
@@ -44,6 +44,14 @@ async function holdRingAnimation(page: Page) {
   return page.getByRole('button', { name: 'Hold to end wave' }).evaluate((button) => (
     getComputedStyle(button, '::before').animationName
   ));
+}
+
+async function expectHoldDidNotEnd(page: Page, end: Locator) {
+  const started = Date.now();
+  await expect(end).toHaveAttribute('data-holding', 'false');
+  await expect(end).toHaveText('Hold to end wave');
+  await expect.poll(() => Date.now() - started, { timeout: 2_000 }).toBeGreaterThan(1_100);
+  await expect(page.getByText(/Wave ended/)).toHaveCount(0);
 }
 
 test('a timer ends, resumes and reports a wave while recording remains available @smoke', async ({ page, context }) => {
@@ -90,6 +98,14 @@ test('a timer ends, resumes and reports a wave while recording remains available
     { kind: 'resume', source: 'device' },
     { kind: 'end', crossing_count: 2, last_seq: 2 },
   ]);
+  expect(writes[2]).toMatchObject({
+    entered_by: operatorId,
+    captured_at_ms: writes[3].captured_at_ms,
+  });
+  expect(writes[3]).toMatchObject({
+    operator_id: operatorId,
+    captured_at_ms: expect.any(Number),
+  });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
@@ -101,6 +117,8 @@ test('the hold ring does not run when motion is reduced', async ({ page }) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await expect(end).toHaveAttribute('data-holding', 'true');
+  await expect(end).toHaveText('Keep holding…');
+  expect(box.height).toBeGreaterThanOrEqual(56);
   await expect.poll(() => holdRingAnimation(page)).toBe('none');
   await page.mouse.up();
   await expect(end).toHaveText('Hold to end wave');
@@ -129,7 +147,9 @@ test('ending with no crossings stays on screen after reload once the report sync
   await expect(page.getByText('Device report synced.')).toBeVisible();
   expect(writes).toHaveLength(1);
 
-  await page.getByRole('button', { name: 'Reopen wave' }).click();
+  const reopen = page.getByRole('button', { name: 'Reopen wave' });
+  expect((await reopen.boundingBox())?.height).toBeGreaterThanOrEqual(56);
+  await reopen.click();
   await expect(end).toBeVisible();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1]).toMatchObject({
@@ -157,6 +177,7 @@ test('a reload keeps a device report that is still waiting to sync', async ({ pa
   await expect(page.getByText('Device report waiting to sync.')).toBeVisible();
   expect(writes.length).toBeGreaterThanOrEqual(attempts);
   expect(writes.every((write) => write.kind === 'end' && write.entered_by === operatorId)).toBe(true);
+  expect(new Set(writes.map((write) => write.client_id)).size).toBe(1);
 });
 
 test('a failed queue read tells the timer to reload', async ({ page }) => {
@@ -202,4 +223,94 @@ test('a failed device report stays unended and shows the queue error', async ({ 
   await expect(end).toHaveText('Hold to end wave');
   await expect(page.getByText(/Wave ended/)).toHaveCount(0);
   expect(writes).toHaveLength(0);
+});
+
+test('a right-click, a release outside the control, or a blur does not end the wave', async ({ page }) => {
+  const { writes, end } = await openAssignedWave(page);
+  const box = await end.boundingBox();
+  if (!box) throw new Error('End wave control has no box');
+  expect(box.height).toBeGreaterThanOrEqual(56);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ button: 'right' });
+  await expect(end).toHaveAttribute('data-holding', 'false');
+  await page.mouse.up({ button: 'right' });
+
+  await page.mouse.down();
+  await expect(end).toHaveAttribute('data-holding', 'true');
+  await expect(end).toHaveText('Keep holding…');
+  await expect(end).toHaveAccessibleName('Hold to end wave');
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await expectHoldDidNotEnd(page, end);
+
+  await end.focus();
+  await page.keyboard.down('Enter');
+  await expect(end).toHaveAttribute('data-holding', 'true');
+  await page.keyboard.press('Tab');
+  await page.keyboard.up('Enter');
+  await expect(page.getByLabel('Bib number')).toBeFocused();
+  await expectHoldDidNotEnd(page, end);
+  expect(writes).toHaveLength(0);
+});
+
+test('returning to the tab shows a report that was acknowledged while the tab was away', async ({ page }) => {
+  const { writes, end } = await openAssignedWave(page, { acknowledgeWrites: false });
+  await end.dispatchEvent('click', { detail: 0 });
+  await expect(page.getByText('Wave ended. Recorded 0 crossings.')).toBeVisible();
+  await expect(page.getByText('Device report waiting to sync.')).toBeVisible();
+  await expect.poll(() => writes.length).toBeGreaterThan(0);
+  await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
+
+  await page.evaluate(async () => {
+    const open = indexedDB.open('race-results-timing-outbox');
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction('writes', 'readwrite');
+      transaction.objectStore('writes').clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+    database.close();
+  });
+  await expect(page.getByText('Device report waiting to sync.')).toBeVisible();
+
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('Device report synced.')).toBeVisible();
+  await expect(page.getByText('Wave ended. Recorded 0 crossings.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reopen wave' })).toBeEnabled();
+});
+
+test('a failed reopen stays ended and shows the queue error', async ({ page }) => {
+  const { writes, end } = await openAssignedWave(page);
+  await end.dispatchEvent('click', { detail: 0 });
+  await expect(page.getByText('Wave ended. Recorded 0 crossings.')).toBeVisible();
+  await expect(page.getByText('Device report synced.')).toBeVisible();
+  await expect.poll(() => writes.length).toBe(1);
+
+  await page.evaluate(() => {
+    const nativeTransaction = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (storeNames, mode, options) {
+      const transaction = nativeTransaction.call(this, storeNames, mode, options);
+      const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+      if (this.name === 'race-results-timing-outbox' && mode === 'readwrite' && names.includes('device-finishes')) {
+        queueMicrotask(() => transaction.abort());
+      }
+      return transaction;
+    };
+  });
+
+  const reopen = page.getByRole('button', { name: 'Reopen wave' });
+  await reopen.click();
+  const writeError = page.getByRole('alert').filter({
+    hasText: 'Couldn’t confirm the device report. Check the queue before trying again.',
+  });
+  await expect(writeError).toBeVisible();
+  await expect(page.getByText('Wave ended. Recorded 0 crossings.')).toBeVisible();
+  await expect(reopen).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Hold to end wave' })).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ kind: 'end', entered_by: operatorId });
 });
