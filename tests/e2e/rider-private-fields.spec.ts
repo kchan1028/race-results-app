@@ -100,7 +100,8 @@ test.describe('private rider fields', () => {
         'empty', pg_temp.outcome($stmt$insert into public.riders (name, licence_number) values ('Fixture Rider B', '')$stmt$),
         'whitespaceOnly', pg_temp.outcome($stmt$insert into public.riders (name, licence_number) values ('Fixture Rider B', E' \\t ')$stmt$),
         'differentLicence', pg_temp.outcome($stmt$insert into public.riders (name, licence_number) values ('Fixture Rider G', 'F100002')$stmt$),
-        'indexDefinition', (select indexdef from pg_indexes where schemaname = 'public' and indexname = 'riders_licence_number_key')
+        'indexDefinition', (select indexdef from pg_indexes where schemaname = 'public' and indexname = 'riders_unowned_licence_key'),
+        'organizationIndexDefinition', (select indexdef from pg_indexes where schemaname = 'public' and indexname = 'riders_organization_licence_key')
       )::text;
       rollback;
     `));
@@ -115,6 +116,9 @@ test.describe('private rider fields', () => {
     expect(observed.indexDefinition).toContain('UNIQUE');
     expect(observed.indexDefinition).toContain('lower(licence_number)');
     expect(observed.indexDefinition).toContain('licence_number IS NOT NULL');
+    // Riders scoped to an organization are unique per (organization, licence).
+    expect(observed.organizationIndexDefinition).toContain('UNIQUE');
+    expect(observed.organizationIndexDefinition).toContain('organization_id, lower(licence_number)');
   });
 
   test('riders without a licence do not collide and birth years stay between 1900 and 2100', () => {
