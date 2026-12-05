@@ -4,7 +4,7 @@ A one-page summary of what exists and what is planned. It summarizes [product.md
 
 | Feature | What it does | Status | Requirement |
 |---|---|---|---|
-| Events and start lists | Seeded events, waves and categories, BikeReg CSV import and bibs in Phase 1. Printable start lists in Phase 1.5. | Planned | [product.md](product.md#events-p0) |
+| Events and start lists | Seeded events, waves and categories. Assigned organizers can preview a BikeReg CSV and save riders to an event. Printable start lists are planned for Phase 1.5. | In progress | [product.md](product.md#events-p0) |
 | Staff sign-in | Timers and officials sign in with an emailed 6-digit code | Implemented | [product.md](product.md#roles-p0) |
 | Timing console | Signed-in timers can select a wave and queue bib or unknown-rider captures offline. Reconnect retries queued captures. Timers can reload a wave offline in the tab where they opened it while connected. Timers can end a wave, see whether their crossing count synced, and reopen timing. Timers can mark unknown crossings as unresolved sprints. Keypad controls and other crossing corrections are planned. | In progress | [product.md](product.md#timing-console-p0) |
 | Official timing review | Shows live wave evidence and lets an assigned official place a rider from video or a judge’s ruling. Officials can review, freeze, and reopen saved criterium and road results. | In progress | [product.md](product.md#timing-console-p0) |

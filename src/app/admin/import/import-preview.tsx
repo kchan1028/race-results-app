@@ -1,18 +1,40 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { browserSupabase } from '../../../client/supabase';
 import { previewRegistrations, type ImportedEntry, type ImportProblem } from '../../../shared/import/registrations';
+import { SaveImport } from './save-import';
 
 type Preview = { fileName: string; entries: ImportedEntry[]; problems: ImportProblem[] };
 
 export function ImportPreview() {
+  const client = browserSupabase();
+  const [session, setSession] = useState<Session | null>();
+  const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Reads can finish out of order; only the latest selection may update the screen.
   const selection = useRef(0);
+  const currentAccount = useRef<string | undefined>(undefined);
   // The chooser stays disabled until the page's script is running, so no early choice is lost.
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
+  useEffect(() => {
+    if (!client) return;
+    const { data } = client.auth.onAuthStateChange((_event, staffSession) => {
+      const account = staffSession?.user.id;
+      if (currentAccount.current && account !== currentAccount.current) {
+        selection.current += 1;
+        setPreview(null);
+        setError(null);
+        setSaving(false);
+      }
+      currentAccount.current = account;
+      setSession(staffSession);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [client]);
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -33,12 +55,14 @@ export function ImportPreview() {
     }
   }
 
+  const previewSelection = selection.current;
+  const missingBib = preview?.entries.find(({ bib }) => bib === null);
   const problemRows = new Set(preview?.problems.map(({ row }) => row));
 
   return (
     <div className="stack wide">
       <label htmlFor="registrations">Registration CSV</label>
-      <input id="registrations" type="file" accept=".csv,text/csv" disabled={!ready} onChange={(event) => void onFile(event)} />
+      <input id="registrations" type="file" accept=".csv,text/csv" disabled={!ready || saving} onChange={(event) => void onFile(event)} />
 
       {error && <p className="error" role="alert"><strong>Error:</strong> {error}</p>}
 
@@ -94,6 +118,18 @@ export function ImportPreview() {
               </tbody>
             </table>
           </div>
+
+          {preview.entries.length > 0 && preview.problems.length === 0 && (
+            missingBib ? <p>Row {missingBib.row} needs a bib before you can save. Add it to the CSV and choose the file again.</p>
+            : !client ? <p>Saving riders is unavailable on this server.</p>
+            : session === undefined ? <p role="status">Checking sign-in…</p>
+            : !session ? <p><a href="/sign-in">Sign in</a> as an organizer to save riders. Then choose the CSV again.</p>
+            : <SaveImport key={`${session.user.id}:${previewSelection}`} client={client} session={session} entries={preview.entries} onSaving={(pending) => {
+              if (selection.current === previewSelection && currentAccount.current === session.user.id) {
+                setSaving(pending);
+              }
+            }} />
+          )}
         </section>
       )}
     </div>

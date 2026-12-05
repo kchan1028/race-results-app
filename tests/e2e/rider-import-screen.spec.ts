@@ -153,17 +153,18 @@ test('choosing a file previews it in the browser and sends nothing @smoke', asyn
   });
   await page.goto('/admin/import');
   await expect(page).toHaveTitle('Import riders · Race Results App');
-  await expect(page.getByText('Preview only for now: nothing is saved yet.')).toBeVisible();
+  await expect(page.getByText('problems before anything is saved.')).toBeVisible();
   await expect(page.getByText('contact details are ignored.')).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
-  // The file control is a button; nothing on the page saves or uploads.
+  // Opening the screen does not offer a save.
   await expect(page.getByRole('main').getByRole('button', { name: /save|upload|commit|import/i })).toHaveCount(0);
   await expect(page.locator('form')).toHaveCount(0);
 
-  await choose(page, 'riders.csv', 'Name,Category\nAna Rider,Women\n');
-  await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
-  // A finished preview still has nothing that saves.
+  await choose(page, 'riders.csv', 'Name,Category,Bib\nAna Rider,Women,101\n');
+  await expect(page.getByRole('status').filter({ hasText: '1 rider' })).toHaveText('1 rider · no problems found');
+  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  // A valid preview still cannot save without an organizer session.
   await expect(page.getByRole('main').getByRole('button', { name: /save|upload|commit|import/i })).toHaveCount(0);
   await expect(page.locator('form')).toHaveCount(0);
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -304,4 +305,163 @@ test('a long file name wraps instead of widening a phone', async ({ page }) => {
   await choose(page, fileName, 'Name,Category\nAna Rider,Women\n');
   await expect(page.getByRole('heading', { name: fileName })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+async function signInImportStaff(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({
+      access_token: 'fixture-organizer-token',
+      refresh_token: 'fixture-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: '00000000-0000-4000-8000-000000000101', aud: 'authenticated' },
+    }));
+  });
+}
+
+const cleanExport = 'Name,Category,Bib,Email,Phone\nAna Rider,Women 1/2/3,101,ana@example.test,555-0101\n';
+
+test('an organizer saves a clean preview to the chosen event and sees the counts @smoke', async ({ page }) => {
+  await signInImportStaff(page);
+  await page.setViewportSize({ width: 320, height: 720 });
+  const target = '00000000-0000-4000-8000-000000000205';
+  await page.route('**/rest/v1/rpc/list_my_import_events', (route) => route.fulfill({
+    json: [{ event_id: target, event_name: 'Fixture Road Race', event_date: '2030-04-06' }],
+  }));
+  const savedRequests: unknown[] = [];
+  await page.route('**/rest/v1/rpc/import_event_entries', async (route) => {
+    expect(route.request().headers()['authorization']).toBe('Bearer fixture-organizer-token');
+    savedRequests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { added: 1, updated: 0, unchanged: 0 } });
+  });
+
+  await page.goto('/admin/import');
+  await choose(page, 'fictional.csv', cleanExport);
+  const save = page.getByRole('button', { name: 'Save riders' });
+  const selector = page.getByLabel('Event', { exact: true });
+  await expect(save).toBeDisabled();
+  expect(savedRequests).toHaveLength(0);
+  await selector.selectOption({ label: 'Fixture Road Race · 2030-04-06' });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await save.click();
+
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toHaveText('Saved. 1 added, 0 updated, 0 unchanged.');
+  await expect(save).toBeDisabled();
+  expect(savedRequests).toEqual([{
+    target_event: target,
+    rows: [{ row: 2, name: 'Ana Rider', category: 'Women 1/2/3', bib: 101, team: null, licence: null, birthYear: null }],
+  }]);
+
+  await choose(page, 'replacement.csv', cleanExport.replace('101', '102'));
+  await expect(selector).toHaveValue('');
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toHaveCount(0);
+  await selector.selectOption(target);
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  expect(savedRequests).toHaveLength(2);
+  expect(savedRequests[1]).toMatchObject({ target_event: target, rows: [{ bib: 102 }] });
+});
+
+test('a signed-in timer can preview a file but has no events to save it to', async ({ page }) => {
+  await signInImportStaff(page);
+  await page.route('**/rest/v1/rpc/list_my_import_events', (route) => route.fulfill({ json: [] }));
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/import_event_entries')) writes.push(request.url());
+  });
+  await page.goto('/admin/import');
+  await choose(page, 'fictional.csv', cleanExport);
+
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect(page.getByText('You need an organizer assignment to save riders to an event.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save riders' })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test('a registration save refusal leaves the preview available for correction', async ({ page }) => {
+  await signInImportStaff(page);
+  const target = '00000000-0000-4000-8000-000000000205';
+  await page.route('**/rest/v1/rpc/list_my_import_events', (route) => route.fulfill({
+    json: [{ event_id: target, event_name: 'Fixture Road Race', event_date: '2030-04-06' }],
+  }));
+  await page.route('**/rest/v1/rpc/import_event_entries', (route) => route.fulfill({
+    status: 400, json: { code: '22023', message: 'Row 2: category "Women 1/2/3" is not set up for this event' },
+  }));
+
+  await page.goto('/admin/import');
+  await choose(page, 'fictional.csv', cleanExport);
+  await page.getByLabel('Event', { exact: true }).selectOption(target);
+  await page.getByRole('button', { name: 'Save riders' }).click();
+
+  await expect(page.getByRole('form', { name: 'Save registration import' }).getByRole('alert')).toContainText('Row 2: category');
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save riders' })).toBeEnabled();
+  await expect(page.getByLabel('Registration CSV')).toBeEnabled();
+});
+
+test('a save still in flight cannot mark the next file as saved', async ({ page }) => {
+  await signInImportStaff(page);
+  const target = '00000000-0000-4000-8000-000000000205';
+  await page.route('**/rest/v1/rpc/list_my_import_events', (route) => route.fulfill({
+    json: [{ event_id: target, event_name: 'Fixture Road Race', event_date: '2030-04-06' }],
+  }));
+  const releases: Array<() => void> = [];
+  const savedRequests: unknown[] = [];
+  let finished = 0;
+  await page.route('**/rest/v1/rpc/import_event_entries', async (route) => {
+    savedRequests.push(route.request().postDataJSON());
+    const index = savedRequests.length - 1;
+    try {
+      await new Promise<void>((resolve) => {
+        releases[index] = resolve;
+      });
+      await route.fulfill({ json: { added: index === 0 ? 4 : 1, updated: 0, unchanged: 0 } });
+    } finally {
+      finished += 1;
+    }
+  });
+
+  await page.goto('/admin/import');
+  await choose(page, 'first.csv', cleanExport);
+  const selector = page.getByLabel('Event', { exact: true });
+  await selector.selectOption(target);
+  await page.getByRole('button', { name: 'Save riders' }).click();
+  await expect.poll(() => releases.length).toBe(1);
+  await expect(page.getByRole('button', { name: 'Saving riders…' })).toBeVisible();
+  await expect(page.getByLabel('Registration CSV')).toBeDisabled();
+
+  // The chooser is disabled while that save is in flight, so set the next file directly.
+  await page.getByLabel('Registration CSV').evaluate((input, file) => {
+    const list = new DataTransfer();
+    list.items.add(new File([file.text], file.name, { type: 'text/csv' }));
+    const control = input as HTMLInputElement;
+    control.files = list.files;
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  }, { name: 'replacement.csv', text: cleanExport.replace('101', '102') });
+
+  await expect(page.getByRole('heading', { name: 'replacement.csv' })).toBeVisible();
+  await expect(page.getByRole('row').nth(1)).toContainText('102');
+  await expect(selector).toHaveValue('');
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toHaveCount(0);
+  await selector.selectOption(target);
+  await page.getByRole('button', { name: 'Save riders' }).click();
+  await expect.poll(() => releases.length).toBe(2);
+  await expect(page.getByRole('button', { name: 'Saving riders…' })).toBeVisible();
+
+  releases[0]();
+  await expect.poll(() => finished).toBe(1);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByRole('heading', { name: 'replacement.csv' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText('4 added');
+  await expect(page.getByRole('button', { name: 'Saving riders…' })).toBeVisible();
+  await expect(page.getByLabel('Registration CSV')).toBeDisabled();
+
+  releases[1]();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toHaveText('Saved. 1 added, 0 updated, 0 unchanged.');
+  await expect(page.getByLabel('Registration CSV')).toBeEnabled();
+  expect(savedRequests[0]).toMatchObject({ target_event: target, rows: [{ bib: 101 }] });
+  expect(savedRequests[1]).toEqual({
+    target_event: target,
+    rows: [{ row: 2, name: 'Ana Rider', category: 'Women 1/2/3', bib: 102, team: null, licence: null, birthYear: null }],
+  });
 });

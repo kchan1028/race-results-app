@@ -14,7 +14,6 @@ export default function ImportPage() {
         problems before anything is saved. Only name, team, category, bib, licence number and birth
         year are read; contact details are ignored.
       </p>
-      <p className="hint">Preview only for now: nothing is saved yet.</p>
       <ImportPreview />
     </main>
   );
