@@ -38,6 +38,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Registration import function (organizer only, all or nothing) | Implemented | [Import database tests](supabase/tests/import_event_entries.sql) |
 | Private rider licence and birth year, organizer role | Implemented | [Rider fields tests](supabase/tests/rider_private_fields.sql) |
 | Registration CSV preview (rider import, no storage yet) | Implemented | [Import tests](tests/unit/registration-import.test.mjs) |
+| Rider import preview screen (`/admin/import`, nothing saved) | Implemented | [Screen tests](tests/e2e/rider-import-screen.spec.ts) |
 | Crossing placement order | Implemented | [Order tests](tests/unit/crossing-order.test.mjs) |
 | Crossing review selection | Implemented | [Result input tests](tests/unit/result-inputs.test.mjs) |
 | Unresolved sprint corrections | Implemented | [Crossing history](docs/data-model.md#crossing-history) and [console test](tests/e2e/timing-console-capture.spec.ts) |
