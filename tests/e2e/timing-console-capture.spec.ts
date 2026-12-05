@@ -609,3 +609,22 @@ test('offline Undo queues a revision, then reports a freeze refusal without stop
   await page.reload();
   await expect(capture.getByRole('alert')).toContainText('The server refused an Undo');
 });
+
+test('the Undo control expires on an idle timing screen', async ({ page, context }) => {
+  await page.clock.install({ time: new Date() });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const undo = capture.getByRole('button', { name: 'Undo last crossing' });
+  await capture.getByRole('button', { name: 'Unknown rider' }).click();
+  await expect(undo).toBeEnabled();
+
+  await page.clock.fastForward(10_000);
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press('Control+KeyZ');
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  expect(await queuedPayloads(page)).toMatchObject([{ version: 1, deleted: false }]);
+});
