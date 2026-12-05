@@ -15,6 +15,11 @@ test('the timing console and judge complete the synthetic freeze and comparison'
   const timer = await browser.newContext({ viewport: { width: 375, height: 800 } });
   const judge = await browser.newContext({ viewport: { width: 375, height: 800 } });
   const wave = '20000000-0000-4000-8000-000000000003';
+  const gunTimeMs = 1_000; // The seeded wave's gun time.
+  const firstFinishMs = Date.now();
+  const sheet = Array.from({ length: 12 }, (_, index) => ({
+    bib: 101 + index, place: index + 1, finishMs: firstFinishMs + index * 250,
+  }));
   try {
     await signInFixture(timer, 'fixture-timer', '10000000-0000-4000-8000-000000000002');
     await signInFixture(judge, 'fixture-official', '10000000-0000-4000-8000-000000000001');
@@ -29,7 +34,6 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await route.abort('connectionreset');
     });
 
-
     await test.step('Capture bibs 101 and 103 while offline', async () => {
       await timingPage.goto(`/time/${wave}`);
       await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
@@ -38,7 +42,8 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       })).toBe(true);
       await timer.setOffline(true);
       const input = timingPage.getByRole('textbox', { name: 'Bib number' });
-      for (const bib of [101, 103]) {
+      for (const { bib, finishMs } of [sheet[0], sheet[2]]) {
+        await timingPage.clock.setFixedTime(finishMs);
         await input.fill(String(bib));
         await input.press('Enter');
         await expect(timingPage.getByText(`Bib ${bib} saved on this device.`)).toBeVisible();
@@ -48,14 +53,14 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(timingPage.getByText('2 waiting to sync')).toBeVisible();
       await expect(timingPage.getByRole('listitem')).toHaveText(['Bib 103', 'Bib 101']);
       await timingPage.screenshot({ path: test.info().outputPath('offline-captures.png') });
-      for (let bib = 104; bib <= 112; bib++) {
+      for (const { bib, finishMs } of sheet.slice(3)) {
+        await timingPage.clock.setFixedTime(finishMs);
         await input.fill(String(bib));
         await input.press('Enter');
         await expect(timingPage.getByText(`Bib ${bib} saved on this device.`)).toBeVisible();
       }
       await timingPage.getByRole('button', { name: 'Hold to end wave' }).click({ delay: 1_050 });
       await expect(timingPage.getByText('Wave ended. Recorded 11 crossings.')).toBeVisible();
-
     });
 
     await test.step('Reconnect and retry the lost acknowledgment', async () => {
@@ -64,7 +69,6 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(retry).toBeVisible();
       await retry.click();
       await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
-
     });
 
     await test.step('Place bib 102 before 103 from video', async () => {
@@ -92,9 +96,11 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       });
       expect(response.ok()).toBeTruthy();
       const snapshot = await response.json();
-      const officialRows = snapshot.results.map(({ bib, place, elapsedMs }: {
-        bib: number; place: number; elapsedMs: number | null;
-      }) => [bib, 'OK', place, 0, elapsedMs ?? 2500, 'solo'].join('\t'));
+      expect(snapshot.results.map(({ bib, place }: { bib: number; place: number }) => ({ bib, place })))
+        .toEqual(sheet.map(({ bib, place }) => ({ bib, place })));
+      const officialRows = sheet.map(({ bib, place, finishMs }) =>
+        [bib, 'OK', place, 0, finishMs - gunTimeMs, 'solo'].join('\t'),
+      );
       await judgingPage.getByLabel('Official results for snapshot 1').fill(officialRows.join('\n'));
       await judgingPage.getByRole('button', { name: 'Preview official rows' }).click();
       await judgingPage.getByRole('button', { name: 'Load and compare' }).click();
