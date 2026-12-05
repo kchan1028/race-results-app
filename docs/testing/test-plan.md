@@ -95,7 +95,7 @@ The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device fini
 
 ### Official timing review
 
-The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order.
+The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order. It also checks that gun-time entry uses the event time zone, handles clock changes, retries a lost reply, refreshes a stale edit and locks when the wave freezes. The [production-build rehearsal](../../tests/rehearsal/production-timing.spec.ts) saves the start source through the form and freezes the wave in disposable Postgres.
 
 ### Timing console capture
 

@@ -819,3 +819,90 @@ test('a placement lost to a dropped connection keeps the form and retries the sa
     .toHaveText(['Bib 102 · No measured time', 'Bib 101']);
   await expect(page.getByLabel('Rider bib')).toHaveValue('');
 });
+
+test('an official saves and corrects a reported gun time before freeze @smoke', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const context = { version: 0, source: null as string | null, timezone: 'America/Los_Angeles', event_date: '2030-04-07', locked: false };
+  let gunTime: number | null = null;
+  const writes: unknown[] = [];
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    gun_time_ms: gunTime, gun_time_context: context,
+  })));
+  await page.route('**/rest/v1/rpc/record_race_start', (route) => {
+    const write = route.request().postDataJSON();
+    writes.push(write);
+    if (writes.length !== 2) {
+      gunTime = write.gun_time_ms;
+      context.version += 1;
+      context.source = write.start_source;
+    }
+    return writes.length === 1 ? route.abort('connectionreset') : route.fulfill({ json: context.version });
+  });
+  await page.route('**/api/waves/gun-time-wave/freeze', (route) => route.fulfill({
+    json: route.request().method() === 'POST'
+      ? { status: 'frozen', snapshotSeq: 1, results: [], deviceEvidenceComplete: true }
+      : { status: 'preview', snapshotSeq: 0, revision: 'a'.repeat(64), results: [], readiness: { freezeBlockers: [] } },
+  }));
+
+  await page.goto('/time/gun-time-wave/review');
+  const section = page.getByRole('region', { name: 'Gun time' });
+  const start = section.getByLabel('Actual start');
+  const source = section.getByLabel('Start source');
+  const save = section.getByRole('button', { name: 'Save gun time' });
+  await expect(start).toHaveAccessibleDescription(/America\/Los_Angeles/);
+  await start.fill('2030-04-07T10:00:00.125');
+  await source.selectOption('starter_phone');
+  await save.click();
+  await expect(section.getByRole('status')).toHaveText('Couldn’t confirm the save. Retry with the same time and source.');
+  await save.click();
+  await expect(section.locator('time')).toHaveText('2030-04-07 10:00:00.125');
+  await start.fill('2030-04-07T10:00:00.375');
+  await source.selectOption('radio');
+  await save.click();
+  await expect(section.locator('time')).toHaveText('2030-04-07 10:00:00.375');
+  await expect(section.getByText(/Saved.*Radio/)).toBeVisible();
+  const first = { wave_id: 'gun-time-wave', expected_version: 0, gun_time_ms: Date.UTC(2030, 3, 7, 17, 0, 0, 125), start_source: 'starter_phone' };
+  expect(writes).toEqual([first, first, { ...first, expected_version: 1, gun_time_ms: first.gun_time_ms + 250, start_source: 'radio' }]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+  await expect(section.getByText('Gun time is locked after freeze.')).toBeVisible();
+  await expect(save).toHaveCount(0);
+  await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();
+});
+
+test('the gun-time editor distinguishes repeated local times and reloads a stale version', async ({ page }) => {
+  await signIn(page);
+  const context = { version: 0, source: null as string | null, timezone: 'America/Los_Angeles', event_date: '2030-11-03', locked: false };
+  let gunTime: number | null = null;
+  let submitted: number | undefined;
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    gun_time_ms: gunTime, gun_time_context: context,
+  })));
+  await page.route('**/rest/v1/rpc/record_race_start', (route) => {
+    submitted = route.request().postDataJSON().gun_time_ms;
+    gunTime = Date.UTC(2030, 10, 3, 10);
+    context.version = 1;
+    context.source = 'radio';
+    return route.fulfill({ status: 400, json: { code: 'P0012', message: 'Gun time changed' } });
+  });
+  await page.goto('/time/gun-time-stale/review');
+  const section = page.getByRole('region', { name: 'Gun time' });
+  const start = section.getByLabel('Actual start');
+  const save = section.getByRole('button', { name: 'Save gun time' });
+  await start.fill('2030-03-10T02:30');
+  await section.getByLabel('Start source').selectOption('radio');
+  await save.click();
+  await expect(section.getByRole('status')).toHaveText('Enter a valid local time and select its source.');
+  expect(submitted).toBeUndefined();
+
+  await start.fill('2030-11-03T01:30');
+  await section.getByLabel('Clock change').selectOption({ label: 'Second occurrence' });
+  await save.click();
+  await expect(section.getByRole('status')).toHaveText(/Another official changed the gun time/);
+  await expect(section.locator('time')).toHaveText('2030-11-03 02:00:00.000');
+  await expect(save).toBeEnabled();
+  expect(submitted).toBe(Date.UTC(2030, 10, 3, 9, 30));
+});

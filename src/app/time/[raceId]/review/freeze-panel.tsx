@@ -26,7 +26,7 @@ const blockerText: Record<string, string> = {
   stale_lap_confirmation: 'Confirm the updated lap exceptions.',
 };
 
-export function FreezePanel({ raceId }: { raceId: string }) {
+export function FreezePanel({ raceId, onFrozen }: { raceId: string; onFrozen: () => void }) {
   const [preview, setPreview] = useState<Preview>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [message, setMessage] = useState('');
@@ -63,9 +63,11 @@ export function FreezePanel({ raceId }: { raceId: string }) {
         setSnapshot(undefined);
         setPreview(result);
       } else if (result.status === 'replayed') {
+        onFrozen();
         setSnapshot(result);
         setPreview(undefined);
       } else if (result.status === 'frozen') {
+        onFrozen();
         setPreview(undefined);
         setSnapshot(result);
         setMessage(result.deviceEvidenceComplete

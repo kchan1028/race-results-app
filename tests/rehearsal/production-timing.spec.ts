@@ -78,8 +78,15 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
     });
 
-    await test.step('Place bib 102 before 103 from video', async () => {
+    await test.step('Save the start source reported by the starter', async () => {
       await judgingPage.goto(`/time/${wave}/review`);
+      const gunTime = judgingPage.getByRole('region', { name: 'Gun time' });
+      await gunTime.getByLabel('Start source').selectOption('starter_phone');
+      await gunTime.getByRole('button', { name: 'Save gun time' }).click();
+      await expect(gunTime.getByText(/Saved.*Starter’s phone/)).toBeVisible();
+    });
+
+    await test.step('Place bib 102 before 103 from video', async () => {
       await expect(judgingPage.getByText('1 of 1 device reports matched')).toBeVisible();
       await judgingPage.getByLabel('Rider bib').fill('102');
       await judgingPage.getByLabel('Place before').selectOption({ label: 'Bib 103' });
@@ -91,6 +98,7 @@ test('the timing console and judge complete the synthetic freeze and comparison'
     await test.step('Freeze, replay, then load the official rows', async () => {
       await judgingPage.getByRole('button', { name: 'Review results' }).click();
       await judgingPage.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+      await expect(judgingPage.getByText('Gun time is locked after freeze.')).toBeVisible();
       await expect(judgingPage.getByText('Snapshot 1 saved.')).toBeVisible();
       const first = judgingPage.getByRole('list', { name: 'Frozen results' }).getByRole('listitem');
       await expect(first).toHaveCount(12);

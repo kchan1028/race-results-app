@@ -73,7 +73,12 @@ createServer(async (req, res) => {
     }
     if (resource === '/rest/v1/rpc/load_official_wave_review') {
       return answer((await asStaff(account, 'select * from public.load_official_wave_review($1)', [wave]))
-        .map((row) => ({ ...row, gun_time_ms: Number(row.gun_time_ms) })));
+        .map((row) => ({ ...row, gun_time_ms: row.gun_time_ms === null ? null : Number(row.gun_time_ms) })));
+    }
+    if (resource === '/rest/v1/rpc/record_race_start') {
+      const args = await bodyOf(req);
+      return answer((await asStaff(account, 'select public.record_race_start($1,$2,$3,$4) as version',
+        [args.wave_id, args.expected_version, args.gun_time_ms, args.start_source]))[0].version);
     }
     if (resource === '/rest/v1/rpc/record_unmeasured_place') {
       const args = await bodyOf(req);

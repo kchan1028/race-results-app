@@ -28,7 +28,7 @@ The import event list returns only the IDs, names and dates of events the signed
 
 The timing assignment query returns only the signed-in timer’s own open device assignments, including the latest saved gun time for each assigned wave. It grants no direct access to the wave, event, binding or start history tables. To reopen offline, the console keeps the assignments and clock offset in the current tab. It checks the saved owner against the local session before using that data and clears it on sign-out.
 
-Only an official assigned to the event can record or correct a wave’s gun time before its first freeze. The database records the signed-in official in the start history.
+Only an official assigned to the event can record or correct a wave’s gun time before its first freeze. Wave review shows the event time zone, the saved start’s source and version, and whether a freeze locked the gun time. The database records the signed-in official in the start history.
 
 Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
 
