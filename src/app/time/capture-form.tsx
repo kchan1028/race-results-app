@@ -84,7 +84,7 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
             state: 'accepted',
             deleted: false,
           },
-        });
+        }, { clientId: crypto.randomUUID(), enteredBy: context.operatorId, capturedAtMs });
         saved = true;
         onRecorded();
         setBib('');

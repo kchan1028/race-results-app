@@ -19,6 +19,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Timing MVP (Phase 1) | Planned | |
 | Device finish evidence | Implemented | [Evidence migration and tests](docs/data-model.md#device-finish-evidence) |
 | Device finish report queuing | Implemented | [Browser outbox tests](tests/e2e/timing-outbox.spec.ts) |
+| Timing console End Wave and reopen | Implemented | [End Wave browser test](tests/e2e/timing-end-wave.spec.ts) |
 | Stored device finish report comparison | Implemented | [Database comparison and tests](docs/data-model.md#device-finish-evidence) |
 | Live device finish evidence status | Implemented | [Evidence rules and tests](docs/data-model.md#device-finish-evidence) |
 | Supabase timing write adapter | Implemented | [Mapping and retry tests](tests/unit/timing-sync.test.mjs) |

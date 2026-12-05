@@ -7,6 +7,7 @@ import { startSignedInTimingSync, type SignedInSyncStatus } from '../../client/o
 import { createSupabaseTimingSender } from '../../client/outbox/supabase';
 import { browserSupabase } from '../../client/supabase';
 import { CaptureForm } from './capture-form';
+import { EndWaveControl } from './end-wave-control';
 import { clearTimingContext, primeTimingShell, readTimingContext, writeTimingContext } from './timing-offline';
 
 type TimingAssignment = {
@@ -158,6 +159,12 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
             {(syncStatus?.status === 'blocked' || syncStatus?.status === 'failed') && (
               <p>Timing sync paused. <button type="button" onClick={() => void sync.current?.flush()}>Retry sync</button></p>
             )}
+            <EndWaveControl
+              key={`end:${operatorId}:${assignment.race_id}:${assignment.device_id}`}
+              scope={{ raceId: assignment.race_id, deviceId: assignment.device_id, operatorId }}
+              queueRevision={queueRevision}
+              onQueued={() => { void sync.current?.flush(); }}
+            />
             <CaptureForm
               key={`${operatorId}:${assignment.race_id}:${assignment.device_id}`}
               queueRevision={queueRevision}
