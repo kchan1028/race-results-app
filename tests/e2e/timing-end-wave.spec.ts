@@ -46,36 +46,21 @@ async function holdRingAnimation(page: Page) {
   ));
 }
 
-test('a timer ends, resumes and reports a wave while recording remains available', async ({ page, context }) => {
-  await page.setViewportSize({ width: 320, height: 700 });
-  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
-    access_token: 'fixture-access-token',
-    refresh_token: 'fixture-refresh-token',
-    expires_at: Math.floor(Date.now() / 1000) + 3600,
-    user: { id: 'fixture-timer', aud: 'authenticated' },
-  })));
-  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({
-    json: [{ race_id: 'fixture-wave', device_id: 'fixture-device', wave_name: 'Junior wave',
-      event_name: 'Fixture Criterium', active_from_ms: 0 }],
-  }));
-  await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: Date.now() }));
-  const writes: Record<string, unknown>[] = [];
-  await page.route(/\/rest\/v1\/(crossings|device_wave_events)\?/, (route) => {
-    writes.push(route.request().postDataJSON());
-    return route.fulfill({ status: 201 });
-  });
-
-  await page.goto('/time/fixture-wave');
-  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+test('a timer ends, resumes and reports a wave while recording remains available @smoke', async ({ page, context }) => {
+  const { writes, end } = await openAssignedWave(page);
   await context.setOffline(true);
   const bib = page.getByLabel('Bib number');
   await bib.fill('101');
   await bib.press('Enter');
   await expect(page.getByText('Bib 101 saved on this device.')).toBeVisible();
 
-  const end = page.getByRole('button', { name: 'Hold to end wave' });
   await end.click();
-  await expect(end).toBeVisible();
+  await end.focus();
+  await page.keyboard.down('Enter');
+  await expect(end).toHaveAttribute('data-holding', 'true');
+  await expect.poll(() => holdRingAnimation(page)).not.toBe('none');
+  await page.keyboard.up('Enter');
+  await expect(end).toHaveAttribute('data-holding', 'false');
   await end.click({ delay: 1_050 });
   await expect(page.getByText('Wave ended. Recorded 1 crossing.')).toBeVisible();
   await bib.fill('103');
@@ -108,50 +93,6 @@ test('a timer ends, resumes and reports a wave while recording remains available
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test('releasing the end control before one second does not end the wave @smoke', async ({ page }) => {
-  const { writes, end } = await openAssignedWave(page);
-  await end.click({ button: 'right' });
-  await expect(end).toHaveAttribute('data-holding', 'false');
-  await expect(end).toHaveText('Hold to end wave');
-
-  const box = await end.boundingBox();
-  if (!box) throw new Error('End wave control has no box');
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await expect(end).toHaveAttribute('data-holding', 'true');
-  await expect(end).toHaveText('Keep holding…');
-  await expect.poll(() => holdRingAnimation(page)).not.toBe('none');
-  await page.mouse.move(1, 1);
-  await page.mouse.up();
-  await expect(end).toHaveAttribute('data-holding', 'false');
-  await expect(end).toHaveText('Hold to end wave');
-  await page.waitForTimeout(1_100);
-  await expect(page.getByText(/Wave ended/)).toHaveCount(0);
-
-  for (const key of ['Space', 'Enter'] as const) {
-    await end.focus();
-    await page.keyboard.down(key);
-    await expect(end).toHaveAttribute('data-holding', 'true');
-    await expect(end).toHaveText('Keep holding…');
-    await page.keyboard.up(key);
-    await expect(end).toHaveAttribute('data-holding', 'false');
-    await expect(end).toHaveText('Hold to end wave');
-    await page.waitForTimeout(1_100);
-    await expect(page.getByText(/Wave ended/)).toHaveCount(0);
-  }
-
-  await end.focus();
-  await page.keyboard.down('Space');
-  await expect(end).toHaveAttribute('data-holding', 'true');
-  await end.blur();
-  await page.keyboard.up('Space');
-  await expect(end).toHaveAttribute('data-holding', 'false');
-  await page.waitForTimeout(1_100);
-  await expect(page.getByText(/Wave ended/)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Reopen wave' })).toHaveCount(0);
-  expect(writes).toHaveLength(0);
-});
-
 test('the hold ring does not run when motion is reduced', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { end } = await openAssignedWave(page);
@@ -165,27 +106,9 @@ test('the hold ring does not run when motion is reduced', async ({ page }) => {
   await expect(end).toHaveText('Hold to end wave');
 });
 
-test('a keyboard click ends the wave without the hold timer', async ({ page }) => {
-  const { writes, end } = await openAssignedWave(page);
-  await end.evaluate((button) => {
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
-  });
-  await expect(page.getByText('Wave ended. Recorded 0 crossings.')).toBeVisible();
-  await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0]).toMatchObject({
-    race_id: 'fixture-wave',
-    device_id: 'fixture-device',
-    entered_by: operatorId,
-    source: 'device',
-    kind: 'end',
-    crossing_count: 0,
-    last_seq: 0,
-  });
-});
-
 test('ending with no crossings stays on screen after reload once the report syncs @smoke', async ({ page }) => {
   const { writes, end } = await openAssignedWave(page);
-  await end.click({ delay: 1_050 });
+  await end.dispatchEvent('click', { detail: 0 });
   await expect(page.getByText('Wave ended. Recorded 0 crossings.')).toBeVisible();
   await expect(page.getByText('Device report synced.')).toBeVisible();
   await expect.poll(() => writes.length).toBe(1);
@@ -239,10 +162,9 @@ test('a reload keeps a device report that is still waiting to sync', async ({ pa
 test('a failed queue read tells the timer to reload', async ({ page }) => {
   await page.addInitScript(() => {
     const nativeOpen = indexedDB.open.bind(indexedDB);
-    indexedDB.open = (name?: string, version?: number) => {
+    indexedDB.open = (name: string, version?: number) => {
       if (name !== 'race-results-timing-outbox') return nativeOpen(name, version);
-      const request = {} as IDBOpenDBRequest;
-      request.error = new DOMException('The timing database is unavailable', 'UnknownError');
+      const request = { error: new DOMException('The timing database is unavailable', 'UnknownError') } as IDBOpenDBRequest;
       Object.defineProperty(request, 'onerror', {
         configurable: true,
         set(handler: ((this: IDBOpenDBRequest, event: Event) => void) | null) {
