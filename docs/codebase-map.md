@@ -15,8 +15,10 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Area | Start here | Shared rules | Tests |
 |---|---|---|---|
 | Freeze transaction | [Server database client](../src/server/freeze-database.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | Disposable Postgres transaction check |
+| Offline timing reload | [Timing page cache](../public/timing-offline.js) | [Local rehearsal](runbooks/local-setup.md#offline-timing-reload-check) | [Production check](../tests/rehearsal/timing-offline-reload.spec.ts) |
 | Timing outbox | [Browser storage](../src/client/outbox/index.ts) | [Offline and sync requirements](../product.md#quality-requirements) | [Storage browser tests](../tests/e2e/timing-outbox.spec.ts) |
 | Official timing review screen | [Wave review](../src/app/time/[raceId]/review/wave-review.tsx) | [Wrap-up requirements](../product.md#timing-console-p0) | [Review browser test](../tests/e2e/timing-official-review.spec.ts) |
+| Freeze endpoint | [Route](../src/app/api/waves/[raceId]/freeze/route.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [SQL access tests](../supabase/tests/freeze_server_access.sql) |
 | Timing console capture | [Timing console](../src/app/time/timing-console.tsx) | [Timing console requirements](../product.md#timing-console-p0) | [Offline capture browser test](../tests/e2e/timing-console-capture.spec.ts) |
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
 | Criterium comparison | [Verdict rules](../src/shared/diff/criterium-comparison.ts) | [Trial success criteria](designs/club-mvp-shadow-mode.md#success-criteria) | [Comparison tests](../tests/unit/criterium-comparison.test.mjs) |

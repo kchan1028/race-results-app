@@ -94,7 +94,7 @@ The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks
 
 ### Timing console capture
 
-The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. Reopening while offline remains Planned.
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. A production-build [offline reload spec](../../tests/rehearsal/timing-offline-reload.spec.ts) opens an assigned wave while connected, then reloads and records another capture offline. It checks that capture stays available when assignment requests fail after reconnect and after a reload. A different timer cannot reopen the cached assignment.
 
 ### Automated timing rehearsal
 
@@ -182,5 +182,7 @@ Individual results stay in the pull request or a linked report. Every pull reque
 ## Freeze transaction
 
 The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
+
+The freeze access SQL test verifies that API accounts cannot execute private freeze functions and that the server role lacks direct table access. The endpoint rehearsal checks authentication, stale review, snapshot replay after a live roster edit, and a missing device report.
 
 The [criterium comparison tests](../../tests/unit/criterium-comparison.test.mjs) exercise the 90% coverage floor, strict 10% uncertainty ceiling, device evidence, one-second time tolerance, and the reasons that exclude a result from comparison.
