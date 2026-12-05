@@ -1303,4 +1303,74 @@ test.describe('freeze endpoint', () => {
     expect(compared.status).toBe(201);
     expect(compared.body).toMatchObject({ report: { verdict: 'PASS', counts: { capturedFinishers: 3 } } });
   });
+
+  test('a road comparison explains a group-time disagreement inside the cutoff and fails one outside it', async ({ request }) => {
+    const gapWaveId = randomUUID();
+    const category = randomUUID();
+    const phone = randomUUID();
+    const leader = randomUUID();
+    const close = randomUUID();
+    const far = randomUUID();
+    psql(`
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
+      select '${gapWaveId}', event_id, 'Road group boundary', ${gunMs}, null, 1000
+      from public.races where id = '${roadWaveId}';
+      update public.races set preselected_for_shadow = true where id = '${gapWaveId}';
+      insert into public.categories (id, race_id, name) values ('${category}', '${gapWaveId}', 'A');
+      insert into public.riders (id, name) values
+        ('${leader}', 'Gap leader'), ('${close}', 'Gap close'), ('${far}', 'Gap far');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select gen_random_uuid(), race.event_id, race.id, '${category}', entry.rider_id, entry.bib
+      from public.races as race
+      join (values ('${leader}'::uuid, 201), ('${close}'::uuid, 202), ('${far}'::uuid, 203)) as entry(rider_id, bib) on true
+      where race.id = '${gapWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${gapWaveId}', 1, ${gunMs}, 'radio', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${gapWaveId}', '${phone}', 'primary', ${gunMs});
+      insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq)
+      select gen_random_uuid(), 1, gen_random_uuid(), '${gapWaveId}', bib, ${gunMs} + elapsed, ${gunMs} + elapsed,
+        0, 'manual', 'accepted', '${phone}', '${officialId}', seq
+      from (values (201, 10000, 1), (202, 10700, 2), (203, 12001, 3)) as marks(bib, elapsed, seq);
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+        last_seq, captured_at_ms, source, entered_by)
+      values (gen_random_uuid(), '${gapWaveId}', '${phone}', 'end', 3, 3, ${gunMs + 13_000}, 'device', '${officialId}');
+    `);
+
+    const preview = await freezeResponse(request, gapWaveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    const frozen = await freezeResponse(request, gapWaveId, { token: 'official', reviewedInput: preview.body.revision });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body).toMatchObject({
+      discipline: 'road',
+      results: [
+        { bib: 201, place: 1, elapsedMs: 10_000, groupElapsedMs: 10_000, nearGroupBoundary: false },
+        { bib: 202, place: 2, elapsedMs: 10_700, groupElapsedMs: 10_000, nearGroupBoundary: true },
+        { bib: 203, place: 3, elapsedMs: 12_001, groupElapsedMs: 12_001, nearGroupBoundary: false },
+      ],
+    });
+
+    const rows = [
+      { bib: 201, status: 'OK', place: 1, elapsed_ms: 10_000, group_elapsed_ms: 10_000, finish: 'bunch' },
+      { bib: 202, status: 'OK', place: 2, elapsed_ms: 10_700, group_elapsed_ms: 10_700, finish: 'bunch' },
+      { bib: 203, status: 'OK', place: 3, elapsed_ms: 12_001, group_elapsed_ms: 13_000, finish: 'bunch' },
+    ];
+    const compared = await officialResultsResponse(request, gapWaveId, { snapshotSeq: 1, loadId: randomUUID(), rows });
+    expect(compared.status).toBe(201);
+    expect(compared.body).toEqual({
+      status: 'compared',
+      snapshotSeq: 1,
+      officialLoad: 1,
+      report: {
+        verdict: 'FAIL',
+        counts: { officialFinishers: 3, capturedFinishers: 3, capturedFinishRows: 3, uncertainRows: 0 },
+        differences: [{ bib: 203, field: 'groupElapsedMs', shadow: 12_001, official: 13_000 }],
+        explained: [{ bib: 202, field: 'groupElapsedMs', reason: 'close-group-gap' }],
+        missingBibs: [],
+        lapsNotComparable: [],
+        timesNotComparable: [],
+      },
+    });
+  });
 });
