@@ -906,3 +906,23 @@ test('the gun-time editor distinguishes repeated local times and reloads a stale
   await expect(save).toBeEnabled();
   expect(submitted).toBe(Date.UTC(2030, 10, 3, 9, 30));
 });
+
+test('a wave that is already frozen opens with the saved gun time locked @smoke', async ({ page }) => {
+  await signIn(page);
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    gun_time_ms: Date.UTC(2030, 3, 7, 17, 0, 0, 125),
+    gun_time_context: {
+      version: 2, source: 'radio', timezone: 'America/Los_Angeles',
+      event_date: '2030-04-07', locked: true,
+    },
+  })));
+
+  await page.goto('/time/gun-time-locked/review');
+  const section = page.getByRole('region', { name: 'Gun time' });
+  await expect(section.locator('time')).toHaveText('2030-04-07 10:00:00.125');
+  await expect(section.getByText(/Saved 2030-04-07 10:00:00\.125 · Radio/)).toBeVisible();
+  await expect(section.getByText('Gun time is locked after freeze.')).toBeVisible();
+  await expect(section.getByLabel('Actual start')).toHaveCount(0);
+  await expect(section.getByRole('button', { name: 'Save gun time' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Freeze results' })).toBeVisible();
+});
