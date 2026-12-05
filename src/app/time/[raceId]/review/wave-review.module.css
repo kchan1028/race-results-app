@@ -7,6 +7,7 @@
 
 .placement input,
 .placement select,
+.placement textarea,
 .placement button {
   min-inline-size: 0;
   min-block-size: var(--target-console, 56px);
