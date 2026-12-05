@@ -7,10 +7,12 @@ import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
 import styles from './wave-review.module.css';
 import { FreezePanel } from './freeze-panel';
+import { GunTimeControl, type GunTimeContext } from './gun-time-control';
 
 type ReviewInput = {
   discipline: 'road' | 'criterium';
   gun_time_ms: number | null;
+  gun_time_context?: GunTimeContext;
   lap_confirmation: 'missing' | 'stale' | 'current';
   device_evidence: { device_id: string; status: string }[];
   wave_bibs: number[];
@@ -30,9 +32,10 @@ const evidenceLabel: Record<string, string> = {
 
 export function WaveReview({ raceId }: { raceId: string }) {
   const [operator, setOperator] = useState<string | null>();
-  const [loaded, setLoaded] = useState<{ account: string; wave: ReviewInput | null }>();
+  const [loaded, setLoaded] = useState<{ account: string; race: string; wave: ReviewInput | null }>();
   const [refresh, setRefresh] = useState(0);
   const [unconfigured, setUnconfigured] = useState(false);
+  const [frozenWave, setFrozenWave] = useState<string>();
 
   useEffect(() => {
     const client = browserSupabase();
@@ -53,14 +56,16 @@ export function WaveReview({ raceId }: { raceId: string }) {
     let cancelled = false;
 
     void client.rpc('load_official_wave_review', { wave_id: raceId }).then(({ data, error }) => {
-      if (!cancelled) setLoaded({ account: operator, wave: error ? null : (data?.[0] ?? null) as ReviewInput | null });
+      if (!cancelled) setLoaded({ account: operator, race: raceId, wave: error ? null : (data?.[0] ?? null) as ReviewInput | null });
     }, () => {
-      if (!cancelled) setLoaded({ account: operator, wave: null });
+      if (!cancelled) setLoaded({ account: operator, race: raceId, wave: null });
     });
     return () => { cancelled = true; };
   }, [operator, raceId, refresh]);
 
-  const wave = operator && loaded?.account === operator ? loaded.wave : undefined;
+  const wave = operator && loaded?.account === operator && loaded.race === raceId ? loaded.wave : undefined;
+  const reviewKey = `${operator}:${raceId}`;
+  const refreshReview = () => setRefresh((value) => value + 1);
 
   return (
     <main>
@@ -70,8 +75,13 @@ export function WaveReview({ raceId }: { raceId: string }) {
         : wave === undefined ? <p role="status">Loading wave review…</p>
         : wave === null ? <p>Couldn’t open this wave for review. Check your event assignment and connection.</p>
         : <>
-            <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={() => setRefresh((value) => value + 1)} />
-            <FreezePanel key={`${operator}:${raceId}:${refresh}`} raceId={raceId} />
+            {wave.gun_time_context && (
+              <GunTimeControl key={`gun-time:${reviewKey}`} raceId={raceId} gunTimeMs={wave.gun_time_ms}
+                context={wave.gun_time_context} frozen={frozenWave === reviewKey} onChanged={refreshReview}
+              />
+            )}
+            <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={refreshReview} />
+            <FreezePanel key={`${reviewKey}:${refresh}`} raceId={raceId} onFrozen={() => setFrozenWave(reviewKey)} />
           </>}
     </main>
   );

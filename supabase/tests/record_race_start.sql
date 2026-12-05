@@ -68,6 +68,10 @@ begin
   values (wave, 1, official, 'fixture', 2, '{}', '{}', false, '[]');
 
   set local role authenticated;
+  if (select gun_time_context -> 'locked' from public.load_official_wave_review(wave))
+      is distinct from 'true'::jsonb then
+    raise exception 'An official must see when freeze locks the gun time';
+  end if;
   if public.record_race_start(wave, 0, 1901808001000, 'starter_phone') is distinct from 1 then
     raise exception 'Retrying a saved gun time must return its original version after freeze';
   end if;

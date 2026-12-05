@@ -165,6 +165,7 @@ begin
   if not exists (
     select from public.load_official_wave_review(wave)
     where discipline = 'criterium' and lap_confirmation = 'current'
+      and gun_time_context = '{"version": 2, "source": "radio", "timezone": "America/Los_Angeles", "event_date": "2030-04-07", "locked": false}'::jsonb
       and wave_bibs = array[137] and jsonb_array_length(crossings) = 1
       and crossings @> '[{"bib": 137, "state": "accepted", "deleted": false}]'::jsonb
   ) then
