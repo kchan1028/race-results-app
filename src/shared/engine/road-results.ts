@@ -51,7 +51,7 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
   const nonFinishers: { result: RoadResult; status: NonFinisher; lap: number; order: number }[] = [];
   const categoryLeader = new Map<string, number | null>();
   const categoryPlaces = new Map<string, number>();
-  let firstMeasuredTime: number | null = null;
+  let winnerTime: number | null = null;
   let previousMeasured: number | null = null;
   let groupTime: number | null = null;
   let nearGroupBoundary = false;
@@ -83,7 +83,7 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
       unmeasuredSinceLast = true;
     } else {
       if (!Number.isSafeInteger(elapsedMs) || elapsedMs < 0) throw new RangeError('A road finisher cannot finish before the gun');
-      firstMeasuredTime ??= elapsedMs;
+      if (finishers.length === 0) winnerTime = elapsedMs;
       const separation = previousMeasured === null ? null : elapsedMs - previousMeasured;
       if (separation === null || separation >= roadGroupGapMs) {
         groupTime = elapsedMs;
@@ -99,9 +99,9 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
     const groupElapsedMs = elapsedMs === null ? null : groupTime;
     if (!categoryLeader.has(categoryId)) categoryLeader.set(categoryId, groupElapsedMs);
     const leader = categoryLeader.get(categoryId);
-    const overLimit = timeLimitPercent !== undefined && firstMeasuredTime !== null
+    const overLimit = timeLimitPercent !== undefined && winnerTime !== null
       && groupElapsedMs !== null && !uncertainGroupTime
-      && groupElapsedMs > firstMeasuredTime * (1 + timeLimitPercent / 100);
+      && groupElapsedMs > winnerTime * (1 + timeLimitPercent / 100);
     const categoryPlace = (categoryPlaces.get(categoryId) ?? 0) + 1;
     const result: RoadResult = {
       bib, categoryId, status: overLimit ? 'OTL' : 'OK',

@@ -71,3 +71,15 @@ test('the road fixture scores deterministically by category and keeps a same-tim
   expect(new Set(rows.filter(({ bib }) => bib === 101 || bib === 103).map(({ groupElapsedMs }) => groupElapsedMs)).size).toBe(1);
   expect(rows.slice(-2).map(({ bib, status }) => [bib, status])).toEqual([[135, 'DNF'], [136, 'DNS']]);
 });
+
+test('an unmeasured winner leaves the automatic time limit unresolved', () => {
+  const rows = computeRoadResults({
+    roster: [entry(1), entry(2), entry(3)],
+    crossings: [
+      { ...timed(1, 10_000), crossed_at_ms: null, insert_before_crossing_id: '2' },
+      timed(2, 10_000), timed(3, 15_000),
+    ],
+    rulings: [], gunTimeMs, timeLimitPercent: 20,
+  });
+  expect(rows.map(({ status }) => status)).toEqual(['OK', 'OK', 'OK']);
+});
