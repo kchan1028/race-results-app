@@ -43,6 +43,7 @@ src/shared/engine/criterium-results.ts=tests/e2e/criterium-frozen-results.spec.t
 src/shared/engine/crossing-order.ts=tests/e2e/crossing-order.spec.ts
 src/shared/engine/race-readiness.ts=tests/e2e/race-readiness.spec.ts
 src/shared/engine/result-inputs.ts=tests/e2e/race-readiness.spec.ts
+src/shared/engine/road-results.ts=tests/e2e/road-results.spec.ts
 src/shared/import/registrations.ts=tests/e2e/registration-import.spec.ts
 supabase/migrations/20261201180000_device_wave_events.sql=tests/e2e/device-wave-events.spec.ts
 supabase/migrations/20261201185000_crossing_device_sequence.sql=tests/e2e/crossing-device-sequence.spec.ts
