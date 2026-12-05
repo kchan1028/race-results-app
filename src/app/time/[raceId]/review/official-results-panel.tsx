@@ -68,7 +68,7 @@ export function OfficialResultsPanel({ raceId, snapshotSeq }: { raceId: string; 
     try {
       const rows = parseRows(source);
       if (!rows.length) throw new Error('Enter at least one official row.');
-      setReviewed({ rows, loadId: crypto.randomUUID() });
+      setReviewed((current) => current ?? { rows, loadId: crypto.randomUUID() });
       setMessage('');
     } catch (error) {
       setReviewed(undefined);
@@ -126,8 +126,16 @@ export function OfficialResultsPanel({ raceId, snapshotSeq }: { raceId: string; 
       {reviewed && (
         <div className={styles.placement}>
           <ul aria-label="Official rows to compare">
-            {reviewed.rows.map(({ bib, status, place }) => (
-              <li key={bib}>Bib {bib} · {status}{place === null ? '' : ` · Place ${place}`}</li>
+            {reviewed.rows.map((row) => (
+              <li key={row.bib}>
+                Bib {row.bib} · {row.status}
+                {row.place !== null && ` · Place ${row.place}`}
+                {row.laps_down !== null && ` · Laps down ${row.laps_down}`}
+                {row.elapsed_ms !== null && ` · Elapsed ${row.elapsed_ms} ms`}
+                {row.finish && ` · ${row.finish === 'solo' ? 'Solo finish' : 'Bunch finish'}`}
+                {row.group_elapsed_ms !== null && ` · Group elapsed ${row.group_elapsed_ms} ms`}
+                {row.place_changed_after_protest && ' · Place corrected after protest'}
+              </li>
             ))}
           </ul>
           <button disabled={busy} type="button" onClick={() => void load()}>

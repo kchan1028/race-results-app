@@ -40,15 +40,18 @@ test('an official previews tab-separated results and retries the same comparison
   await expect(page.getByText('Row 2. Enter a unique bib.')).toBeVisible();
   await input.fill('101\tOK\t1\t0\t2000\tsolo\n102\tDNF');
   await page.getByRole('button', { name: 'Preview official rows' }).click();
-  await expect(page.getByRole('list', { name: 'Official rows to compare' }).getByRole('listitem')).toHaveCount(2);
+  const preview = page.getByRole('list', { name: 'Official rows to compare' }).getByRole('listitem');
+  await expect(preview).toHaveText(['Bib 101 · OK · Place 1 · Laps down 0 · Elapsed 2000 ms · Solo finish', 'Bib 102 · DNF']);
 
   const load = page.getByRole('button', { name: 'Load and compare' });
   await load.click();
   await expect(page.getByText('Couldn’t confirm the comparison. Retry with the same reviewed rows.')).toBeVisible();
+  await page.getByRole('button', { name: 'Preview official rows' }).click();
   await load.click();
   await expect(page.getByRole('heading', { name: 'Verdict FAIL' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Differences' })).toContainText('Bib 102');
   expect(loadIds).toHaveLength(2);
+  expect(loadIds[0]).toMatch(/^[0-9a-f-]{36}$/i);
   expect(loadIds[0]).toBe(loadIds[1]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
