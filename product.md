@@ -54,7 +54,7 @@ The requirements below describe the broader product. Phase 1.5 adds time trials,
 
 ### Timing console (P0)
 
-1. Start the race clock per wave with one tap, or enter a corrected gun time afterwards.
+1. The starter can record the actual gun time with one tap on a phone or report it by radio. An assigned official can save the reported time or correct it before the first freeze. The finish timer sees elapsed time from the saved start.
 2. Record a crossing by entering a bib on the touch keypad or a physical keyboard, then choosing Record bib or pressing Enter. Each crossing stores the device timestamp in ms, the bib, the source (manual, CV, chip) and the operator.
 3. An "unknown rider" button logs a crossing with no bib, to fix later, so a timer never stops to search.
 4. Undo the last capture from this device within ten seconds. Undo keeps the original crossing in the history and must reach the server before freeze. Edit, delete or insert a crossing; reorder the finish when a sprint is called in a different order.
