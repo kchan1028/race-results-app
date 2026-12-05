@@ -8,7 +8,7 @@ The first migration defines the roster for a private road race or criterium. Eac
 | `events` | UUID `id`, `organization_id`, `name`, `event_date` (local calendar date), `venue`, `timezone`, and `discipline` (`road` or `criterium`). The organization is indexed. |
 | `races` | UUID `id`, `event_id`, `name`, `scheduled_start_ms` (UTC epoch milliseconds), and a positive `lap_count` or `distance_meters`, or both. |
 | `categories` | UUID `id`, `race_id`, and `name` unique within the wave. |
-| `riders` | UUID `id`, nonblank `name`, and private optional `licence_number` and `birth_year` (1900 to 2100). A licence is stored without whitespace and is unique ignoring case; a missing licence never matches another rider. Rider IDs can be reused across events. Added by the [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql). |
+| `riders` | UUID `id`, nonblank `name`, and private optional `licence_number` and `birth_year` (1900 to 2100). A licence is stored without whitespace. Riders belong to the `organization_id` that imported them, and a licence is unique per organization, ignoring case; riders without an organization (fixtures) keep a global licence rule. A missing licence never matches another rider. The [rider organization migration](../supabase/migrations/20261205105000_rider_organization.sql) adds the scope. Rider IDs can be reused across events. Added by the [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql). |
 | `entries` | UUID `id`, `event_id`, `race_id`, `category_id`, `rider_id`, positive integer `bib`, and optional `team`. The wave must belong to the event, and the category must belong to the wave. Bibs are unique per event, and riders can enter each wave once. Indexed by wave and category, and by rider. |
 
 IDs default to generated UUIDs. Foreign keys prevent deleting a referenced parent. The roster migration enables row-level security and removes API-role grants on all six tables. Access policies and imports are Planned. Use only synthetic riders until role access and privacy are verified.
@@ -20,7 +20,7 @@ The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) an
 The [import function](../supabase/migrations/20261205110000_import_event_entries.sql) `import_event_entries(event, rows)` saves a previewed registration file for one event. Only a signed-in organizer of that event can call it, and it returns only the added, updated and unchanged counts.
 
 - One call is one transaction. A problem in any row raises an error naming that row, and nothing is written.
-- Riders match on licence number, ignoring case and surrounding whitespace. A row without a licence keeps the existing rider on its bib only if that rider has no licence either. Otherwise it creates a new rider.
+- Riders match on licence number within the event's organization, ignoring case and surrounding whitespace. One club's import never links to or changes another club's riders. A row without a licence keeps the existing rider on its bib only if that rider has no licence either. Otherwise it creates a new rider.
 - Entries match on event and bib. A category name must match exactly one category among the event's waves.
 - A bib or licence repeated in the file, a missing bib or name, and an unknown or ambiguous category are refused.
 - A bib that already has crossings cannot move to another rider or wave by import. That needs a logged swap (Planned).

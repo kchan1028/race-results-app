@@ -41,6 +41,7 @@ declare
   v_race uuid;
   v_category uuid;
   v_rider uuid;
+  v_organization uuid;
   v_matches integer;
   existing public.entries%rowtype;
   added integer := 0;
@@ -57,6 +58,8 @@ begin
   if jsonb_typeof(rows) is distinct from 'array' then
     raise exception 'Import rows must be a list' using errcode = '22023';
   end if;
+
+  select organization_id into v_organization from public.events where id = target_event;
 
   -- Imports for one event run one at a time.
   perform pg_advisory_xact_lock(hashtextextended('import_event_entries:' || target_event::text, 0));
@@ -96,22 +99,23 @@ begin
 
   -- Create riders for new licences first, in licence order, so two imports adding the same new
   -- licences wait on each other in the same order instead of deadlocking.
-  insert into public.riders (name, licence_number, birth_year)
-  select btrim(value->>'name'), licence, (value->>'birthYear')::smallint
+  insert into public.riders (organization_id, name, licence_number, birth_year)
+  select v_organization, btrim(value->>'name'), licence, (value->>'birthYear')::smallint
   from (
     select value, regexp_replace(value->>'licence', '^[[:space:]]+|[[:space:]]+$', '', 'g') as licence
     from jsonb_array_elements(rows)
-    where coalesce(btrim(value->>'licence'), '') <> ''
   ) as licensed
+  where coalesce(licence, '') <> ''
   order by lower(licence)
-  on conflict ((lower(licence_number))) where licence_number is not null do nothing;
+  on conflict (organization_id, (lower(licence_number)))
+    where licence_number is not null and organization_id is not null do nothing;
 
   -- Then lock every rider this file can touch, in id order, so concurrent imports never deadlock.
   perform from public.riders as rider
-  where lower(rider.licence_number) in (
+  where (rider.organization_id = v_organization and lower(rider.licence_number) in (
       select lower(regexp_replace(value->>'licence', '^[[:space:]]+|[[:space:]]+$', '', 'g'))
       from jsonb_array_elements(rows) where value->>'licence' is not null
-    )
+    ))
     or rider.id in (
       select entry.rider_id from public.entries as entry
       where entry.event_id = target_event
@@ -119,6 +123,25 @@ begin
     )
   order by rider.id
   for update;
+
+  -- Take every (wave, bib) lock a move could need, for each bib already entered, in one sorted
+  -- pass: its current wave and the wave its category names. Timing transactions that take these
+  -- locks in another order then wait instead of deadlocking.
+  perform pg_advisory_xact_lock(hashtextextended('crossing_bib:' || wave::text || ':' || bib::text, 0))
+  from (
+    select entry.race_id as wave, entry.bib
+    from public.entries as entry
+    join jsonb_array_elements(rows) as item on (item.value->>'bib')::integer = entry.bib
+    where entry.event_id = target_event
+    union
+    select category.race_id, entry.bib
+    from public.entries as entry
+    join jsonb_array_elements(rows) as item on (item.value->>'bib')::integer = entry.bib
+    join public.categories as category on lower(category.name) = lower(btrim(item.value->>'category'))
+    join public.races as wave on wave.id = category.race_id and wave.event_id = target_event
+    where entry.event_id = target_event
+  ) as move_locks
+  order by wave::text, bib;
 
   for item in select value from jsonb_array_elements(rows) loop
     row_no := (item->>'row')::integer;
@@ -148,7 +171,9 @@ begin
     v_rider := null;
     if v_licence is not null then
       -- Already locked above, so another event's import can't add an entry unseen meanwhile.
-      select id into v_rider from public.riders where lower(licence_number) = lower(v_licence);
+      -- Licences match only within this event's organization.
+      select id into v_rider from public.riders
+      where organization_id = v_organization and lower(licence_number) = lower(v_licence);
     elsif existing.id is not null
       and (select licence_number from public.riders where id = existing.rider_id) is null then
       -- Same bib, still no licence: treat it as the same rider and refresh the details.
@@ -156,8 +181,8 @@ begin
     end if;
 
     if v_rider is null then
-      insert into public.riders (name, licence_number, birth_year)
-      values (v_name, v_licence, v_birth_year)
+      insert into public.riders (organization_id, name, licence_number, birth_year)
+      values (v_organization, v_name, v_licence, v_birth_year)
       returning id into v_rider;
     else
       -- A rider shared with another event keeps their details; this organizer may only edit
@@ -179,13 +204,7 @@ begin
         is not distinct from (v_race, v_category, v_rider, v_team) then
         unchanged := unchanged + 1;
       else
-        if existing.rider_id <> v_rider or existing.race_id <> v_race then
-          -- Hold off new crossings for this bib in the source and destination waves only, locked
-          -- in a fixed order, until this transaction ends.
-          perform pg_advisory_xact_lock(hashtextextended('crossing_bib:' || wave::text || ':' || v_bib::text, 0))
-          from unnest(array[existing.race_id, v_race]) as wave
-          group by wave order by wave::text;
-        end if;
+        -- The source and destination (wave, bib) locks were taken before the loop.
         if (existing.rider_id <> v_rider or existing.race_id <> v_race)
           and exists (select from public.crossings where race_id in (existing.race_id, v_race) and bib = v_bib) then
           raise exception 'Row %: bib % already has crossings. Swap bibs with a logged change instead of re-importing.', row_no, v_bib

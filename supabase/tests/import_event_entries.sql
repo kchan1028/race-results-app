@@ -30,6 +30,7 @@ begin
     (road_day, organizer, 'organizer'), (road_day, timer, 'timer'), (other_day, other_organizer, 'organizer');
 
   perform set_config('fixture.road_day', road_day::text, true);
+  perform set_config('fixture.club', club::text, true);
   perform set_config('fixture.wave_a', wave_a::text, true);
   perform set_config('fixture.organizer', organizer::text, true);
   perform set_config('fixture.timer', timer::text, true);
@@ -113,6 +114,12 @@ begin
     raise exception 'Imported the same licence twice from one file';
   exception when invalid_parameter_value then null;
   end;
+
+  -- A licence of only tabs and line breaks counts as missing.
+  if public.import_event_entries(road_day, '[{"row": 2, "bib": 140, "name": "Tab Rider", "category": "Men 4/5", "licence": "\t\n"}]')
+    <> '{"added": 1, "updated": 0, "unchanged": 0}' then
+    raise exception 'A whitespace-only licence should import as no licence';
+  end if;
   begin
     perform public.import_event_entries(road_day, '[
       {"row": 2, "bib": 130, "name": "Lu Rider", "category": "Men 4/5"},
@@ -143,9 +150,9 @@ declare
   road_day uuid := current_setting('fixture.road_day')::uuid;
   wave_a uuid := current_setting('fixture.wave_a')::uuid;
 begin
-  if (select count(*) from public.entries where event_id = road_day) <> 2
+  if (select count(*) from public.entries where event_id = road_day) <> 3
     or exists (select from public.entries where event_id = road_day and bib in (103, 104, 105, 106, 107, 108))
-    or (select count(*) from public.riders) <> 2 then
+    or (select count(*) from public.riders) <> 3 then
     raise exception 'A failed import must write nothing';
   end if;
   if (select licence_number from public.riders where name = 'Ana Rider') <> 'F100001'
@@ -208,7 +215,12 @@ begin
   select id, 'Other wave', 1901900000000, 20 from public.events where name = 'Fixture Criterium'
   returning id into other_wave;
   insert into public.categories (race_id, name) values (other_wave, 'Open') returning id into other_category;
-  insert into public.riders (name, licence_number, birth_year) values ('Shared Rider', 'S500005', 1980) returning id into shared;
+  insert into public.riders (organization_id, name, licence_number, birth_year)
+  values (current_setting('fixture.club')::uuid, 'Shared Rider', 'S500005', 1980) returning id into shared;
+  -- Another club's rider with a licence this club also imports.
+  insert into public.organizations (name) values ('Other Club');
+  insert into public.riders (organization_id, name, licence_number, birth_year)
+  select id, 'Other Club Rider', 'X700007', 1970 from public.organizations where name = 'Other Club';
   insert into public.entries (event_id, race_id, category_id, rider_id, bib)
   select event_id, other_wave, other_category, shared, 9 from public.races where id = other_wave;
 end
@@ -218,7 +230,8 @@ do $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.organizer'))::text, true);
   perform public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
-    {"row": 2, "bib": 120, "name": "Renamed Rider", "category": "Men 4/5", "licence": "s500005", "birthYear": 1999}
+    {"row": 2, "bib": 120, "name": "Renamed Rider", "category": "Men 4/5", "licence": "s500005", "birthYear": 1999},
+    {"row": 3, "bib": 121, "name": "Our Rider", "category": "Men 4/5", "licence": "x700007", "birthYear": 1995}
   ]');
   -- Counts cover entries only, so a differing name reveals nothing about the shared rider.
   if public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
@@ -235,6 +248,13 @@ begin
     or not exists (select from public.entries e join public.riders r on r.id = e.rider_id
                    where e.bib = 120 and r.licence_number = 'S500005') then
     raise exception 'Another event''s rider must be entered without changing their details';
+  end if;
+  -- Licences match only within the club: the other club's rider is untouched and unlinked.
+  if (select (name, birth_year)::text from public.riders where licence_number = 'X700007') <> '("Other Club Rider",1970)'
+    or (select r.name from public.entries e join public.riders r on r.id = e.rider_id where e.bib = 121) <> 'Our Rider'
+    or (select r.organization_id from public.entries e join public.riders r on r.id = e.rider_id where e.bib = 121)
+       <> current_setting('fixture.club')::uuid then
+    raise exception 'One club''s import must never link to or change another club''s riders';
   end if;
 end
 $$;
