@@ -57,7 +57,7 @@ The requirements below describe the broader product. Phase 1.5 adds time trials,
 1. Start the race clock per wave with one tap, or enter a corrected gun time afterwards.
 2. Record a crossing by entering a bib on the touch keypad or a physical keyboard, then choosing Record bib or pressing Enter. Each crossing stores the device timestamp in ms, the bib, the source (manual, CV, chip) and the operator.
 3. An "unknown rider" button logs a crossing with no bib, to fix later, so a timer never stops to search.
-4. Edit, delete or insert a crossing; reorder the finish when a sprint is called in a different order.
+4. Undo the last capture from this device within ten seconds. Undo keeps the original crossing in the history and must reach the server before freeze. Edit, delete or insert a crossing; reorder the finish when a sprint is called in a different order.
 5. Lap counter view for criteriums: laps done per rider, laps to go, and who has been lapped.
 6. Works offline: crossings queue on the device and sync on reconnect, with no duplicates.
 7. Two-timer mode: a second device records the same finish independently as the backup timer. Only the primary device's crossings count toward results; backup crossings are stored for comparison, and the app flags any mismatch for the official, who fixes the primary record. Tested with both devices syncing the same finish: it counts once.

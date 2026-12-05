@@ -562,3 +562,129 @@ test('a keyboard press on a keypad key edits the bib and leaves focus on that ke
   await expect(page.getByText('0 waiting to sync')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveCount(0);
 });
+
+test('offline Undo queues a revision, then reports a freeze refusal without stopping later writes @smoke', async ({ page, context }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/crossings?*', async (route) => {
+    const row = route.request().postDataJSON();
+    sent.push(row);
+    if (row.deleted) {
+      await route.fulfill({ status: 400, json: { code: 'P0011', message: 'The crossing could not be undone' } });
+    } else {
+      await route.fulfill({ status: 201 });
+    }
+  });
+
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const input = capture.getByRole('textbox', { name: 'Bib number' });
+  const undo = capture.getByRole('button', { name: 'Undo last crossing' });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(undo).toBeDisabled();
+  await context.setOffline(true);
+  await input.fill('101');
+  await input.press('Enter');
+  await expect(undo).toBeEnabled();
+  await page.keyboard.press('Control+KeyZ');
+  await expect(capture.getByRole('status')).toHaveText('Undo saved on this device.');
+  await expect(undo).toBeDisabled();
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' })).toHaveCount(0);
+  await expect(page.getByText('2 waiting to sync')).toBeVisible();
+
+  await input.fill('102');
+  await input.press('Enter');
+  await expect(page.getByText('3 waiting to sync')).toBeVisible();
+  expect(sent).toHaveLength(0);
+  await context.setOffline(false);
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(capture.getByRole('alert')).toContainText('The server refused an Undo');
+  expect(sent).toMatchObject([
+    { bib: 101, version: 1, device_seq: 1 },
+    { bib: 101, version: 2, deleted: true, crossing_id: sent[0].crossing_id, crossed_at_ms: sent[0].crossed_at_ms },
+    { bib: 102, version: 1, device_seq: 2 },
+  ]);
+  expect(sent[1]).not.toHaveProperty('device_seq');
+  await page.reload();
+  await expect(capture.getByRole('alert')).toContainText('The server refused an Undo');
+});
+
+test('the Undo control expires on an idle timing screen', async ({ page, context }) => {
+  await page.clock.install({ time: new Date() });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const undo = capture.getByRole('button', { name: 'Undo last crossing' });
+  await capture.getByRole('button', { name: 'Unknown rider' }).click();
+  await expect(undo).toBeEnabled();
+
+  await page.clock.fastForward(10_000);
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press('Control+KeyZ');
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  expect(await queuedPayloads(page)).toMatchObject([{ version: 1, deleted: false }]);
+});
+
+test('a bib in progress ignores the Undo shortcut, and Cmd+Z drops only the latest crossing', async ({ page, context }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const input = capture.getByRole('textbox', { name: 'Bib number' });
+  const undo = capture.getByRole('button', { name: 'Undo last crossing' });
+  const recent = page.getByRole('list', { name: 'Recent queued crossings' });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+
+  await input.fill('101');
+  await input.press('Enter');
+  await capture.getByRole('button', { name: 'Unknown rider' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
+  await expect(undo).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Mark crossing 2 as unresolved sprint' })).toBeVisible();
+  await expect(recent.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
+
+  await input.fill('55');
+  await page.keyboard.press('Control+KeyZ');
+  // A mistaken shortcut is an IndexedDB write. Keep polling until one would have landed.
+  const deadline = Date.now() + 300;
+  await expect.poll(async () => {
+    const rows = await queuedPayloads(page);
+    if (rows.some((row) => row.deleted === true)) return 'undone';
+    return Date.now() < deadline ? 'waiting' : 'stable';
+  }).toBe('stable');
+  await expect(page.getByText('2 waiting to sync')).toBeVisible();
+  await expect(input).toBeFocused();
+
+  await input.fill('');
+  await page.keyboard.press('Meta+KeyZ');
+  await expect(capture.getByRole('status')).toHaveText('Undo saved on this device.');
+  await expect(undo).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Mark crossing/ })).toHaveCount(0);
+  await expect(recent.getByRole('listitem')).toHaveText(['Bib 101']);
+  await expect(page.getByText('3 waiting to sync')).toBeVisible();
+
+  await page.keyboard.press('Control+KeyZ');
+  const after = Date.now() + 300;
+  await expect.poll(async () => {
+    const queued = await queuedPayloads(page);
+    if (queued.filter((row) => row.deleted === true).length !== 1) return 'changed';
+    return Date.now() < after ? 'waiting' : 'stable';
+  }).toBe('stable');
+  await expect(recent.getByRole('listitem')).toHaveText(['Bib 101']);
+  const rows = await queuedPayloads(page);
+  expect(rows).toMatchObject([
+    { bib: 101, version: 1, deleted: false, deviceSeq: 1 },
+    { bib: null, version: 1, deleted: false, deviceSeq: 2 },
+    {
+      bib: null, version: 2, deleted: true, crossingId: rows[1].crossingId,
+      captureId: rows[1].crossingId, crossedAtMs: rows[1].crossedAtMs,
+    },
+  ]);
+  expect(rows[2]).not.toHaveProperty('deviceSeq');
+  expect(rows[0]).not.toHaveProperty('captureId');
+});

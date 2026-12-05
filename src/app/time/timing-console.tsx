@@ -122,10 +122,11 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
             try {
               await send(write);
             } catch (error) {
-              if (write.payload.unresolvedSprint !== true || (error as { code?: string } | null)?.code !== 'P0010') {
-                throw error;
-              }
-              await outbox.recordRefusedSprint(write);
+              const code = (error as { code?: string } | null)?.code;
+              const declined = (write.payload.unresolvedSprint === true && code === 'P0010')
+                || (write.kind === 'crossing' && write.payload.deleted === true && code === 'P0011');
+              if (!declined) throw error;
+              await outbox.recordRefusedCorrection(write);
             }
           },
           onStatus(status) {

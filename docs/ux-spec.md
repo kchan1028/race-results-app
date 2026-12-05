@@ -57,7 +57,7 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 - Undo removes the last crossing for 10 s. After that, edit from the list. Undo and deletes are soft (logged).
 - Feedback on every entry: short vibration (`navigator.vibrate`), a click sound, a brief row highlight. Respect a mute toggle.
 - Keep the screen awake during a race (Wake Lock API). Back gesture/navigation away asks first.
-- Physical keyboard support uses the focused bib field for digits, Enter, Backspace and M for Mark. Ctrl/Cmd+Z for Undo is planned.
+- Physical keyboard support uses the focused bib field for digits, Enter, Backspace and M for Mark. Use Ctrl/Cmd+Z for Undo within the capture form when the bib field is empty.
 
 ### Visual
 

@@ -34,13 +34,19 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await route.abort('connectionreset');
     });
 
-    await test.step('Capture bibs 101 and 103 while offline', async () => {
+    await test.step('Undo an accidental Mark, then capture bibs 101 and 103 offline', async () => {
       await timingPage.goto(`/time/${wave}`);
       await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
       await expect.poll(() => timingPage.evaluate(async () => {
         return !!navigator.serviceWorker.controller && !!(await caches.match(window.location.href));
       })).toBe(true);
       await timer.setOffline(true);
+      await timingPage.clock.setFixedTime(sheet[0].finishMs - 250);
+      await timingPage.getByRole('button', { name: 'Unknown rider' }).click();
+      await expect(timingPage.getByText('Unknown rider saved on this device.')).toBeVisible();
+      await timingPage.getByRole('button', { name: 'Undo last crossing' }).click();
+      await expect(timingPage.getByText('Undo saved on this device.')).toBeVisible();
+
       const input = timingPage.getByRole('textbox', { name: 'Bib number' });
       for (const { bib, finishMs } of [sheet[0], sheet[2]]) {
         await timingPage.clock.setFixedTime(finishMs);
@@ -48,9 +54,9 @@ test('the timing console and judge complete the synthetic freeze and comparison'
         await input.press('Enter');
         await expect(timingPage.getByText(`Bib ${bib} saved on this device.`)).toBeVisible();
       }
-      await expect(timingPage.getByText('2 waiting to sync')).toBeVisible();
+      await expect(timingPage.getByText('4 waiting to sync')).toBeVisible();
       await timingPage.reload();
-      await expect(timingPage.getByText('2 waiting to sync')).toBeVisible();
+      await expect(timingPage.getByText('4 waiting to sync')).toBeVisible();
       await expect(timingPage.getByRole('listitem')).toHaveText(['Bib 103', 'Bib 101']);
       await timingPage.screenshot({ path: test.info().outputPath('offline-captures.png') });
       for (const { bib, finishMs } of sheet.slice(3)) {
@@ -61,7 +67,7 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       }
       // setFixedTime fixes Date for captures and leaves the browser's setTimeout running.
       await timingPage.getByRole('button', { name: 'Hold to end wave' }).click({ delay: 1_050 });
-      await expect(timingPage.getByText('Wave ended. Recorded 11 crossings.')).toBeVisible();
+      await expect(timingPage.getByText('Wave ended. Recorded 12 crossings.')).toBeVisible();
     });
 
     await test.step('Reconnect and retry the lost acknowledgment', async () => {

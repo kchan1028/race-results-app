@@ -51,6 +51,7 @@ done
 npx playwright test --config playwright.timing-rehearsal.config.ts --output "$run_dir/browser"
 test "$(run_sql -Atc 'select count(*) from public.result_snapshots')" = 1
 test "$(run_sql -Atc 'select count(*) from public.official_result_loads')" = 1
-test "$(run_sql -Atc 'select crossing_count from public.device_wave_events')" = 11
-test "$(run_sql -Atc 'select count(*) from public.crossings')" = 12
+test "$(run_sql -Atc 'select crossing_count from public.device_wave_events')" = 12
+test "$(run_sql -Atc 'select count(*) from public.crossings')" = 14
+test "$(run_sql -Atc 'select count(*) from public.crossings where deleted and version = 2 and device_seq is null')" = 1
 printf 'Database checks passed. Rehearsal evidence is in %s\n' "$run_dir"
