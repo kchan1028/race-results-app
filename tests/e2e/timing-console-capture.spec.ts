@@ -300,10 +300,8 @@ test('a queued crossing stays on its own wave', async ({ page }) => {
 test('no assignment, a failed load, or another wave’s address does not open the capture form', async ({ page }) => {
   await signInTimer(page);
   await stubTiming(page, [], Date.now());
-  await page.goto('/time');
-  await expect(page.getByText('You have no open timing assignments.')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
-
+  // A successful load is now kept for this tab. The refusal below has to happen
+  // before that, or the empty list would be shown again instead of the load error.
   await page.unroute('**/rest/v1/rpc/list_my_timing_assignments');
   await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({
     status: 500,
@@ -311,6 +309,12 @@ test('no assignment, a failed load, or another wave’s address does not open th
   }));
   await page.goto('/time');
   await expect(page.getByText('Couldn’t load timing assignments. Reconnect and reload.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
+
+  await page.unroute('**/rest/v1/rpc/list_my_timing_assignments');
+  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({ json: [] }));
+  await page.goto('/time');
+  await expect(page.getByText('You have no open timing assignments.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
 
   await page.unroute('**/rest/v1/rpc/list_my_timing_assignments');

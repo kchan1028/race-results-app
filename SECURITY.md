@@ -24,7 +24,7 @@ The [registration import preview](src/shared/import/registrations.ts) keeps only
 
 **Accepted risk (project owner, 2026-12-04):** because unknown emails are refused, the sign-in flow reveals whether an address belongs to club timing staff. Supabase Auth returns that refusal itself, so the page cannot hide it. This is accepted for the club trial. Revisit before any public launch. The hosted project keeps self sign-up turned off. Other access policies are Planned. Use synthetic data for local testing.
 
-The timing assignment query returns only the signed-in timer’s own open device assignments. It grants no direct access to the wave, event or binding tables.
+The timing assignment query returns only the signed-in timer’s own open device assignments. It grants no direct access to the wave, event or binding tables. To reopen offline, the console keeps the assignments and clock offset in the current tab. It checks the saved owner against the local session before using that data and clears it on sign-out.
 
 Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
 
@@ -40,4 +40,4 @@ Official result loads retain the fields used by the private comparison. The stor
 - Public pages show only name, team and category; licence numbers and birth years stay private ([product.md](product.md#quality-requirements)).
 - Secrets come from the environment and are never committed ([coding guide](docs/coding-guide.md#roles-privacy-secrets-and-audit-history)).
 
-The server freeze client reads its connection string from `RACE_FREEZE_DATABASE_URL`. Keep this credential out of browser environment variables and client code. The freeze route is Planned.
+The server freeze client reads its connection string from `RACE_FREEZE_DATABASE_URL`. Keep this credential out of browser environment variables and client code. The freeze endpoint verifies the staff session and the official’s wave assignment. Its database role can call the private freeze functions.
