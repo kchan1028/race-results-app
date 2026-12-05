@@ -37,6 +37,12 @@ In the hosted project, edit the Magic Link email template (Authentication, Email
 
 The client opens a connection when a freeze transaction starts. The current app starts without this setting. Freeze route wiring is Planned.
 
+## Freeze endpoint
+
+Set `RACE_FREEZE_DATABASE_URL` for a server login that inherits `race_freeze_executor`. Use a certificate-verifying connection for a hosted project. This role can call private freeze functions. It has no table grants.
+
+The route at `/api/waves/[raceId]/freeze` uses an official’s Supabase access token. GET previews the current wave, POST confirms the reviewed input revision, and GET with `snapshot` replays a saved result. The route currently handles criterium waves before official results are loaded. Official results import and the comparison verdict are Planned.
+
 ## Generate database types
 
 With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.
@@ -44,3 +50,14 @@ With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types >
 ## Common problems
 
 See [troubleshooting.md](troubleshooting.md).
+
+## Offline timing reload check
+
+Build the timing console with the synthetic Auth fixture address before running the local production-server rehearsal.
+
+```sh
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-publishable-key npm run build
+npx playwright test --config playwright.offline.config.ts
+```
+
+Open the assigned wave while connected to prepare the page and clock offset. The browser can reopen the prepared page in the same tab while the original local session is available. The rehearsal uses a production build because the development client needs a live-reload connection when it starts.

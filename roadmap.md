@@ -29,6 +29,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
 | Timing device binding storage | Implemented | [Binding migration and tests](docs/data-model.md#timing-device-bindings) |
 | Offline timing console capture and sync | Implemented | [Capture and retry browser test](tests/e2e/timing-console-capture.spec.ts) |
+| Reopen a prepared timing wave offline | Implemented | [Production browser check](docs/runbooks/local-setup.md#offline-timing-reload-check) |
 | Timing-write access policies | Implemented | [Policy migration and tests](docs/data-model.md#timing-device-bindings) |
 | Timing operator identity check | Implemented | [Private check and tests](docs/data-model.md#timing-device-bindings) |
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
