@@ -478,7 +478,7 @@ test('Shift+M marks an unknown rider instead of the typed bib, and a held or sho
   await context.setOffline(true);
 
   await input.fill('42');
-  await input.press('M');
+  await input.press('Shift+KeyM');
   await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
   await expect(input).toHaveValue('');
   await expect(page.getByText('1 waiting to sync')).toBeVisible();
@@ -488,7 +488,7 @@ test('Shift+M marks an unknown rider instead of the typed bib, and a held or sho
   await input.evaluate((element) => {
     for (const init of [
       { key: 'm', repeat: true },
-      { key: 'M', repeat: true },
+      { key: 'M', repeat: true, shiftKey: true },
       { key: 'm', ctrlKey: true },
       { key: 'm', metaKey: true },
       { key: 'm', altKey: true },
