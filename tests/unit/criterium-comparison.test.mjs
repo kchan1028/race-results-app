@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../../src/shared/diff/criterium-comparison.
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { compareFrozenCriterium } = await import(
+const { compareFrozenCriterium, compareFrozenResults } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64')
 );
 
@@ -111,4 +111,24 @@ test('a bunch requires matching group times and a null solo time needs placement
   const report = compareFrozenCriterium(input);
   assert.equal(report.verdict, 'PASS');
   assert.equal(report.counts.uncertainRows, 1);
+});
+
+test('road comparison explains close or uncertain group boundaries without requiring lap confirmation', () => {
+  const input = { ...fixture(), discipline: 'road' };
+  input.snapshot.lapConfirmation = 'missing';
+  input.official[0].finish = 'bunch';
+  input.official[0].groupElapsedMs = 4_000;
+  input.snapshot.results[0].groupElapsedMs = 4_200;
+  input.snapshot.results[0].nearGroupBoundary = true;
+  input.snapshot.results[1].uncertainGroupTime = true;
+  input.official[1].elapsedMs = 20_000;
+
+  const report = compareFrozenResults(input);
+  assert.equal(report.verdict, 'PASS');
+  assert.deepEqual(report.explained, [
+    { bib: 101, field: 'groupElapsedMs', reason: 'close-group-gap' },
+    { bib: 102, field: 'groupElapsedMs', reason: 'uncertain-group' },
+  ]);
+  input.snapshot.results[0].nearGroupBoundary = false;
+  assert.equal(compareFrozenResults(input).verdict, 'FAIL');
 });

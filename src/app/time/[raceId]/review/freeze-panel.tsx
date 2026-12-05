@@ -6,7 +6,10 @@ import type { computeCriteriumResults } from '../../../../shared/engine/criteriu
 import styles from './wave-review.module.css';
 import { OfficialResultsPanel } from './official-results-panel';
 
-type Result = ReturnType<typeof computeCriteriumResults>[number];
+type Result = Pick<ReturnType<typeof computeCriteriumResults>[number], 'bib' | 'place' | 'status' | 'elapsedMs'> & {
+  groupElapsedMs?: number | null;
+  uncertainGroupTime?: boolean;
+};
 type Preview = {
   status: 'preview';
   results: Result[] | null;
@@ -102,10 +105,11 @@ export function FreezePanel({ raceId }: { raceId: string }) {
         <>
           <h3>{snapshot ? `Snapshot ${snapshot.snapshotSeq}` : 'Results to review'}</h3>
           <ul aria-label={snapshot ? 'Frozen results' : 'Results to review'}>
-            {rows.map(({ bib, place, status, elapsedMs }) => (
+            {rows.map(({ bib, place, status, elapsedMs, groupElapsedMs, uncertainGroupTime }) => (
               <li key={bib}>
                 {place === null ? status : `Place ${place}`} · Bib {bib}
-                {elapsedMs !== null && ` · ${(elapsedMs / 1000).toFixed(3)} s`}
+                {elapsedMs !== null && ` · ${((groupElapsedMs ?? elapsedMs) / 1000).toFixed(3)} s`}
+                {groupElapsedMs != null && uncertainGroupTime && ' · Group time needs review'}
                 {elapsedMs === null && status === 'OK' && ' · No measured time'}
               </li>
             ))}

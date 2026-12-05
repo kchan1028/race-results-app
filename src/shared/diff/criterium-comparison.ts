@@ -8,6 +8,8 @@ type Result = {
   elapsedMs: number | null;
   groupElapsedMs?: number | null;
   unmeasuredPlacement?: boolean;
+  nearGroupBoundary?: boolean;
+  uncertainGroupTime?: boolean;
 };
 
 type OfficialResult = Result & {
@@ -37,19 +39,20 @@ type Difference = {
 };
 type Explanation = {
   bib: number;
-  field: 'place' | 'elapsedMs';
-  reason: 'bunch-sprint' | 'protest' | 'unmeasured';
+  field: 'place' | 'elapsedMs' | 'groupElapsedMs';
+  reason: 'bunch-sprint' | 'protest' | 'unmeasured' | 'close-group-gap' | 'uncertain-group';
 };
 
-export function compareFrozenCriterium({
-  preselected, snapshot, official,
+export function compareFrozenResults({
+  discipline = 'criterium', preselected, snapshot, official,
 }: {
+  discipline?: 'road' | 'criterium';
   preselected: boolean;
   snapshot: FrozenCriterium | null;
   official: readonly OfficialResult[];
 }) {
   if (!preselected || !snapshot || snapshot.createdAfterOfficialLoad
-    || snapshot.lapConfirmation !== 'current' || snapshot.crossingsToFix !== 0) {
+    || (discipline === 'criterium' && snapshot.lapConfirmation !== 'current') || snapshot.crossingsToFix !== 0) {
     return { verdict: 'REFUSED', reason: 'wave-not-ready' } as const;
   }
   const shadowByBib = new Map(snapshot.results.map((row) => [row.bib, row]));
@@ -101,7 +104,8 @@ export function compareFrozenCriterium({
       continue;
     }
 
-    if ((shadow.lapsDown ?? 0) > 0 || (reference.lapsDown ?? 0) > 0 || reference.status === 'PULLED') {
+    if (discipline === 'criterium'
+      && ((shadow.lapsDown ?? 0) > 0 || (reference.lapsDown ?? 0) > 0 || reference.status === 'PULLED')) {
       if (reference.lapsDown === null) {
         lapsNotComparable.push(bib);
       } else if (shadow.lapsDown !== reference.lapsDown) {
@@ -121,11 +125,15 @@ export function compareFrozenCriterium({
     if (reference.status !== 'OK') continue;
     if (shadow.elapsedMs === null && shadow.unmeasuredPlacement) {
       explained.push({ bib, field: 'elapsedMs', reason: 'unmeasured' });
+    } else if (discipline === 'road' && shadow.uncertainGroupTime) {
+      explained.push({ bib, field: 'groupElapsedMs', reason: 'uncertain-group' });
     } else if (reference.finish === 'bunch') {
       const shadowGroupTime = shadow.groupElapsedMs ?? null;
       const officialGroupTime = reference.groupElapsedMs ?? null;
       if (shadowGroupTime === null || officialGroupTime === null) {
         timesNotComparable.push(bib);
+      } else if (shadowGroupTime !== officialGroupTime && discipline === 'road' && shadow.nearGroupBoundary) {
+        explained.push({ bib, field: 'groupElapsedMs', reason: 'close-group-gap' });
       } else if (shadowGroupTime !== officialGroupTime) {
         differences.push({ bib, field: 'groupElapsedMs', shadow: shadowGroupTime, official: officialGroupTime });
       }
@@ -147,3 +155,5 @@ export function compareFrozenCriterium({
   if (timesNotComparable.length) return { verdict: 'INCONCLUSIVE', reason: 'comparison-times', ...report } as const;
   return { verdict: 'PASS', ...report } as const;
 }
+
+export const compareFrozenCriterium = compareFrozenResults;
