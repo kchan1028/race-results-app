@@ -43,6 +43,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Frozen result snapshot storage | Implemented | [Snapshot schema and tests](docs/data-model.md#frozen-result-snapshots) |
 | Live wave wrap-up evidence query | Implemented | [Database tests](supabase/tests/race_confirmations.sql) |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
+| Official timing review and unmeasured placements | Implemented | [Review browser test](tests/e2e/timing-official-review.spec.ts) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
 | Offline timing storage | Implemented | [Browser storage tests](tests/e2e/timing-outbox.spec.ts) |

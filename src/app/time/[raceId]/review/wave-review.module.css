@@ -1,0 +1,28 @@
+.placement {
+  display: grid;
+  gap: 0.5rem;
+  max-inline-size: 26rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.placement input,
+.placement select,
+.placement button {
+  min-inline-size: 0;
+  min-block-size: var(--target-console, 56px);
+  box-sizing: border-box;
+  border: 1px solid var(--color-border, #6b7773);
+  border-radius: 0.5rem;
+  padding-inline: 0.75rem;
+  font: inherit;
+}
+
+.placement button {
+  background: var(--color-accent, #0b5d4b);
+  color: white;
+}
+
+.placement :focus-visible {
+  outline: 3px solid var(--color-focus, #1d4ed8);
+  outline-offset: 2px;
+}

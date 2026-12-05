@@ -1,0 +1,191 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState, type FormEvent } from 'react';
+import { browserSupabase } from '../../../../client/supabase';
+import { orderCrossings } from '../../../../shared/engine/crossing-order';
+import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
+import styles from './wave-review.module.css';
+
+type ReviewInput = {
+  discipline: 'road' | 'criterium';
+  gun_time_ms: number | null;
+  lap_confirmation: 'missing' | 'stale' | 'current';
+  device_evidence: { device_id: string; status: string }[];
+  wave_bibs: number[];
+  crossings: (Parameters<typeof selectCrossingsToFix>[2][number] & {
+    captured_at_ms: number;
+    insert_before_crossing_id: string | null;
+  })[];
+};
+
+const evidenceLabel: Record<string, string> = {
+  matched: 'Matched',
+  missing: 'No finish report',
+  resumed: 'Device resumed',
+  count_mismatch: 'Count differs',
+  report_conflict: 'Reports disagree',
+};
+
+export function WaveReview({ raceId }: { raceId: string }) {
+  const [operator, setOperator] = useState<string | null>();
+  const [loaded, setLoaded] = useState<{ account: string; wave: ReviewInput | null }>();
+  const [refresh, setRefresh] = useState(0);
+  const [unconfigured, setUnconfigured] = useState(false);
+
+  useEffect(() => {
+    const client = browserSupabase();
+    if (!client) {
+      setUnconfigured(true);
+      return;
+    }
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
+      setOperator(session?.user.id ?? null);
+      if (!session) setLoaded(undefined);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const client = browserSupabase();
+    if (!client || !operator) return;
+    let cancelled = false;
+
+    void client.rpc('load_official_wave_review', { wave_id: raceId }).then(({ data, error }) => {
+      if (!cancelled) setLoaded({ account: operator, wave: error ? null : (data?.[0] ?? null) as ReviewInput | null });
+    }, () => {
+      if (!cancelled) setLoaded({ account: operator, wave: null });
+    });
+    return () => { cancelled = true; };
+  }, [operator, raceId, refresh]);
+
+  const wave = operator && loaded?.account === operator ? loaded.wave : undefined;
+
+  return (
+    <main>
+      <h1>Wave review</h1>
+      {unconfigured ? <p>Timing isn’t set up for this installation.</p>
+        : operator === null ? <p><Link href="/sign-in">Sign in to review a wave</Link></p>
+        : wave === undefined ? <p role="status">Loading wave review…</p>
+        : wave === null ? <p>Couldn’t open this wave for review. Check your event assignment and connection.</p>
+        : <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={() => setRefresh((value) => value + 1)} />}
+    </main>
+  );
+}
+
+function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: ReviewInput; onPlaced: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState('');
+  const [retry, setRetry] = useState<{ id: string; input: string }>();
+  const toFix = selectCrossingsToFix(raceId, new Set(wave.wave_bibs), wave.crossings);
+  const scoring = selectScoringCrossings(raceId, wave.crossings);
+  const anchors = orderCrossings(scoring.filter((row) => row.crossed_at_ms !== null));
+  const anchorIds = new Set(anchors.map((row) => row.crossing_id));
+  const missingAnchor = scoring.some((row) =>
+    row.crossed_at_ms === null && !anchorIds.has(row.insert_before_crossing_id ?? ''));
+  const ordered = missingAnchor ? [] : orderCrossings(scoring);
+  const lastByBib = new Map(ordered.map((row) => [row.bib, row.crossing_id]));
+  const finish = ordered.filter((row) => row.bib === null || lastByBib.get(row.bib) === row.crossing_id);
+  const anchorCounts = new Map<number | null, number>();
+  for (const row of anchors) anchorCounts.set(row.bib, (anchorCounts.get(row.bib) ?? 0) + 1);
+
+  async function place(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const bib = Number(fields.get('bib'));
+    const anchor = anchors.find((row) => row.crossing_id === fields.get('anchor'));
+    const evidence = fields.get('evidence');
+    const client = browserSupabase();
+    if (!client || !anchor || (evidence !== 'video' && evidence !== 'judge') || !wave.wave_bibs.includes(bib)) {
+      setStatus('Select a rider, a measured crossing and an evidence source.');
+      return;
+    }
+    const input = JSON.stringify([bib, anchor.crossing_id, anchor.version, evidence]);
+    const id = retry?.input === input ? retry.id : crypto.randomUUID();
+    setRetry({ id, input });
+    setPending(true);
+    try {
+      const { error } = await client.rpc('record_unmeasured_place', {
+        wave_id: raceId,
+        write_id: id,
+        rider_bib: bib,
+        anchor_id: anchor.crossing_id,
+        anchor_version: anchor.version,
+        evidence,
+      });
+      if (error) {
+        setStatus('Couldn’t confirm the placement. Reload if the crossing list has changed.');
+      } else {
+        setRetry(undefined);
+        setStatus(`Bib ${bib} placed without a measured time.`);
+        form.reset();
+        onPlaced();
+      }
+    } catch {
+      setStatus('Couldn’t confirm the placement. Retry with the same details.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <ul aria-label="Wrap-up checks">
+        <li>Gun time: {wave.gun_time_ms === null ? 'Missing' : 'Recorded'}</li>
+        <li>{toFix.length} crossings to fix</li>
+        {wave.discipline === 'criterium' && <li>Lap confirmation: {wave.lap_confirmation}</li>}
+        <li>{wave.device_evidence.filter((item) => item.status === 'matched').length} of {wave.device_evidence.length} device reports matched</li>
+      </ul>
+      <ul aria-label="Finish evidence by device">
+        {wave.device_evidence.map(({ device_id, status: evidence }) => (
+          <li key={device_id}>{device_id.slice(0, 8)} · {evidenceLabel[evidence] ?? 'Unknown status'}</li>
+        ))}
+      </ul>
+      <h2>Finish order preview</h2>
+      {missingAnchor ? <p>A placement refers to a crossing that no longer has a measured time.</p>
+        : finish.length === 0 ? <p>No accepted crossings yet.</p>
+        : (
+          <ol aria-label="Finish order">
+            {finish.map((row) => (
+              <li key={row.crossing_id}>
+                {row.bib === null ? 'Unknown rider' : `Bib ${row.bib}`}
+                {row.crossed_at_ms === null && ' · No measured time'}
+              </li>
+            ))}
+          </ol>
+        )}
+      <h2>Place an unmeasured finish</h2>
+      {anchors.length === 0 ? <p>Record a measured crossing before placing a rider.</p> : (
+        <form onSubmit={place} className={styles.placement}>
+          <label htmlFor="placement-bib">Rider bib</label>
+          <input id="placement-bib" name="bib" inputMode="numeric" required />
+          <label htmlFor="placement-anchor">Place before</label>
+          <select id="placement-anchor" name="anchor" required defaultValue="">
+            <option value="" disabled>Select a measured crossing</option>
+            {anchors.map((row, index) => {
+              const rider = row.bib === null ? 'Unknown rider' : `Bib ${row.bib}`;
+              const elapsed = wave.gun_time_ms === null ? null : row.crossed_at_ms! - wave.gun_time_ms;
+              const repeated = (anchorCounts.get(row.bib) ?? 0) > 1;
+              const label = repeated ? `${rider} · Crossing ${index + 1}` : rider;
+              return (
+                <option key={row.crossing_id} value={row.crossing_id}>
+                  {label}{repeated && elapsed !== null ? ` · ${(elapsed / 1_000).toFixed(3)} s` : ''}
+                </option>
+              );
+            })}
+          </select>
+          <label htmlFor="placement-evidence">Evidence</label>
+          <select id="placement-evidence" name="evidence" required defaultValue="">
+            <option value="" disabled>Select evidence</option>
+            <option value="video">Video</option>
+            <option value="judge">Judge’s ruling</option>
+          </select>
+          <button type="submit" disabled={pending}>{pending ? 'Saving…' : 'Save placement'}</button>
+        </form>
+      )}
+      <p role="status">{status}</p>
+    </>
+  );
+}
