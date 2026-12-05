@@ -59,6 +59,7 @@ test('the timing console and judge complete the synthetic freeze and comparison'
         await input.press('Enter');
         await expect(timingPage.getByText(`Bib ${bib} saved on this device.`)).toBeVisible();
       }
+      // setFixedTime fixes Date for captures and leaves the browser's setTimeout running.
       await timingPage.getByRole('button', { name: 'Hold to end wave' }).click({ delay: 1_050 });
       await expect(timingPage.getByText('Wave ended. Recorded 11 crossings.')).toBeVisible();
     });
