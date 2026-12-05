@@ -410,6 +410,134 @@ test('a wave with no accepted crossings cannot place a rider yet', async ({ page
   await expect(page.getByRole('list', { name: 'Finish order' })).toHaveCount(0);
 });
 
+test('placements before one crossing stay in entry order, and a repeat after success is a new write', async ({ page }) => {
+  await signIn(page);
+  const waveId = 'wave-entry-order';
+  const crossings = [crossing(waveId, 101, 'anchor-101', 5_000)];
+  const writeIds: string[] = [];
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    wave_bibs: [101, 102, 104],
+    crossings,
+  })));
+  await page.route('**/rest/v1/rpc/record_unmeasured_place', (route) => {
+    const data = route.request().postDataJSON();
+    writeIds.push(data.write_id);
+    const bib = data.rider_bib as number;
+    expect(bib).toBe(writeIds.length === 1 ? 102 : 104);
+    expect(data).toMatchObject({
+      wave_id: waveId, anchor_id: 'anchor-101', anchor_version: 1, evidence: 'video',
+    });
+    crossings.push(crossing(waveId, bib, `placed-${bib}-${writeIds.length}`, null, {
+      insert_before_crossing_id: 'anchor-101',
+      captured_at_ms: bib === 104 ? 100 : 500,
+    }));
+    return route.fulfill({ json: data.write_id });
+  });
+
+  await page.goto(`/time/${waveId}/review`);
+  const order = page.getByRole('list', { name: 'Finish order' });
+  await expect(order.getByRole('listitem')).toHaveText(['Bib 101']);
+
+  await page.getByLabel('Rider bib').fill('102');
+  await page.getByLabel('Place before').selectOption({ label: 'Bib 101' });
+  await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(order.getByRole('listitem')).toHaveText(['Bib 102 · No measured time', 'Bib 101']);
+
+  await page.getByLabel('Rider bib').fill('104');
+  await page.getByLabel('Place before').selectOption({ label: 'Bib 101' });
+  await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(order.getByRole('listitem')).toHaveText([
+    'Bib 104 · No measured time',
+    'Bib 102 · No measured time',
+    'Bib 101',
+  ]);
+  expect(writeIds[1]).not.toBe(writeIds[0]);
+
+  await page.getByLabel('Rider bib').fill('104');
+  await page.getByLabel('Place before').selectOption({ label: 'Bib 101' });
+  await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect.poll(() => writeIds.length).toBe(3);
+  expect(writeIds[2]).not.toBe(writeIds[1]);
+  expect(writeIds[2]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  await expect(order.getByRole('listitem')).toHaveText([
+    'Bib 104 · No measured time',
+    'Bib 102 · No measured time',
+    'Bib 101',
+  ]);
+});
+
+test('a placement of a timed rider replaces that chip line in the preview @smoke', async ({ page }) => {
+  await signIn(page);
+  const waveId = 'wave-replace-chip';
+  const crossings = [
+    crossing(waveId, 101, 'chip-101', 1_000),
+    crossing(waveId, 103, 'chip-103', 5_000),
+  ];
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    wave_bibs: [101, 103],
+    crossings,
+  })));
+  await page.route('**/rest/v1/rpc/record_unmeasured_place', (route) => {
+    const data = route.request().postDataJSON();
+    expect(data).toMatchObject({
+      wave_id: waveId, rider_bib: 101, anchor_id: 'chip-103', anchor_version: 1, evidence: 'video',
+    });
+    crossings.push(crossing(waveId, 101, 'placed-101', null, {
+      insert_before_crossing_id: 'chip-103',
+      captured_at_ms: 9_000,
+    }));
+    return route.fulfill({ json: data.write_id });
+  });
+
+  await page.goto(`/time/${waveId}/review`);
+  const order = page.getByRole('list', { name: 'Finish order' });
+  await expect(order.getByRole('listitem')).toHaveText(['Bib 101', 'Bib 103']);
+  await expect(page.getByText('0 crossings to fix')).toBeVisible();
+  await page.getByLabel('Rider bib').fill('101');
+  await page.getByLabel('Place before').selectOption({ label: 'Bib 103' });
+  await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(page.getByRole('status')).toHaveText('Bib 101 placed without a measured time.');
+  await expect(order.getByRole('listitem')).toHaveText(['Bib 101 · No measured time', 'Bib 103']);
+  await expect(page.getByText('0 crossings to fix')).toBeVisible();
+  await expect(page.getByLabel('Place before').getByRole('option')).toHaveText([
+    'Select a measured crossing',
+    'Bib 101',
+    'Bib 103',
+  ]);
+});
+
+test('a placement is not saved until the crossing and the evidence are chosen', async ({ page }) => {
+  await signIn(page);
+  const waveId = 'wave-incomplete';
+  let places = 0;
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    wave_bibs: [101, 102],
+    crossings: [crossing(waveId, 101, 'anchor-101', 5_000)],
+  })));
+  await page.route('**/rest/v1/rpc/record_unmeasured_place', (route) => {
+    places += 1;
+    return route.fulfill({ json: null });
+  });
+
+  await page.goto(`/time/${waveId}/review`);
+  await page.getByLabel('Rider bib').fill('102');
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(page.getByLabel('Place before')).toBeFocused();
+  expect(places).toBe(0);
+
+  await page.getByLabel('Place before').selectOption({ label: 'Bib 101' });
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(page.getByLabel('Evidence', { exact: true })).toBeFocused();
+  expect(places).toBe(0);
+  await expect(page.getByLabel('Rider bib')).toHaveValue('102');
+  await expect(page.getByLabel('Place before')).toHaveValue('anchor-101');
+  await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText(['Bib 101']);
+});
+
 test('a close pair counts as crossings to fix and the choices show time after the gun @smoke', async ({ page }) => {
   await signIn(page);
   const waveId = 'wave-close-pair';
