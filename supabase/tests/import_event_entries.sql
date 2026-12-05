@@ -306,6 +306,13 @@ begin
 end
 $$;
 reset role;
+do $$
+begin
+  if (select count(*) from public.riders where lower(licence_number) = 'y800008') <> 1 then
+    raise exception 'Re-importing a kept rider must not create a duplicate rider';
+  end if;
+end
+$$;
 
 -- Crossing writes take the shared (wave, bib) lock that bib moves take exclusively.
 do $$

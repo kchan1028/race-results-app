@@ -117,6 +117,14 @@ begin
     from jsonb_array_elements(rows)
   ) as licensed
   where coalesce(licence, '') <> ''
+    -- Skip a licence already held by the rider on that bib; the row keeps that rider.
+    and not exists (
+      select from public.entries as entry
+      join public.riders as held on held.id = entry.rider_id
+      where entry.event_id = target_event
+        and entry.bib = (licensed.value->>'bib')::integer
+        and lower(held.licence_number) = lower(licensed.licence)
+    )
   order by lower(licence)
   on conflict (organization_id, (lower(licence_number)))
     where licence_number is not null and organization_id is not null do nothing;
