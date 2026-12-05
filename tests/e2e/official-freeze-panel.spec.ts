@@ -18,15 +18,17 @@ test('an official reviews the current input and replays the frozen synthetic fin
   }));
   const revision = 'a'.repeat(64);
   let snapshots = 0;
+  let replays = 0;
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
     expect(route.request().headers().authorization).toBe('Bearer fixture-access-token');
     if (route.request().method() === 'POST') {
       expect(route.request().postDataJSON()).toEqual({ reviewedInput: revision });
       snapshots += 1;
-      return route.fulfill({ status: 201, json: { status: 'frozen', snapshotSeq: snapshots, deviceEvidenceComplete: false } });
+      return route.fulfill({ status: 201, json: { status: 'frozen', snapshotSeq: snapshots, deviceEvidenceComplete: false, results } });
     }
 
     if (new URL(route.request().url()).searchParams.get('snapshot') === '1') {
+      replays += 1;
       return route.fulfill({ json: { status: 'replayed', snapshotSeq: 1, results } });
     }
     return route.fulfill({ json: {
@@ -44,9 +46,11 @@ test('an official reviews the current input and replays the frozen synthetic fin
   await expect(page.getByText('Snapshot 1 saved. Device evidence is incomplete.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Frozen results' }).getByRole('listitem')).toHaveText(expected);
 
+  expect(replays).toBe(0);
   await page.reload();
   await page.getByRole('button', { name: 'Review results' }).click();
   await page.getByRole('button', { name: 'Open snapshot 1' }).click();
   await expect(page.getByRole('list', { name: 'Frozen results' }).getByRole('listitem')).toHaveText(expected);
   expect(snapshots).toBe(1);
+  expect(replays).toBe(1);
 });

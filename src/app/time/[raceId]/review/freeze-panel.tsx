@@ -13,7 +13,7 @@ type Preview = {
   readiness: { freezeBlockers: string[] };
   snapshotSeq: number;
 };
-type Snapshot = { status: 'replayed'; results: Result[]; snapshotSeq: number };
+type Snapshot = { results: Result[]; snapshotSeq: number };
 
 const blockerText: Record<string, string> = {
   gun_time: 'Record the actual gun time.',
@@ -63,11 +63,7 @@ export function FreezePanel({ raceId }: { raceId: string }) {
         setPreview(undefined);
       } else if (result.status === 'frozen') {
         setPreview(undefined);
-        const replay = await fetch(`${url}?snapshot=${result.snapshotSeq}`, { headers });
-        const frozen = await replay.json();
-        if (frozen.status === 'replayed') {
-          setSnapshot(frozen);
-        }
+        setSnapshot(result);
         setMessage(result.deviceEvidenceComplete
           ? `Snapshot ${result.snapshotSeq} saved.`
           : `Snapshot ${result.snapshotSeq} saved. Device evidence is incomplete.`);
