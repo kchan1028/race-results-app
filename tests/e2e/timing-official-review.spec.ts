@@ -767,3 +767,49 @@ test('a close pair counts as crossings to fix and the choices show time after th
     'Bib 101 · Crossing 2 · 2.500 s',
   ]);
 });
+
+test('a dropped connection on load explains the problem and opens nothing', async ({ page }) => {
+  await signIn(page);
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.abort('internetdisconnected'));
+
+  await page.goto('/time/wave-offline/review');
+  await expect(page.getByText('Couldn’t open this wave for review. Check your event assignment and connection.')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByLabel('Rider bib')).toHaveCount(0);
+});
+
+test('a placement lost to a dropped connection keeps the form and retries the same write', async ({ page }) => {
+  await signIn(page);
+  const waveId = 'wave-dropped-save';
+  const writeIds: string[] = [];
+  const crossings = [crossing(waveId, 101, 'anchor-101', 5_000)];
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    wave_bibs: [101, 102], crossings,
+  })));
+  await page.route('**/rest/v1/rpc/record_unmeasured_place', (route) => {
+    const data = route.request().postDataJSON();
+    writeIds.push(data.write_id);
+    if (writeIds.length === 1) return route.abort('internetdisconnected');
+    crossings.push(crossing(waveId, 102, 'placed-102', null, { insert_before_crossing_id: 'anchor-101' }));
+    return route.fulfill({ json: data.write_id });
+  });
+
+  await page.goto(`/time/${waveId}/review`);
+  await page.getByLabel('Rider bib').fill('102');
+  await page.getByLabel('Place before').selectOption({ label: 'Bib 101' });
+  await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Judge’s ruling' });
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(page.getByRole('status')).toHaveText(/^Couldn’t confirm the placement\./);
+  await expect(page.getByLabel('Rider bib')).toHaveValue('102');
+  await expect(page.getByLabel('Place before')).toHaveValue('anchor-101');
+  await expect(page.getByLabel('Evidence', { exact: true })).toHaveValue('judge');
+  await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText(['Bib 101']);
+
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(page.getByRole('status')).toHaveText('Bib 102 placed without a measured time.');
+  expect(writeIds).toHaveLength(2);
+  expect(writeIds[1]).toBe(writeIds[0]);
+  await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem'))
+    .toHaveText(['Bib 102 · No measured time', 'Bib 101']);
+  await expect(page.getByLabel('Rider bib')).toHaveValue('');
+});
