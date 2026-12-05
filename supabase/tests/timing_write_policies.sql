@@ -375,6 +375,7 @@ declare
   first_crossing uuid := current_setting('fixture.first_crossing')::uuid;
   second_crossing uuid := current_setting('fixture.second_crossing')::uuid;
   correction uuid := gen_random_uuid();
+  payload record;
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', timer, 'role', 'authenticated')::text, true);
   insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
@@ -393,6 +394,25 @@ begin
     raise exception 'A timer revised a crossing after the freeze';
   exception when sqlstate 'P0010' then null;
   end;
+  for payload in
+    select * from (values
+      (103, 'manual', 'accepted', false, 50, '23514'),
+      (null, 'manual', 'accepted', true, 50, '23514'),
+      (null, 'manual', 'proposed', false, 50, '23514'),
+      (null, 'chip', 'accepted', false, 50, '42501'),
+      (null, 'manual', 'accepted', false, null, 'P0010')
+    ) as invalid(bib, source, state, deleted, offset_ms, expected_sqlstate)
+  loop
+    begin
+      insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+        crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, deleted, unresolved_sprint)
+      values (second_crossing, 2, gen_random_uuid(), wave, payload.bib, 2049, 1500, payload.offset_ms,
+        payload.source, payload.state, phone, timer, payload.deleted, true);
+      raise exception 'An invalid unresolved sprint correction was accepted';
+    exception when others then
+      if sqlstate <> payload.expected_sqlstate then raise; end if;
+    end;
+  end loop;
   perform set_config('fixture.sprint_correction', correction::text, true);
 end
 $$;

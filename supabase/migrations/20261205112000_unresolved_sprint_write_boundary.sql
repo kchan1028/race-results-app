@@ -29,12 +29,14 @@ begin
   where race_id = new.race_id and crossing_id = new.crossing_id
   order by version desc limit 1;
 
+  -- crossings_unresolved_sprint_correction requires the new row to stay manual, accepted,
+  -- active and without a bib. Both clock offsets are NOT NULL in public.crossings.
   if not found or prior.version <> new.version - 1 or prior.bib is not null
     or prior.deleted or prior.unresolved_sprint or prior.state <> 'accepted'
     or prior.source <> 'manual' or prior.device_id <> new.device_id
     or prior.operator_id <> new.operator_id
     or prior.crossed_at_ms is distinct from new.crossed_at_ms
-    or prior.clock_offset_ms <> new.clock_offset_ms
+    or prior.clock_offset_ms is distinct from new.clock_offset_ms
     or new.captured_at_ms < prior.captured_at_ms
     or exists (
       select from public.result_snapshots as snapshot
