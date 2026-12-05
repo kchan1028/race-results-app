@@ -155,12 +155,17 @@ test('choosing a file previews it in the browser and sends nothing @smoke', asyn
   await expect(page).toHaveTitle('Import riders · Race Results App');
   await expect(page.getByText('Preview only for now: nothing is saved yet.')).toBeVisible();
   await expect(page.getByText('contact details are ignored.')).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
   // The file control is a button; nothing on the page saves or uploads.
   await expect(page.getByRole('main').getByRole('button', { name: /save|upload|commit|import/i })).toHaveCount(0);
   await expect(page.locator('form')).toHaveCount(0);
 
   await choose(page, 'riders.csv', 'Name,Category\nAna Rider,Women\n');
   await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
+  // A finished preview still has nothing that saves.
+  await expect(page.getByRole('main').getByRole('button', { name: /save|upload|commit|import/i })).toHaveCount(0);
+  await expect(page.locator('form')).toHaveCount(0);
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(writes).toEqual([]);
   expect(leaks).toEqual([]);
@@ -252,4 +257,51 @@ test('a file the browser cannot read as text shows a plain error and no preview'
   await expect(page.getByRole('main').getByRole('alert')).toHaveText('Error: This file couldn’t be read as a CSV.');
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'riders.csv' })).toHaveCount(0);
+});
+
+test('every problem row says Fix and a good row between them stays OK', async ({ page }) => {
+  await page.goto('/admin/import');
+  await choose(
+    page,
+    'mixed.csv',
+    [
+      'Name,Category,Bib,Date of Birth',
+      ',Women,11,1990-04-02',
+      'Bea Rider,Men,12,1985-11-30',
+      'Cy Rider,Men,x7,1990-13-40',
+    ].join('\n'),
+  );
+
+  await expect(page.getByRole('status')).toHaveText('3 riders · 3 problems to fix');
+  await expect(page.getByRole('listitem')).toHaveText([
+    'Row 2 has no rider name.',
+    'Row 4 has bib "x7"; use a whole number above 0.',
+    "Row 4 has a birth year or date that can't be read.",
+  ]);
+  await expect(page.getByText('Rows match the spreadsheet; row 1 is the header.')).toBeVisible();
+
+  const rows = page.getByRole('row');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(1)).toContainText(['2', '11', '—', '—', 'Women', '—', '1990', 'Fix'].join(''));
+  await expect(rows.nth(1).getByRole('cell').last()).toHaveText('Fix');
+  await expect(rows.nth(2)).toContainText(['3', '12', 'Bea Rider', '—', 'Men', '—', '1985', 'OK'].join(''));
+  await expect(rows.nth(2).getByRole('cell').last()).toHaveText('OK');
+  await expect(rows.nth(3)).toContainText(['4', '—', 'Cy Rider', '—', 'Men', '—', '—', 'Fix'].join(''));
+  await expect(rows.nth(3).getByRole('cell').nth(1)).toHaveText('—');
+  await expect(rows.nth(3).getByRole('cell').last()).toHaveText('Fix');
+
+  const text = await page.getByRole('main').innerText();
+  for (const secret of ['1990-04-02', '1985-11-30', '1990-13-40']) expect(text).not.toContain(secret);
+
+  // The wider table layout is for a laptop; 24rem is the narrow stack.
+  await expect.poll(() => page.getByRole('region', { name: /Start list preview/ }).evaluate((box) => box.clientWidth)).toBeGreaterThan(24 * 16);
+});
+
+test('a long file name wraps instead of widening a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/admin/import');
+  const fileName = `${'registration-export-'.repeat(8)}riders.csv`;
+  await choose(page, fileName, 'Name,Category\nAna Rider,Women\n');
+  await expect(page.getByRole('heading', { name: fileName })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
