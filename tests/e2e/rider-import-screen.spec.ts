@@ -1,4 +1,5 @@
 // @covers src/app/admin/import/**
+// @covers src/app/globals.css
 import { expect, test, type Page } from '@playwright/test';
 
 // All riders, licences and contact details below are fictional.
@@ -28,11 +29,16 @@ test('a promoter previews a registration CSV with problems marked and no contact
 
   const rows = page.getByRole('row');
   await expect(rows).toHaveCount(4);
+  await expect(page.getByRole('columnheader')).toHaveText(['Row', 'Bib', 'Name', 'Team', 'Category', 'Licence', 'Birth year', 'Check']);
   await expect(rows.nth(1)).toContainText(['2', '101', 'Ana Rider', 'Fixture Team, East', 'Women 1/2/3', 'F100001', '1990', 'OK'].join(''));
+  // A blank team and licence stay on the list and still read as OK.
+  await expect(rows.nth(2)).toContainText(['3', '102', 'Ben Rider', '—', 'Men 4/5', '—', '1985', 'OK'].join(''));
+  await expect(rows.nth(2).getByRole('cell').last()).toHaveText('OK');
+  await expect(rows.nth(3)).toContainText(['4', '102', 'Cy Rider', 'Fixture Team', '—', 'F100001', '1991', 'Fix'].join(''));
   await expect(rows.nth(3).getByRole('cell').last()).toHaveText('Fix');
 
   const text = await page.getByRole('main').innerText();
-  for (const secret of ['example.test', '555-01', 'Pat', 'Sam', '1990-04-02']) expect(text).not.toContain(secret);
+  for (const secret of ['example.test', '555-01', 'Pat', 'Sam', '1990-04-02', '1985-11-30', '1991-06-07']) expect(text).not.toContain(secret);
 });
 
 test('a malformed or ambiguous file shows what to fix and no preview', async ({ page }) => {
@@ -92,4 +98,116 @@ test('choosing the same file again after fixing it refreshes the preview', async
   await expect(page.getByLabel('Registration CSV')).toHaveValue('');
   await choose(page, 'riders.csv', 'Name,Category\nAna,W\n');
   await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
+});
+
+test('a new file replaces the previous preview or error', async ({ page }) => {
+  await page.goto('/admin/import');
+  await choose(page, 'good.csv', 'Name,Category\nAna Rider,Women\n');
+  await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
+
+  await choose(page, 'broken.csv', 'Name,Category\nAna,"Women\n');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+    'Error: Row 2 opens a quoted field that never closes. Check the file and export it again.',
+  );
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText('Ana Rider');
+
+  await choose(page, 'fixed.csv', 'Name,Category\nBea Rider,Men\n');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'fixed.csv' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
+  await expect(page.getByRole('main')).toContainText('Bea Rider');
+  await expect(page.getByRole('main')).not.toContainText('never closes');
+});
+
+test('a row with the wrong number of columns is left out of the table', async ({ page }) => {
+  await page.goto('/admin/import');
+  await choose(page, 'short.csv', 'Name,Category,Bib\nAna Rider,Women,11\nBea Rider,Men\n');
+  await expect(page.getByRole('status')).toHaveText('1 rider · 1 problem to fix');
+  await expect(page.getByRole('listitem')).toHaveText(['Row 3 has 2 columns but the header has 3. It was left out.']);
+  const rows = page.getByRole('row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText(['2', '11', 'Ana Rider', '—', 'Women', '—', '—', 'OK'].join(''));
+  await expect(page.getByRole('main')).not.toContainText('Bea');
+});
+
+test('an empty file shows no riders and no error', async ({ page }) => {
+  await page.goto('/admin/import');
+  await choose(page, 'empty.csv', '');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'empty.csv' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('0 riders · no problems found');
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('row')).toHaveCount(1);
+});
+
+test('choosing a file previews it in the browser and sends nothing @smoke', async ({ page }) => {
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' && request.method() !== 'HEAD') writes.push(`${request.method()} ${request.url()}`);
+  });
+  await page.goto('/admin/import');
+  await expect(page).toHaveTitle('Import riders · Race Results App');
+  await expect(page.getByText('Preview only for now: nothing is saved yet.')).toBeVisible();
+  await expect(page.getByText('contact details are ignored.')).toBeVisible();
+  // The file control is a button; nothing on the page saves or uploads.
+  await expect(page.getByRole('main').getByRole('button', { name: /save|upload|commit|import/i })).toHaveCount(0);
+  await expect(page.locator('form')).toHaveCount(0);
+
+  await choose(page, 'riders.csv', 'Name,Category\nAna Rider,Women\n');
+  await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(writes).toEqual([]);
+});
+
+test('a new choice clears the previous start list before the file finishes reading', async ({ page }) => {
+  await page.goto('/admin/import');
+  await choose(page, 'first.csv', 'Name,Category\nFirst Rider,W\n');
+  await expect(page.getByRole('heading', { name: 'first.csv' })).toBeVisible();
+  await page.evaluate(() => {
+    const original = File.prototype.text;
+    File.prototype.text = function () {
+      const read = original.call(this);
+      return new Promise((resolve) => {
+        (window as unknown as { releaseNext: () => Promise<void> }).releaseNext = async () => resolve(await read);
+      });
+    };
+  });
+  await choose(page, 'second.csv', 'Name,Category\nSecond Rider,M\n');
+  await expect(page.getByRole('heading', { name: 'first.csv' })).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText('First Rider');
+  await page.evaluate(() => (window as unknown as { releaseNext: () => Promise<void> }).releaseNext());
+  await expect(page.getByRole('heading', { name: 'second.csv' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Second Rider');
+  await expect(page.getByRole('main')).not.toContainText('First Rider');
+});
+
+test('a slow failing read never replaces a later preview', async ({ page }) => {
+  await page.goto('/admin/import');
+  await page.evaluate(() => {
+    const original = File.prototype.text;
+    let first = true;
+    File.prototype.text = function () {
+      if (!first) return original.call(this);
+      first = false;
+      return new Promise((_resolve, reject) => {
+        (window as unknown as { releaseFirst: () => void }).releaseFirst = () => {
+          reject(new Error('Row 9 opens a quoted field that never closes. Check the file and export it again.'));
+        };
+      });
+    };
+  });
+  await choose(page, 'slow.csv', 'Name,Category\nSlow Rider,W\n');
+  await choose(page, 'fast.csv', 'Name,Category\nFast Rider,M\n');
+  await expect(page.getByRole('heading', { name: 'fast.csv' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Fast Rider');
+  await page.evaluate(() => (window as unknown as { releaseFirst: () => void }).releaseFirst());
+  // Two animation frames let React render whatever the stale read would set.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByRole('heading', { name: 'fast.csv' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Fast Rider');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText('Slow Rider');
+  await expect(page.getByRole('main')).not.toContainText('Row 9');
 });
