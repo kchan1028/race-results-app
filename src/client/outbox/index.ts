@@ -32,7 +32,8 @@ type CaptureRecord = {
   deviceId: string;
   sequence: number;
   unknown?: UnknownCapture;
-  resolved?: boolean;
+  resolutionId?: string;
+  refused?: boolean;
 };
 
 function unknownCapture(payload: TimingWrite['payload']): UnknownCapture | undefined {
@@ -216,8 +217,10 @@ export async function openTimingOutbox() {
       const rows: CaptureRecord[] = await requestResult(
         captures.index(captureSequenceIndex).getAll(captureRange(scope.raceId, scope.deviceId)),
       );
-      return rows.flatMap(({ clientId, unknown, resolved }) =>
-        unknown?.operatorId === scope.operatorId ? [{ clientId, ...unknown, resolved: !!resolved }] : [],
+      return rows.flatMap(({ clientId, sequence, unknown, resolutionId, refused }) =>
+        unknown?.operatorId === scope.operatorId
+          ? [{ clientId, sequence, ...unknown, resolved: !!resolutionId && !refused, refused: !!refused }]
+          : [],
       );
     },
 
@@ -236,18 +239,37 @@ export async function openTimingOutbox() {
         if (!capture?.unknown || capture.raceId !== scope.raceId || capture.deviceId !== scope.deviceId
           || capture.unknown.operatorId !== scope.operatorId) return;
         accepted = true;
-        if (capture.resolved) return;
+        if (capture.resolutionId) return;
         queue.add({
           clientId: revisionId, raceId: scope.raceId, kind: 'crossing',
           payload: {
             ...capture.unknown, deviceId: scope.deviceId, version: 2, source: 'manual',
-            bib: null, state: 'accepted', deleted: false, unresolvedSprint: true, capturedAtMs,
+            bib: null, state: 'accepted', deleted: false, unresolvedSprint: true, capturedAtMs, captureId,
           },
         });
-        captures.put({ ...capture, resolved: true });
+        captures.put({ ...capture, resolutionId: revisionId });
       };
       await committed(transaction);
       return accepted;
+    },
+
+    async recordRefusedSprint(write: TimingWrite) {
+      const transaction = database.transaction([captureStoreName, storeName], 'readwrite', { durability: 'strict' });
+      const captures = transaction.objectStore(captureStoreName);
+      const queue = transaction.objectStore(storeName);
+      const saved = captures.get(String(write.payload.captureId));
+      const key = queue.index(clientIndex).getKey(write.clientId);
+      key.onsuccess = () => {
+        if (key.result === undefined) return;
+        const capture: CaptureRecord | undefined = saved.result;
+        if (capture?.resolutionId !== write.clientId) {
+          transaction.abort();
+          return;
+        }
+        captures.put({ ...capture, refused: true });
+        queue.delete(key.result);
+      };
+      await committed(transaction);
     },
 
     async appendDeviceFinishReport(report: DeviceReport): Promise<void> {

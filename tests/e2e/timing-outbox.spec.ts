@@ -1092,8 +1092,8 @@ test('an upgrade from version three keeps its finish and marks pending unknown c
 
   expect(upgraded.finish).toMatchObject({ clientId: 'end', crossingCount: 4 });
   expect(upgraded.before).toEqual([{
-    clientId: 'unknown', crossingId: 'unknown', operatorId: 'timer',
-    crossedAtMs: 1_100, clockOffsetMs: 5, resolved: false,
+    clientId: 'unknown', sequence: 1, crossingId: 'unknown', operatorId: 'timer',
+    crossedAtMs: 1_100, clockOffsetMs: 5, resolved: false, refused: false,
   }]);
   expect(upgraded.knownMarked).toBe(false);
   expect(upgraded.marked).toBe(true);

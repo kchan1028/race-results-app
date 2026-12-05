@@ -3,6 +3,7 @@
 // @covers supabase/migrations/20261202160000_race_device_timers.sql
 // @covers supabase/migrations/20261202163000_timing_operator_identity.sql
 // @covers supabase/migrations/20261204100000_timing_write_policies.sql
+// @covers supabase/migrations/20261205112000_unresolved_sprint_write_boundary.sql
 // @covers supabase/migrations/20261203100000_device_finish_evidence_status.sql
 // @covers supabase/migrations/20261203103000_race_confirmations.sql
 // @covers supabase/migrations/20261203110000_wave_wrap_up_evidence.sql

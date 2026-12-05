@@ -114,10 +114,20 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
           return;
         }
         close = () => outbox.close();
+        const send = createSupabaseTimingSender(signedInClient);
         sync.current = startSignedInTimingSync({
           auth: signedInClient.auth,
           outbox,
-          send: createSupabaseTimingSender(signedInClient),
+          async send(write) {
+            try {
+              await send(write);
+            } catch (error) {
+              if (write.payload.unresolvedSprint !== true || (error as { code?: string } | null)?.code !== 'P0010') {
+                throw error;
+              }
+              await outbox.recordRefusedSprint(write);
+            }
+          },
           onStatus(status) {
             setSyncStatus(status);
             setQueueRevision((current) => current + 1);

@@ -39,7 +39,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Registration CSV preview (rider import, no storage yet) | Implemented | [Import tests](tests/unit/registration-import.test.mjs) |
 | Crossing placement order | Implemented | [Order tests](tests/unit/crossing-order.test.mjs) |
 | Crossing review selection | Implemented | [Result input tests](tests/unit/result-inputs.test.mjs) |
-| Unresolved sprint storage | Implemented | [Crossing history](docs/data-model.md#crossing-history) |
+| Unresolved sprint corrections | Implemented | [Crossing history](docs/data-model.md#crossing-history) and [console test](tests/e2e/timing-console-capture.spec.ts) |
 | Road finish groups and category scoring | Implemented | [Road scoring tests](tests/e2e/road-results.spec.ts) |
 | Frozen result snapshot storage | Implemented | [Snapshot schema and tests](docs/data-model.md#frozen-result-snapshots) |
 | Live wave wrap-up evidence query | Implemented | [Database tests](supabase/tests/race_confirmations.sql) |
@@ -111,5 +111,4 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 
 ## Next actions
 
-1. Add the console action for recording an unresolved sprint.
-2. Run the [synthetic rehearsal](tests/e2e/synthetic-timing-rehearsal.spec.ts) through the console's screens once the console exists.
+1. Repeat the [production timing rehearsal](docs/runbooks/local-setup.md#production-timing-rehearsal) before the Omnium rehearsal.

@@ -60,11 +60,11 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
   offline = true;
   await context.setOffline(true);
   await expect(bib).toBeFocused();
-  await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.reload();
   await expect(page.getByText('2 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
   await bib.fill('103');
   await bib.press('Enter');
   await expect(capture.getByRole('status')).toHaveText('Bib 103 saved on this device.');

@@ -28,7 +28,7 @@ The timing assignment query returns only the signed-in timer’s own open device
 
 Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
 
-The official wave review query returns live timing and roster bibs only to officials assigned to the event.
+The official wave review query returns live timing and roster bibs only to officials assigned to the event. A timer’s unresolved sprint correction must come from the assigned device, keep the measured crossing time and reach the server before the first freeze. Retrying a correction the server already accepted still acknowledges the saved row.
 
 Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table.
 
