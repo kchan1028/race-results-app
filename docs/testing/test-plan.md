@@ -87,7 +87,7 @@ Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integ
 
 The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) check corrected device handoff times, unmeasured placement, lap deficits and pull order.
 
-The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device finish state survives acknowledgment and that resumed timing queues one Resume event ahead of the next crossing. An older local database retains its pending finish and capture sequence.
+The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device finish state survives acknowledgment and that resumed timing queues one Resume event ahead of the next crossing. An older local database retains its pending finish and capture sequence. An unknown crossing can be marked once after acknowledgment. Its correction preserves the measured time and leaves the device finish count unchanged.
 
 ### Official timing review
 
