@@ -1131,6 +1131,10 @@ test.describe('device finish evidence', () => {
       confirmed: [{
         discipline: 'criterium',
         gun_time_ms: start + 250,
+        gun_time_context: {
+          version: 2, source: 'starter_phone', event_date: '2030-04-10',
+          timezone: 'America/Los_Angeles', locked: false,
+        },
         lap_confirmation: 'current',
         device_evidence: [{ device_id: phone, status: 'matched' }],
         wave_bibs: [3, 20],
@@ -1139,6 +1143,10 @@ test.describe('device finish evidence', () => {
       empty: [{
         discipline: 'criterium',
         gun_time_ms: null,
+        gun_time_context: {
+          version: 0, source: null, event_date: '2030-04-10',
+          timezone: 'America/Los_Angeles', locked: false,
+        },
         lap_confirmation: 'missing',
         device_evidence: [],
         wave_bibs: [],
@@ -1147,6 +1155,10 @@ test.describe('device finish evidence', () => {
       road: [{
         discipline: 'road',
         gun_time_ms: start + 40,
+        gun_time_context: {
+          version: 1, source: 'radio', event_date: '2030-04-11',
+          timezone: 'America/Los_Angeles', locked: false,
+        },
         lap_confirmation: 'missing',
         device_evidence: [],
         wave_bibs: [8],
