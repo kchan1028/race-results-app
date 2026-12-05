@@ -1,0 +1,95 @@
+const { createServer } = require('node:http');
+const assert = require('node:assert/strict');
+const { Pool } = require('pg');
+const wave = '20000000-0000-4000-8000-000000000003';
+const timer = '10000000-0000-4000-8000-000000000002';
+const judge = '10000000-0000-4000-8000-000000000001';
+const authorization = { 'Bearer fixture-timer': timer, 'Bearer fixture-official': judge };
+const connectionString = process.env.RACE_TEST_POSTGRES_URL;
+assert.equal(new URL(connectionString).hostname, '127.0.0.1');
+const db = new Pool({ connectionString });
+
+async function asStaff(account, sql, parameters = []) {
+  const client = await db.connect();
+  try {
+    await client.query('begin');
+    await client.query('set local role authenticated');
+    await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: account })]);
+    const result = await client.query(sql, parameters);
+    await client.query('commit');
+    return result.rows;
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function bodyOf(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString() || '{}');
+}
+
+createServer(async (req, res) => {
+  const resource = new URL(req.url, 'http://127.0.0.1').pathname;
+  const account = authorization[req.headers.authorization];
+  res.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:3154');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] ?? '*');
+  res.setHeader('Content-Type', 'application/json');
+  const answer = (data, status = 200) => {
+    res.statusCode = status;
+    res.end(JSON.stringify(data));
+  };
+  try {
+    if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return; }
+    if (!account || req.headers.apikey !== 'fixture-public') return answer({ message: 'Invalid credentials' }, 401);
+    if (resource === '/auth/v1/user') return answer({ id: account });
+    if (resource === '/rest/v1/rpc/timing_server_epoch_ms') {
+      return answer(Number((await asStaff(account, 'select public.timing_server_epoch_ms() as ms'))[0].ms));
+    }
+    if (resource === '/rest/v1/rpc/list_my_timing_assignments') {
+      return answer((await asStaff(account, 'select * from public.list_my_timing_assignments()'))
+        .map((assignment) => ({ ...assignment, active_from_ms: Number(assignment.active_from_ms) })));
+    }
+    if (resource === '/rest/v1/crossings') {
+      const row = await bodyOf(req);
+      assert.equal(account, timer);
+      assert.equal(new URL(req.url, 'http://127.0.0.1').searchParams.get('on_conflict'), 'client_id,race_id,device_id,operator_id');
+      assert.match(req.headers.prefer, /resolution=ignore-duplicates/);
+      const keys = ['client_id', 'crossing_id', 'version', 'race_id', 'bib', 'captured_at_ms', 'crossed_at_ms', 'device_id',
+        'clock_offset_ms', 'source', 'state', 'operator_id', 'device_seq', 'deleted'];
+      const params = keys.map((key) => row[key]);
+      await asStaff(account,
+        `insert into public.crossings (${keys.join(',')}) values (${keys.map((_, i) => '$' + (i + 1)).join(',')})
+         on conflict (client_id,race_id,device_id,operator_id) do nothing`, params);
+      return answer(null, 201);
+    }
+    if (resource === '/rest/v1/rpc/load_official_wave_review') {
+      return answer((await asStaff(account, 'select * from public.load_official_wave_review($1)', [wave]))
+        .map((row) => ({ ...row, gun_time_ms: Number(row.gun_time_ms) })));
+    }
+    if (resource === '/rest/v1/rpc/record_unmeasured_place') {
+      const args = await bodyOf(req);
+      const keys = ['wave_id', 'write_id', 'rider_bib', 'anchor_id', 'anchor_version', 'evidence'];
+      return answer((await asStaff(account, 'select public.record_unmeasured_place($1,$2,$3,$4,$5,$6) as id',
+        keys.map((key) => args[key])))[0].id);
+    }
+    if (resource === '/rest/v1/device_wave_events') {
+      assert.equal(account, timer);
+      const row = await bodyOf(req);
+      const keys = ['client_id', 'race_id', 'device_id', 'kind', 'crossing_count', 'last_seq', 'captured_at_ms', 'source', 'entered_by'];
+      await asStaff(account,
+        `insert into public.device_wave_events (${keys.join(',')})
+         values (${keys.map((_, i) => '$' + (i + 1)).join(',')})
+         on conflict (client_id,race_id,device_id,entered_by) do nothing`, keys.map((key) => row[key]));
+      return answer(null, 201);
+    }
+    return answer({ message: 'Unknown fixture endpoint' }, 404);
+  } catch (error) {
+    console.error(error.code ?? error.message);
+    return answer({ message: 'Fixture request failed' }, 500);
+  }
+}).listen(3155, '127.0.0.1');
