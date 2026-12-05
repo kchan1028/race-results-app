@@ -92,7 +92,7 @@ The [crossing migration](../supabase/migrations/20261201140000_crossing_history.
 | `captured_at_ms`, `crossed_at_ms`, `clock_offset_ms`, `received_at` | Action and crossing times are UTC epoch milliseconds. Capture time records when the version was made. The row also carries the device clock offset and defaults receipt time to the database clock. |
 | `source`, `state`, `confidence`, `media_reference` | Source is manual, CV or chip. State is proposed, accepted or rejected. Confidence and the media reference are optional. |
 | `device_id`, `operator_id` | Required UUIDs that identify the device and actor. A signed-in write must come from the [bound timer](#timing-device-bindings). |
-| `deleted` | Defaults to false. A later version can mark the crossing deleted and preserve its history. |
+| `deleted` | Defaults to false. The timer Undo revision marks a recent original crossing deleted without changing its measured time or counting as a new capture. The server keeps the original version and rejects a new Undo after the first freeze. |
 | `unresolved_sprint` | Defaults to false, including on existing rows. A later accepted manual version with no bib can record an unresolved sprint while the crossing is active. A version that adds the bib clears the flag. |
 | `insert_before_crossing_id`, `insert_before_version`, `has_measured_time`, `anchor_is_measured` | A live row with no measured time needs a different crossing's measured version in the same wave as its placement reference. The two generated flags let the database enforce the measured reference. |
 
