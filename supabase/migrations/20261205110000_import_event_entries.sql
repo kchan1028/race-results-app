@@ -205,8 +205,14 @@ begin
       where organization_id = v_organization and lower(licence_number) = lower(v_licence);
     elsif existing.id is not null
       and (select licence_number from public.riders where id = existing.rider_id) is null then
-      -- Same bib, still no licence: treat it as the same rider and refresh the details.
+      -- Same bib, still no licence: treat it as the same rider and refresh the details, unless the
+      -- bib is already timed and the name changes, which needs a logged correction instead.
       v_rider := existing.rider_id;
+      if exists (select from public.riders where id = v_rider and lower(btrim(name)) <> lower(v_name))
+        and exists (select from public.crossings where race_id = existing.race_id and bib = v_bib) then
+        raise exception 'Row %: bib % already has crossings, so the rider''s name can''t change by import. Make a logged correction instead.', row_no, v_bib
+          using errcode = '55000';
+      end if;
     end if;
 
     if v_rider is null then
