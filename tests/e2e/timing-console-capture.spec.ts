@@ -213,6 +213,11 @@ test('a capture before the device window starts stays out of the queue', async (
   await expect(capture.getByRole('status')).toHaveText(
     'This device window hasn’t started. Check the device clock and try again.',
   );
+  await bib.press('m');
+  await expect(bib).toHaveValue('7');
+  await expect(capture.getByRole('status')).toHaveText(
+    'This device window hasn’t started. Check the device clock and try again.',
+  );
   await expect(page.getByText('0 waiting to sync')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveCount(0);
   expect(await queuedPayloads(page)).toEqual([]);
@@ -416,4 +421,144 @@ test('a sprint correction the server did not refuse stays queued for retry', asy
   await expect(page.getByText('Timing sync paused.')).toBeVisible();
   await expect(page.getByText('1 waiting to sync')).toBeVisible();
   await expect(page.getByText('Sprint correction refused. Ask the official to review this crossing.')).toHaveCount(0);
+});
+
+test.describe('touch keypad', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 700 } });
+
+  test('edits a bib by touch and records it offline, then marks with a physical key @smoke', async ({ page, context }) => {
+    await signInTimer(page);
+    await stubTiming(page, [juniorWave], Date.now());
+    await page.goto('/time/fixture-wave');
+    await expect(page.getByText('0 waiting to sync')).toBeVisible();
+    await context.setOffline(true);
+
+    const capture = page.getByRole('region', { name: 'Record a crossing' });
+    const input = capture.getByRole('textbox', { name: 'Bib number' });
+    await expect(input).toHaveAttribute('inputmode', 'none');
+    const keypad = capture.getByRole('group', { name: 'Bib keypad' });
+    const backspace = keypad.getByRole('button', { name: 'Backspace', exact: true });
+    const record = keypad.getByRole('button', { name: 'Record bib' });
+    await expect(keypad.getByRole('button')).toHaveCount(12);
+    await expect(backspace).toBeDisabled();
+    await expect(record).toBeDisabled();
+    for (const key of await keypad.getByRole('button').all()) {
+      const target = await key.boundingBox();
+      expect(target?.height).toBeGreaterThanOrEqual(56);
+      expect(target?.width).toBeGreaterThanOrEqual(56);
+    }
+    for (const digit of ['1', '0', '9']) {
+      await keypad.getByRole('button', { name: digit, exact: true }).tap();
+    }
+    await backspace.tap();
+    await keypad.getByRole('button', { name: '1', exact: true }).tap();
+    await expect(input).toHaveValue('101');
+    await expect(input).toBeFocused();
+    await expect(page.getByText('0 waiting to sync')).toBeVisible();
+    await record.tap();
+
+    await expect(capture.getByRole('status')).toHaveText('Bib 101 saved on this device.');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+
+    await keypad.getByRole('button', { name: '3', exact: true }).tap();
+    await page.keyboard.press('2');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('4');
+    await expect(input).toHaveValue('34');
+    await page.keyboard.press('Enter');
+    await expect(capture.getByRole('status')).toHaveText('Bib 34 saved on this device.');
+
+    await keypad.getByRole('button', { name: '9', exact: true }).tap();
+    await page.keyboard.press('m');
+    await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
+    await expect(page.getByText('3 waiting to sync')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem'))
+      .toHaveText(['Unknown rider', 'Bib 34', 'Bib 101']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+});
+
+test('Shift+M marks an unknown rider instead of the typed bib, and a held or shortcut M does not mark again', async ({ page, context }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const input = capture.getByRole('textbox', { name: 'Bib number' });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+
+  await input.fill('42');
+  await input.press('Shift+KeyM');
+  await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
+  await expect(input).toHaveValue('');
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem'))
+    .toHaveText(['Unknown rider']);
+
+  await input.evaluate((element) => {
+    for (const init of [
+      { key: 'm', repeat: true },
+      { key: 'M', repeat: true, shiftKey: true },
+      { key: 'm', ctrlKey: true },
+      { key: 'm', metaKey: true },
+      { key: 'm', altKey: true },
+    ]) {
+      element.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }));
+    }
+  });
+
+  // A mistaken capture is an IndexedDB write. Keep polling until one would have landed.
+  const deadline = Date.now() + 300;
+  await expect.poll(async () => {
+    const rows = await queuedPayloads(page);
+    if (rows.length !== 1 || rows[0]?.bib !== null) return 'extra';
+    return Date.now() < deadline ? 'waiting' : 'stable';
+  }).toBe('stable');
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem'))
+    .toHaveText(['Unknown rider']);
+});
+
+test('a keyboard press on a keypad key edits the bib and leaves focus on that key', async ({ page, context }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const input = capture.getByRole('textbox', { name: 'Bib number' });
+  const keypad = capture.getByRole('group', { name: 'Bib keypad' });
+  const one = keypad.getByRole('button', { name: '1', exact: true });
+  const zero = keypad.getByRole('button', { name: '0', exact: true });
+  const backspace = keypad.getByRole('button', { name: 'Backspace', exact: true });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+
+  await one.press('Enter');
+  await expect(input).toHaveValue('1');
+  await expect(one).toBeFocused();
+  await page.keyboard.press('5');
+  await expect(input).toHaveValue('1');
+  await expect(one).toBeFocused();
+
+  await zero.press('Enter');
+  await expect(input).toHaveValue('10');
+  await expect(zero).toBeFocused();
+
+  await backspace.press('Enter');
+  await expect(input).toHaveValue('1');
+  await expect(backspace).toBeFocused();
+  await expect(capture.getByRole('status')).toHaveText('');
+
+  await page.keyboard.press('m');
+  // A mistaken Mark is an IndexedDB write. Keep polling until one would have landed.
+  const deadline = Date.now() + 300;
+  await expect.poll(async () => {
+    const rows = await queuedPayloads(page);
+    if (rows.length !== 0) return 'extra';
+    return Date.now() < deadline ? 'waiting' : 'stable';
+  }).toBe('stable');
+  await expect(input).toHaveValue('1');
+  await expect(backspace).toBeFocused();
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveCount(0);
 });
