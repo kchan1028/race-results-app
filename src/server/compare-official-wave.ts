@@ -40,7 +40,7 @@ export function loadAndCompareOfficialWave(raceId: string, snapshotSeq: number, 
         snapshotSeq, createdAfterOfficialLoad: snapshot.createdAfterOfficialLoad,
         crossingsToFix: 0, lapConfirmation: 'current', deviceEvidence: snapshot.deviceEvidence,
         capturedFinishRows: finishers.length + unresolvedSprintRows,
-        capturedFinisherBibs: crossings.flatMap((row) => row.bib === null ? [] : [row.bib]),
+        capturedFinisherBibs: finishers.map(({ bib }) => bib),
         unresolvedSprintRows, unmeasuredRows: finishers.filter((row) => row.elapsedMs === null).length,
         results: results.map((row) => ({
           ...row,
