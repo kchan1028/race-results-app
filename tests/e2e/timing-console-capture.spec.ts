@@ -83,7 +83,7 @@ test('offline captures survive reopening and sync once after a lost reply @smoke
   await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
   await expect(page.getByText('2 waiting to sync')).toBeVisible();
   await expect(bib).toBeFocused();
-  await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
   expect(attempts).toHaveLength(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await context.setOffline(false);
@@ -112,7 +112,7 @@ test('a capture while online is sent once and leaves the queue empty @smoke', as
   await expect(capture.getByRole('status')).toHaveText('Bib 42 saved on this device.');
   await expect.poll(() => attempts.length).toBe(1);
   await expect(page.getByText('0 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Retry sync' })).toHaveCount(0);
   await expect(page.getByText('Offline. Captures stay on this device.')).toHaveCount(0);
   expect(await queuedPayloads(page)).toEqual([]);
@@ -135,7 +135,7 @@ test('retry sync resends the same capture and clears it on screen', async ({ pag
   await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
   await expect(page.getByText('Offline. Captures stay on this device.')).toBeVisible();
   await expect(page.getByText('1 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveText(['Unknown rider']);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Unknown rider']);
   expect(attempts).toHaveLength(0);
 
   await context.setOffline(false);
@@ -148,7 +148,7 @@ test('retry sync resends the same capture and clears it on screen', async ({ pag
 
   await retry.click();
   await expect(page.getByText('0 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveCount(0);
   await expect(retry).toHaveCount(0);
   await expect(page.getByText('Timing sync paused.')).toHaveCount(0);
   expect(attempts).toHaveLength(2);
@@ -214,7 +214,7 @@ test('a capture before the device window starts stays out of the queue', async (
     'This device window hasn’t started. Check the device clock and try again.',
   );
   await expect(page.getByText('0 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveCount(0);
   expect(await queuedPayloads(page)).toEqual([]);
 });
 
@@ -252,7 +252,7 @@ test('an invalid bib cannot be recorded, and the phone targets stay easy to tap'
   await unknown.click();
   await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
   await expect(page.getByText('2 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 2147483647']);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 2147483647']);
 });
 
 test('only the eight newest queued crossings are listed', async ({ page }) => {
@@ -268,7 +268,7 @@ test('only the eight newest queued crossings are listed', async ({ page }) => {
     await expect(capture.getByRole('status')).toHaveText(`Bib ${number} saved on this device.`);
   }
   await expect(page.getByText('9 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveText(
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(
     ['Bib 9', 'Bib 8', 'Bib 7', 'Bib 6', 'Bib 5', 'Bib 4', 'Bib 3', 'Bib 2'],
   );
 });
@@ -290,11 +290,11 @@ test('a queued crossing stays on its own wave', async ({ page }) => {
   await page.goto('/time/other-wave');
   await expect(page.getByRole('heading', { level: 1, name: 'Senior wave' })).toBeVisible();
   await expect(page.getByText('0 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveCount(0);
 
   await page.goto('/time/fixture-wave');
   await expect(page.getByText('1 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveText(['Bib 5']);
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Bib 5']);
 });
 
 test('no assignment, a failed load, or another wave’s address does not open the capture form', async ({ page }) => {
@@ -323,4 +323,42 @@ test('no assignment, a failed load, or another wave’s address does not open th
   await expect(page.getByRole('heading', { level: 1, name: 'Timing console' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Fixture Criterium · Junior wave' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
+});
+
+test('a refused sprint correction stays visible and later corrections can sync @smoke', async ({ page, context }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  const writes: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/crossings?*', (route) => {
+    const row = route.request().postDataJSON();
+    writes.push(row);
+    if (row.unresolved_sprint && row.crossing_id === writes[0].crossing_id) {
+      return route.fulfill({ status: 400, json: { code: 'P0010', message: 'Correction refused' } });
+    }
+    return route.fulfill({ status: 201 });
+  });
+  await page.goto('/time/fixture-wave');
+  const mark = page.getByRole('button', { name: 'Unknown rider' });
+  await mark.click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await mark.click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Mark crossing 1 as unresolved sprint' }).click();
+  await expect(page.getByText('1 waiting to sync')).toBeVisible();
+  await page.getByRole('button', { name: 'Mark crossing 2 as unresolved sprint' }).click();
+  await expect(page.getByText('2 waiting to sync')).toBeVisible();
+  expect(writes).toHaveLength(2);
+
+  await context.setOffline(false);
+  await expect(page.getByText('Sprint correction refused. Ask the official to review this crossing.')).toBeVisible();
+  await expect(page.getByText('Unresolved sprint', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  expect(writes.slice(2)).toMatchObject(writes.slice(0, 2).map((original) => ({
+    crossing_id: original.crossing_id, crossed_at_ms: original.crossed_at_ms, version: 2, unresolved_sprint: true,
+  })));
+  expect(writes.slice(2).every((revision) => !Object.hasOwn(revision, 'device_seq'))).toBe(true);
 });

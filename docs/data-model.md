@@ -86,7 +86,7 @@ The [crossing migration](../supabase/migrations/20261201140000_crossing_history.
 
 The planned results engine will select the latest version of each crossing and include it only if accepted and active. The database stores placement references for unmeasured crossings. The [crossing order](../src/shared/engine/crossing-order.ts) places each one just before its measured anchor.
 
-The [sprint migration](../supabase/migrations/20261203113000_crossing_unresolved_sprint.sql) adds the flag, and the [timing sender](../src/client/outbox/supabase.ts) maps `unresolvedSprint` from queued corrections to the database column. The console action and signed-in sync are Planned.
+The [sprint migration](../supabase/migrations/20261203113000_crossing_unresolved_sprint.sql) adds the flag, and the [timing sender](../src/client/outbox/supabase.ts) maps `unresolvedSprint` from queued corrections to the database column. Timers can mark a crossing from the device that recorded it. The [write boundary](../supabase/migrations/20261205102000_unresolved_sprint_write_boundary.sql) keeps the original measured time and refuses corrections made on or after the first freeze. Refused corrections stay visible on the device while the queue sends later writes.
 
 ### Crossing device sequence
 

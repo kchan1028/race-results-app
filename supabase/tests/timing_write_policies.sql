@@ -342,4 +342,59 @@ begin
 end
 $$;
 
+do $$
+declare
+  wave uuid := current_setting('fixture.wave')::uuid;
+  timer uuid := current_setting('fixture.timer')::uuid;
+  phone uuid := current_setting('fixture.phone')::uuid;
+  first_crossing uuid := gen_random_uuid();
+  second_crossing uuid := gen_random_uuid();
+begin
+  insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+  values
+    (first_crossing, 1, gen_random_uuid(), wave, 1000, 1000, 50, 'manual', 'accepted', phone, timer),
+    (second_crossing, 1, gen_random_uuid(), wave, 1500, 1500, 50, 'manual', 'accepted', phone, timer);
+  insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+  values (wave, 1, 500, 'radio', timer);
+  insert into public.result_snapshots (race_id, seq, frozen_by, frozen_at_ms, engine_version,
+    gun_time_version, crossings_watermark, rulings_watermark, created_after_official_load, device_evidence)
+  values (wave, 1, timer, 2000, 'fixture', 1, '{}', '{}', false, '[]');
+  perform set_config('fixture.first_crossing', first_crossing::text, true);
+  perform set_config('fixture.second_crossing', second_crossing::text, true);
+end
+$$;
+
+set local role authenticated;
+
+do $$
+declare
+  wave uuid := current_setting('fixture.wave')::uuid;
+  timer uuid := current_setting('fixture.timer')::uuid;
+  phone uuid := current_setting('fixture.phone')::uuid;
+  first_crossing uuid := current_setting('fixture.first_crossing')::uuid;
+  second_crossing uuid := current_setting('fixture.second_crossing')::uuid;
+  correction uuid := gen_random_uuid();
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', timer, 'role', 'authenticated')::text, true);
+  insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, unresolved_sprint)
+  values (first_crossing, 2, correction, wave, 2049, 1000, 50, 'manual', 'accepted', phone, timer, true);
+
+  insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, unresolved_sprint)
+  values (first_crossing, 2, correction, wave, 2049, 1000, 50, 'manual', 'accepted', phone, timer, true)
+  on conflict (client_id, race_id, device_id, operator_id) do nothing;
+
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, unresolved_sprint)
+    values (second_crossing, 2, gen_random_uuid(), wave, 2050, 1500, 50, 'manual', 'accepted', phone, timer, true);
+    raise exception 'A timer revised a crossing after the freeze';
+  exception when sqlstate 'P0010' then null;
+  end;
+end
+$$;
+reset role;
+
 rollback;
