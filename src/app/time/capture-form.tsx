@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { openTimingOutbox, type PendingTimingWrite } from '../../client/outbox';
 import styles from './capture-form.module.css';
 
+const keypadDigits = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
 type UnknownRows = Awaited<ReturnType<Awaited<ReturnType<typeof openTimingOutbox>>['ownUnknownCaptures']>>;
 
 type CaptureContext = {
@@ -148,14 +150,28 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
         if (validBib) void capture(riderBib);
       }}>
         <label htmlFor="capture-bib">Bib number</label>
-        <input id="capture-bib" ref={input} inputMode="numeric" value={bib}
-          onChange={(event) => setBib(event.target.value)} autoComplete="off" />
-        <div className={styles.actions}>
+        <input id="capture-bib" ref={input} inputMode="none" value={bib}
+          onChange={(event) => setBib(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key.toLowerCase() !== 'm' || event.ctrlKey || event.metaKey || event.altKey
+              || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!event.repeat) void capture(null);
+          }}
+          autoComplete="off" />
+        <div className={styles.keypad} role="group" aria-label="Bib keypad">
+          {keypadDigits.map((digit) => (
+            <button key={digit} className="secondary" type="button" disabled={busy}
+              onClick={() => setBib((current) => current + digit)}>{digit}</button>
+          ))}
+          <button className="secondary" type="button" disabled={busy || !bib}
+            onClick={() => setBib((current) => current.slice(0, -1))}>Backspace</button>
+          <button className="secondary" type="button" disabled={busy}
+            onClick={() => setBib((current) => current + '0')}>0</button>
           <button type="submit" disabled={busy || !crossings || !validBib}>Record bib</button>
-          <button type="button" disabled={busy || !crossings} onClick={() => void capture(null)}>
-            Unknown rider
-          </button>
         </div>
+        <button type="button" aria-keyshortcuts="M" disabled={busy || !crossings}
+          onClick={() => void capture(null)}>Unknown rider</button>
       </form>
       <p role="status">{message}</p>
       {unknowns.length > 0 && (

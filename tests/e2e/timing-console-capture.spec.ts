@@ -417,3 +417,47 @@ test('a sprint correction the server did not refuse stays queued for retry', asy
   await expect(page.getByText('1 waiting to sync')).toBeVisible();
   await expect(page.getByText('Sprint correction refused. Ask the official to review this crossing.')).toHaveCount(0);
 });
+
+test.describe('touch keypad', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 700 } });
+
+  test('edits a bib by touch and records it offline, then marks with a physical key @smoke', async ({ page, context }) => {
+    await signInTimer(page);
+    await stubTiming(page, [juniorWave], Date.now());
+    await page.goto('/time/fixture-wave');
+    await expect(page.getByText('0 waiting to sync')).toBeVisible();
+    await context.setOffline(true);
+
+    const capture = page.getByRole('region', { name: 'Record a crossing' });
+    const input = capture.getByRole('textbox', { name: 'Bib number' });
+    const keypad = capture.getByRole('group', { name: 'Bib keypad' });
+    const backspace = keypad.getByRole('button', { name: 'Backspace', exact: true });
+    const record = keypad.getByRole('button', { name: 'Record bib' });
+    await expect(keypad.getByRole('button')).toHaveCount(12);
+    await expect(backspace).toBeDisabled();
+    await expect(record).toBeDisabled();
+    for (const key of await keypad.getByRole('button').all()) {
+      const target = await key.boundingBox();
+      expect(target?.height).toBeGreaterThanOrEqual(56);
+      expect(target?.width).toBeGreaterThanOrEqual(56);
+    }
+    for (const digit of ['1', '0', '9']) {
+      await keypad.getByRole('button', { name: digit, exact: true }).tap();
+    }
+    await backspace.tap();
+    await keypad.getByRole('button', { name: '1', exact: true }).tap();
+    await expect(input).toHaveValue('101');
+    await expect(page.getByText('0 waiting to sync')).toBeVisible();
+    await record.tap();
+
+    await expect(capture.getByRole('status')).toHaveText('Bib 101 saved on this device.');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+    await input.press('m');
+    await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
+    await expect(page.getByText('2 waiting to sync')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem'))
+      .toHaveText(['Unknown rider', 'Bib 101']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+});
