@@ -1,4 +1,5 @@
 // @covers src/app/time/**/review/official-results-panel.tsx
+// @covers src/app/time/**/review/freeze-panel.tsx
 import { expect, test } from '@playwright/test';
 
 test('an official previews tab-separated results and retries the same comparison load', async ({ page }) => {
@@ -54,4 +55,95 @@ test('an official previews tab-separated results and retries the same comparison
   expect(loadIds[0]).toMatch(/^[0-9a-f-]{36}$/i);
   expect(loadIds[0]).toBe(loadIds[1]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+async function openSnapshot(page: import('@playwright/test').Page) {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-official', aud: 'authenticated' },
+  })));
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.fulfill({
+    json: [{ discipline: 'criterium', gun_time_ms: 1000, lap_confirmation: 'current',
+      device_evidence: [], wave_bibs: [101, 102], crossings: [] }],
+  }));
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({
+    json: new URL(route.request().url()).searchParams.has('snapshot')
+      ? { status: 'replayed', results: [], snapshotSeq: 1 }
+      : { status: 'preview', results: [], readiness: { freezeBlockers: ['rider_results'] }, snapshotSeq: 1 },
+  }));
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByRole('heading', { name: 'Compare official results' })).toBeHidden();
+  await page.getByRole('button', { name: 'Open snapshot 1' }).click();
+  return page.getByLabel('Official results for snapshot 1');
+}
+
+test('@smoke an opened snapshot shows a refused comparison verdict with counts and explained differences', async ({ page }) => {
+  await page.route('**/api/waves/fixture-wave/official-results', (route) => route.fulfill({ status: 201, json: {
+    status: 'compared', report: {
+      verdict: 'REFUSED', reason: 'finish-coverage',
+      counts: { capturedFinishers: 1, officialFinishers: 2, uncertainRows: 0 },
+      explained: [{ bib: 101, field: 'place', reason: 'Protest correction' }],
+    },
+  } }));
+  const input = await openSnapshot(page);
+  await expect(page.getByRole('heading', { name: 'Compare official results' })).toBeVisible();
+
+  await input.fill('101\tOK\t1\t\t\tbunch\t1500\tyes\n102\tOK\t2');
+  await page.getByRole('button', { name: 'Preview official rows' }).click();
+  await expect(page.getByRole('list', { name: 'Official rows to compare' }).getByRole('listitem')).toHaveText([
+    'Bib 101 · OK · Place 1 · Bunch finish · Group elapsed 1500 ms · Place corrected after protest',
+    'Bib 102 · OK · Place 2',
+  ]);
+  await page.getByRole('button', { name: 'Load and compare' }).click();
+  await expect(page.getByRole('heading', { name: 'Verdict REFUSED' })).toBeVisible();
+  await expect(page.getByText('The wave did not meet the finish coverage or uncertainty threshold.')).toBeVisible();
+  await expect(page.getByText('1 of 2 official finishers captured')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Explained differences' })).toHaveText('Bib 101 · Protest correction');
+  await expect(page.getByRole('button', { name: 'Load and compare' })).toBeHidden();
+
+  await input.fill('101\tOK');
+  await expect(page.getByRole('heading', { name: /Verdict/ })).toBeHidden();
+});
+
+test('an official sees row errors for bad statuses, finishes, protest flags and numbers', async ({ page }) => {
+  const input = await openSnapshot(page);
+  const preview = page.getByRole('button', { name: 'Preview official rows' });
+  const cases: [string, string][] = [
+    ['', 'Enter at least one official row.'],
+    ['101\tFINISHED', 'Row 1. Check the columns and status.'],
+    ['101\tOK\n102\tOK\t1\t0\t2000\tsprint', 'Row 2. Enter solo or bunch for finish.'],
+    ['101\tOK\t1\t0\t2000\tsolo\t\tno', 'Row 1. Enter yes for an official protest correction.'],
+    ['101\tOK\t1.5', 'Row 1. Enter whole numbers in the numeric columns.'],
+    ['101\tOK\t0', 'Row 1. Enter whole numbers in the numeric columns.'],
+    ['101\tOK\t1\t0\t2000\tsolo\t\tyes\textra', 'Row 1. Check the columns and status.'],
+  ];
+  for (const [rows, error] of cases) {
+    await input.fill(rows);
+    await preview.click();
+    await expect(page.getByText(error)).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Official rows to compare' })).toBeHidden();
+  }
+});
+
+test('editing reviewed rows starts a new load and a rejected load explains what to check', async ({ page }) => {
+  const loads: { loadId: string; rows: { bib: number }[] }[] = [];
+  await page.route('**/api/waves/fixture-wave/official-results', (route) => {
+    loads.push(route.request().postDataJSON());
+    return route.fulfill({ status: 409, json: { status: 'rejected' } });
+  });
+  const input = await openSnapshot(page);
+  await input.fill('101\tOK\t1');
+  await page.getByRole('button', { name: 'Preview official rows' }).click();
+  await page.getByRole('button', { name: 'Load and compare' }).click();
+  await expect(page.getByText('Couldn’t compare these rows. Check the selected snapshot and the official results.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Verdict/ })).toBeHidden();
+
+  await input.fill('101\tOK\t1\n102\tDNS');
+  await expect(page.getByRole('button', { name: 'Load and compare' })).toBeHidden();
+  await page.getByRole('button', { name: 'Preview official rows' }).click();
+  await page.getByRole('button', { name: 'Load and compare' }).click();
+  await expect.poll(() => loads.length).toBe(2);
+  expect(loads[1].rows.map((row) => row.bib)).toEqual([101, 102]);
+  expect(loads[1].loadId).not.toBe(loads[0].loadId);
 });
