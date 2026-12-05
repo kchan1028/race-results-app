@@ -1,0 +1,151 @@
+// @covers src/app/time/**/review/**
+import { expect, test } from '@playwright/test';
+
+test('an official reviews the current input and replays the frozen synthetic finish @smoke', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'fixture-official', aud: 'authenticated' },
+  })));
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.fulfill({
+    json: [{ discipline: 'criterium', gun_time_ms: 1000, lap_confirmation: 'current',
+      device_evidence: [], wave_bibs: [101, 102, 103], crossings: [] }],
+  }));
+  const order = [101, 102, 103];
+  const results = order.map((bib, i) => ({
+    bib, place: i + 1, status: 'OK', elapsedMs: i === 1 ? null : (i + 2) * 1_000,
+  }));
+  const revision = 'a'.repeat(64);
+  let snapshots = 0;
+  let replays = 0;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    expect(route.request().headers().authorization).toBe('Bearer fixture-access-token');
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ reviewedInput: revision });
+      snapshots += 1;
+      return route.fulfill({ status: 201, json: { status: 'frozen', snapshotSeq: snapshots, deviceEvidenceComplete: false, results } });
+    }
+
+    if (new URL(route.request().url()).searchParams.get('snapshot') === '1') {
+      replays += 1;
+      return route.fulfill({ json: { status: 'replayed', snapshotSeq: 1, results } });
+    }
+    return route.fulfill({ json: {
+      status: 'preview', revision, results, snapshotSeq: snapshots,
+      readiness: { freezeBlockers: ['rider_results'] },
+    } });
+  });
+
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByRole('list', { name: 'Results to review' }).getByRole('listitem')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+
+  const expected = ['Place 1 · Bib 101 · 2.000 s', 'Place 2 · Bib 102 · No measured time', 'Place 3 · Bib 103 · 4.000 s'];
+  await expect(page.getByText('Snapshot 1 saved. Device evidence is incomplete.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Frozen results' }).getByRole('listitem')).toHaveText(expected);
+
+  expect(replays).toBe(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await page.getByRole('button', { name: 'Open snapshot 1' }).click();
+  await expect(page.getByRole('list', { name: 'Frozen results' }).getByRole('listitem')).toHaveText(expected);
+  expect(snapshots).toBe(1);
+  expect(replays).toBe(1);
+});
+
+async function signedInReview(page: import('@playwright/test').Page) {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'fixture-official', aud: 'authenticated' },
+  })));
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.fulfill({
+    json: [{ discipline: 'criterium', gun_time_ms: 1000, lap_confirmation: 'current',
+      device_evidence: [], wave_bibs: [101, 102], crossings: [] }],
+  }));
+}
+
+const twoRiders = [
+  { bib: 101, place: 1, status: 'OK', elapsedMs: 2_000 },
+  { bib: 102, place: null, status: 'DNF', elapsedMs: null },
+];
+
+test('freeze blockers are listed and the freeze button stays hidden until they clear @smoke', async ({ page }) => {
+  await signedInReview(page);
+  let posts = 0;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    if (route.request().method() === 'POST') posts += 1;
+    return route.fulfill({ json: {
+      status: 'preview', revision: 'b'.repeat(64), results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: ['gun_time', 'lap_confirmation', 'rider_results', 'custom_check'] },
+    } });
+  });
+
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByRole('list', { name: 'Freeze blockers' }).getByRole('listitem')).toHaveText([
+    'Record the actual gun time.', 'Confirm the lap exceptions.', 'custom_check',
+  ]);
+  await expect(page.getByRole('list', { name: 'Results to review' }).getByRole('listitem'))
+    .toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNF · Bib 102']);
+  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Open snapshot/ })).toHaveCount(0);
+  expect(posts).toBe(0);
+});
+
+test('a wave that changed after review clears the preview and asks for a fresh review', async ({ page }) => {
+  await signedInReview(page);
+  const revision = 'c'.repeat(64);
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ reviewedInput: revision });
+      return route.fulfill({ status: 409, json: { status: 'changed' } });
+    }
+    return route.fulfill({ json: {
+      status: 'preview', revision, results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+  await expect(page.getByText('The wave changed. Review the current results before freezing.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Results to review' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Frozen results' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toHaveCount(0);
+});
+
+test('blocked, unknown and failed freeze responses show a message and freeze nothing', async ({ page }) => {
+  await signedInReview(page);
+  const replies: Array<'blocked' | 'error' | 'abort'> = ['blocked', 'error', 'abort'];
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: {
+        status: 'preview', revision: 'd'.repeat(64), results: twoRiders, snapshotSeq: 0,
+        readiness: { freezeBlockers: [] },
+      } });
+    }
+    const reply = replies.shift();
+    if (reply === 'abort') return route.abort();
+    if (reply === 'blocked') return route.fulfill({ status: 409, json: { status: 'blocked' } });
+    return route.fulfill({ status: 500, json: { error: 'boom' } });
+  });
+
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Review results' }).click();
+  const freeze = page.getByRole('button', { name: 'Confirm reviewed results and freeze' });
+
+  await freeze.click();
+  await expect(page.getByText('Complete the wrap-up checks before freezing.')).toBeVisible();
+  await freeze.click();
+  await expect(page.getByText('Couldn’t load the freeze results. Check the wave and try again.')).toBeVisible();
+  await freeze.click();
+  await expect(page.getByText('Couldn’t confirm the request. Review the current results before trying again.')).toBeVisible();
+
+  await expect(page.getByRole('list', { name: 'Frozen results' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Review results' })).toBeEnabled();
+});

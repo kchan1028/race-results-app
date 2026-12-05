@@ -12,6 +12,7 @@ src/app/api/waves/**/official-results/route.ts=tests/e2e/freeze-endpoint.spec.ts
 src/app/globals.css=tests/e2e/staff-sign-in.spec.ts
 src/app/page.tsx=tests/e2e/staff-sign-in.spec.ts
 src/app/sign-in/**=tests/e2e/staff-sign-in.spec.ts
+src/app/time/**/review/**=tests/e2e/official-freeze-panel.spec.ts
 src/app/time/**/review/**=tests/e2e/timing-official-review.spec.ts
 src/app/time/**=tests/e2e/timing-console-capture.spec.ts
 src/app/time/capture-form.tsx=tests/e2e/timing-end-wave.spec.ts

@@ -6,6 +6,7 @@ import { browserSupabase } from '../../../../client/supabase';
 import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
 import styles from './wave-review.module.css';
+import { FreezePanel } from './freeze-panel';
 
 type ReviewInput = {
   discipline: 'road' | 'criterium';
@@ -68,7 +69,10 @@ export function WaveReview({ raceId }: { raceId: string }) {
         : operator === null ? <p><Link href="/sign-in">Sign in to review a wave</Link></p>
         : wave === undefined ? <p role="status">Loading wave review…</p>
         : wave === null ? <p>Couldn’t open this wave for review. Check your event assignment and connection.</p>
-        : <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={() => setRefresh((value) => value + 1)} />}
+        : <>
+            <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={() => setRefresh((value) => value + 1)} />
+            <FreezePanel key={`${operator}:${raceId}:${refresh}`} raceId={raceId} />
+          </>}
     </main>
   );
 }
