@@ -33,6 +33,7 @@ test('a starter’s tap uses the calibrated clock and retries the same timestamp
   await expect(record).toBeDisabled();
   await expect(page.getByRole('status')).toHaveText('Gun time already saved.');
   await select.selectOption('wave-a');
+  await expect(select).toHaveAccessibleDescription('Fixture Omnium · Wave A · 2030-04-07');
   await expect(record).toBeEnabled();
   expect((await record.boundingBox())?.height).toBeGreaterThanOrEqual(56);
   await page.clock.setFixedTime(now + 2500);

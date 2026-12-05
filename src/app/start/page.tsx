@@ -96,7 +96,7 @@ function StarterControls({ client }: { client: NonNullable<ReturnType<typeof bro
   return (
     <div className={`stack ${styles.controls}`}>
       <label htmlFor="starter-wave">Wave</label>
-      <select id="starter-wave" value={selected} disabled={!!capture}
+      <select id="starter-wave" value={selected} disabled={!!capture} aria-describedby={wave ? 'selected-wave' : undefined}
         onChange={(event) => { setSelected(event.target.value); setStatus(''); }}
       >
         <option value="" disabled>Select a wave</option>
@@ -106,6 +106,7 @@ function StarterControls({ client }: { client: NonNullable<ReturnType<typeof bro
           </option>
         ))}
       </select>
+      {wave && <p id="selected-wave" className="hint">{wave.event_name} · {wave.wave_name} · {wave.event_date}</p>}
       <button type="button" disabled={saving || !wave || wave.started} onClick={() => void save()}>
         {saving ? 'Saving…' : capture ? 'Retry saving gun time' : 'Record gun time'}
       </button>
