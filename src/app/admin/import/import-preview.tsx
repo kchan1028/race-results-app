@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { previewRegistrations, type ImportedEntry, type ImportProblem } from '../../../shared/import/registrations';
 
 type Preview = { fileName: string; entries: ImportedEntry[]; problems: ImportProblem[] };
@@ -10,6 +10,9 @@ export function ImportPreview() {
   const [error, setError] = useState<string | null>(null);
   // Reads can finish out of order; only the latest selection may update the screen.
   const selection = useRef(0);
+  // The chooser stays disabled until the page's script is running, so no early choice is lost.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -35,7 +38,7 @@ export function ImportPreview() {
   return (
     <div className="stack wide">
       <label htmlFor="registrations">Registration CSV</label>
-      <input id="registrations" type="file" accept=".csv,text/csv" onChange={(event) => void onFile(event)} />
+      <input id="registrations" type="file" accept=".csv,text/csv" disabled={!ready} onChange={(event) => void onFile(event)} />
 
       {error && <p className="error" role="alert"><strong>Error:</strong> {error}</p>}
 

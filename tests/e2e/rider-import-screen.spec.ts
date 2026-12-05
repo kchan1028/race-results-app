@@ -11,6 +11,7 @@ const bikeRegExport = [
 ].join('\n') + '\n';
 
 async function choose(page: Page, name: string, text: string) {
+  await expect(page.getByLabel('Registration CSV')).toBeEnabled();
   await page.getByLabel('Registration CSV').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 }
 
