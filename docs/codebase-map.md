@@ -15,8 +15,10 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Area | Start here | Shared rules | Tests |
 |---|---|---|---|
 | Freeze transaction | [Server database client](../src/server/freeze-database.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | Disposable Postgres transaction check |
+| Device finish controls | [End Wave control](../src/app/time/end-wave-control.tsx) | [Device finish evidence](data-model.md#device-finish-evidence) | [Browser test](../tests/e2e/timing-end-wave.spec.ts) |
 | Offline timing reload | [Timing page cache](../public/timing-offline.js) | [Local rehearsal](runbooks/local-setup.md#offline-timing-reload-check) | [Production check](../tests/rehearsal/timing-offline-reload.spec.ts) |
 | Timing outbox | [Browser storage](../src/client/outbox/index.ts) | [Offline and sync requirements](../product.md#quality-requirements) | [Storage browser tests](../tests/e2e/timing-outbox.spec.ts) |
+| Official timing review screen | [Wave review](../src/app/time/[raceId]/review/wave-review.tsx) | [Wrap-up requirements](../product.md#timing-console-p0) | [Review browser test](../tests/e2e/timing-official-review.spec.ts) |
 | Freeze endpoint | [Route](../src/app/api/waves/[raceId]/freeze/route.ts) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [SQL access tests](../supabase/tests/freeze_server_access.sql) |
 | Timing console capture | [Timing console](../src/app/time/timing-console.tsx) | [Timing console requirements](../product.md#timing-console-p0) | [Offline capture browser test](../tests/e2e/timing-console-capture.spec.ts) |
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
@@ -50,8 +52,10 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Official wave review | [Official review query](../supabase/migrations/20261204133000_official_wave_review.sql) | [Wave wrap-up evidence](data-model.md#wave-wrap-up-evidence) | [SQL tests](../supabase/tests/race_confirmations.sql) |
 | Frozen result snapshots | [Snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [SQL tests](../supabase/tests/result_snapshots.sql) |
 | Freeze scoring inputs | [Private input query](../supabase/migrations/20261204135000_read_freeze_inputs.sql) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [SQL tests](../supabase/tests/race_confirmations.sql) |
+| Criterium freeze panel | [Freeze screen](../src/app/time/[raceId]/review/freeze-panel.tsx) | [Freeze decision](decisions/0003-freeze-shadow-results-on-server.md) | [Browser test](../tests/e2e/official-freeze-panel.spec.ts) |
 | Wave wrap-up evidence | [Private query](../supabase/migrations/20261203110000_wave_wrap_up_evidence.sql) | [Data model](data-model.md#wave-wrap-up-evidence) | [SQL tests](../supabase/tests/race_confirmations.sql) |
 | Official comparison loads | [Load migration](../supabase/migrations/20261204135500_official_result_loads.sql) | [Official comparison data](data-model.md#official-comparison-rows) | [SQL tests](../supabase/tests/official_result_loads.sql) |
+| Official comparison route | [Official results endpoint](../src/app/api/waves/[raceId]/official-results/route.ts) | [Official comparison data](data-model.md#official-comparison-rows) | [Endpoint test](../tests/e2e/freeze-endpoint.spec.ts) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |
 | Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |

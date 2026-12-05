@@ -90,9 +90,15 @@ The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) c
 
 The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device finish state survives acknowledgment and that resumed timing queues one Resume event ahead of the next crossing. An older local database retains its pending finish and capture sequence.
 
+### Official timing review
+
+The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order.
+
 ### Timing console capture
 
 The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. A production-build [offline reload spec](../../tests/rehearsal/timing-offline-reload.spec.ts) opens an assigned wave while connected, then reloads and records another capture offline. It checks that capture stays available when assignment requests fail after reconnect and after a reload. A different timer cannot reopen the cached assignment.
+
+The [End Wave browser test](../../tests/e2e/timing-end-wave.spec.ts) checks that a short press cancels, holding with a pointer or keyboard saves a report, the display confirms when the report syncs, and a new capture or explicit reopen queues Resume.
 
 ### Automated timing rehearsal
 
@@ -179,8 +185,14 @@ Individual results stay in the pull request or a linked report. Every pull reque
 
 ## Freeze transaction
 
-The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
+The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse. It also checks that losing a checked-out connection between queries leaves the next freeze able to commit.
 
 The freeze access SQL test verifies that API accounts cannot execute private freeze functions and that the server role lacks direct table access. The endpoint rehearsal checks authentication, stale review, snapshot replay after a live roster edit, and a missing device report.
 
 The [criterium comparison tests](../../tests/unit/criterium-comparison.test.mjs) exercise the 90% coverage floor, strict 10% uncertainty ceiling, device evidence, one-second time tolerance, and the reasons that exclude a result from comparison.
+
+The endpoint test checks that only the assigned official can load rows, a retry stores one load, and missing device evidence returns UNVERIFIED. A disposable comparison rehearsal freezes 12 synthetic finishers, loads the official rows, and checks PASS, a greater-than-one-second solo-time FAIL, an idempotent retry, and a later snapshot’s post-load marker.
+
+The [freeze panel test](../../tests/e2e/official-freeze-panel.spec.ts) confirms the reviewed revision, shows the saved result from the response, and reopens the snapshot after reload. It checks the incomplete-device-evidence message.
+
+The [comparison panel test](../../tests/e2e/official-comparison-panel.spec.ts) checks the scoring fields in the preview, duplicate-bib feedback, and reuse of the same load ID when the official previews again after a lost reply.

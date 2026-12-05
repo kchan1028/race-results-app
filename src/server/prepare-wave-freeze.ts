@@ -79,29 +79,37 @@ type Replay = Pick<Inputs, 'raceId' | 'lapCount' | 'scoringRoster' | 'devices' |
   gunTimeMs: number;
   engineVersion: string;
   snapshotSeq: number;
+  preselected: boolean;
+  createdAfterOfficialLoad: boolean;
+  confirmedLaps: boolean;
 };
+
+type FreezeDatabase = Parameters<Parameters<typeof withFreezeTransaction>[0]>[0];
+
+export async function readWaveFreeze(tx: FreezeDatabase, raceId: string, seq: number, officialId: string) {
+  const read = await tx.query<{ snapshot: Replay | null }>(
+    'select timing_private.replay_frozen_wave($1, $2, $3) as snapshot', [raceId, seq, officialId],
+  );
+  const snapshot = read.rows[0].snapshot;
+  if (!snapshot) return { status: 'missing-snapshot' } as const;
+  if (snapshot.engineVersion !== engineVersion || !snapshot.lapCount || !Array.isArray(snapshot.devices)) {
+    return { status: 'unsupported' } as const;
+  }
+  const crossings = scoringCrossingsInDeviceWindows(raceId, snapshot.crossings, snapshot.devices);
+  const results = computeCriteriumResults({
+    roster: snapshot.scoringRoster, crossings, rulings: snapshot.rulings,
+    lapCount: snapshot.lapCount, gunTimeMs: snapshot.gunTimeMs,
+  });
+  return { status: 'replayed', snapshot, results, crossings } as const;
+}
 
 export async function replayWaveFreeze(raceId: string, seq: number, officialId: string) {
   return withFreezeTransaction(async (tx) => {
-    const read = await tx.query<{ snapshot: Replay | null }>(
-      'select timing_private.replay_frozen_wave($1, $2, $3) as snapshot', [raceId, seq, officialId],
-    );
-    const snapshot = read.rows[0].snapshot;
-    if (!snapshot) return { status: 'missing-snapshot' } as const;
-    if (snapshot.engineVersion !== engineVersion || !snapshot.lapCount || !Array.isArray(snapshot.devices)) {
-      return { status: 'unsupported' } as const;
-    }
-    const crossings = scoringCrossingsInDeviceWindows(raceId, snapshot.crossings, snapshot.devices);
-    const results = computeCriteriumResults({
-      roster: snapshot.scoringRoster,
-      crossings,
-      rulings: snapshot.rulings,
-      lapCount: snapshot.lapCount,
-      gunTimeMs: snapshot.gunTimeMs,
-    });
+    const result = await readWaveFreeze(tx, raceId, seq, officialId);
+    if (result.status !== 'replayed') return result;
     return {
-      status: 'replayed', results, snapshotSeq: snapshot.snapshotSeq,
-      deviceEvidence: snapshot.deviceEvidence,
+      status: result.status, results: result.results, snapshotSeq: result.snapshot.snapshotSeq,
+      deviceEvidence: result.snapshot.deviceEvidence,
     } as const;
   });
 }
