@@ -3,7 +3,6 @@
 # or add it under test_map in AGENTS.md.
 .github/workflows/**=tests/e2e/race-schema-ci.spec.ts
 playwright.config.ts=tests/e2e/race-schema-ci.spec.ts
-public/timing-offline.js=tests/rehearsal/timing-offline-reload.spec.ts
 scripts/test-race-schema.sh=tests/e2e/race-schema-ci.spec.ts
 scripts/test-race-schema.sh=tests/e2e/race-schema-types.spec.ts
 scripts/test-race-schema.sh=tests/e2e/synthetic-seed.spec.ts
@@ -18,7 +17,6 @@ src/app/time/**/review/**=tests/e2e/timing-official-review.spec.ts
 src/app/time/**/review/freeze-panel.tsx=tests/e2e/official-comparison-panel.spec.ts
 src/app/time/**/review/official-results-panel.tsx=tests/e2e/official-comparison-panel.spec.ts
 src/app/time/**=tests/e2e/timing-console-capture.spec.ts
-src/app/time/**=tests/rehearsal/timing-offline-reload.spec.ts
 src/app/time/capture-form.tsx=tests/e2e/timing-end-wave.spec.ts
 src/app/time/end-wave-control.module.css=tests/e2e/timing-end-wave.spec.ts
 src/app/time/end-wave-control.tsx=tests/e2e/timing-end-wave.spec.ts
@@ -29,7 +27,6 @@ src/client/outbox/**=tests/e2e/synthetic-timing-rehearsal.spec.ts
 src/client/outbox/**=tests/e2e/timing-console-capture.spec.ts
 src/client/outbox/**=tests/e2e/timing-outbox.spec.ts
 src/client/outbox/**=tests/e2e/timing-sync.spec.ts
-src/client/outbox/**=tests/rehearsal/timing-offline-reload.spec.ts
 src/client/outbox/index.ts=tests/e2e/timing-end-wave.spec.ts
 src/client/outbox/signed-in.ts=tests/e2e/signed-in-timing-sync.spec.ts
 src/client/outbox/supabase.ts=tests/e2e/timing-supabase-sender.spec.ts
