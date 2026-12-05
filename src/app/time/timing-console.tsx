@@ -8,6 +8,7 @@ import { createSupabaseTimingSender } from '../../client/outbox/supabase';
 import { browserSupabase } from '../../client/supabase';
 import { CaptureForm } from './capture-form';
 import { EndWaveControl } from './end-wave-control';
+import { WaveClock } from './wave-clock';
 import { clearTimingContext, primeTimingShell, readTimingContext, writeTimingContext } from './timing-offline';
 
 type TimingAssignment = {
@@ -16,6 +17,7 @@ type TimingAssignment = {
   event_name: string;
   wave_name: string;
   active_from_ms: number;
+  gun_time_ms?: number | null;
 };
 
 type TimingContext = { waves: TimingAssignment[]; offsetMs: number };
@@ -165,6 +167,11 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
         : assignment && operatorId ? (
           <>
             <p>{assignment.event_name}</p>
+            <WaveClock
+              key={`${assignment.race_id}:${assignment.gun_time_ms}`}
+              gunTimeMs={assignment.gun_time_ms}
+              offsetMs={timing.offsetMs}
+            />
             <p>Clock offset {timing.offsetMs} ms{Math.abs(timing.offsetMs) > 200 ? '. Check the device clock.' : ''}</p>
             {syncStatus?.status === 'offline' && <p role="status">Offline. Captures stay on this device.</p>}
             {(syncStatus?.status === 'blocked' || syncStatus?.status === 'failed') && (

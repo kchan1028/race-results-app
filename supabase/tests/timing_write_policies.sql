@@ -107,7 +107,7 @@ begin
       select from public.list_my_timing_assignments() as assignment
       where assignment.race_id = wave and assignment.device_id = other_phone
         and assignment.event_name = 'Fixture Road Race' and assignment.wave_name = 'Fixture wave'
-        and assignment.active_from_ms = 1901808005000
+        and assignment.active_from_ms = 1901808005000 and assignment.gun_time_ms is null
     ) then
     raise exception 'The timer must see exactly their current wave and device';
   end if;
@@ -515,5 +515,21 @@ values (current_setting('fixture.first_crossing')::uuid, 2, current_setting('fix
   current_setting('fixture.phone')::uuid, current_setting('fixture.timer')::uuid, true)
 on conflict (client_id, race_id, device_id, operator_id) do nothing;
 
+reset role;
+
+insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+values (current_setting('fixture.wave')::uuid, 2, 400, 'radio', current_setting('fixture.timer')::uuid);
+
+set local role authenticated;
+do $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', current_setting('fixture.other_timer'))::text, true);
+  if (select gun_time_ms from public.list_my_timing_assignments()
+    where race_id = current_setting('fixture.wave')::uuid) is distinct from 400::bigint then
+    raise exception 'The timer must see the latest gun time for their assigned wave';
+  end if;
+end
+$$;
 reset role;
 rollback;
