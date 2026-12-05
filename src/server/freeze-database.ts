@@ -28,6 +28,8 @@ export async function withFreezeTransaction<Result>(
 ): Promise<Result> {
   const client = await poolForFreeze().connect();
   let discard = false;
+  const onConnectionError = () => { discard = true; };
+  client.on('error', onConnectionError);
 
   try {
     await client.query('begin isolation level serializable');
@@ -46,5 +48,6 @@ export async function withFreezeTransaction<Result>(
     throw error;
   } finally {
     client.release(discard);
+    client.off('error', onConnectionError);
   }
 }
