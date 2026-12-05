@@ -24,6 +24,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | App scaffold | [Home route](../src/app/page.tsx), [root layout](../src/app/layout.tsx) | [Stack ADR](decisions/0001-stack.md) | [Home smoke test](../tests/e2e/home.spec.ts) |
 | Criterium comparison | [Verdict rules](../src/shared/diff/criterium-comparison.ts) | [Trial success criteria](designs/club-mvp-shadow-mode.md#success-criteria) | [Comparison tests](../tests/unit/criterium-comparison.test.mjs) |
 | Criterium replay | [Scoring inputs and places](../src/shared/engine/criterium-results.ts) | [Results rules](../product.md#results-rules) | [Scoring tests](../tests/e2e/criterium-frozen-results.spec.ts) |
+| Road scoring | [Finish groups and category places](../src/shared/engine/road-results.ts) | [Manual road timing rule](../product.md#results-rules) | [Road scoring tests](../tests/e2e/road-results.spec.ts) |
 | Criterium finisher ranking | [Ranking](../src/shared/engine/criterium-finishers.ts) | [Results rules](../product.md#results-rules) | [Ranking tests](../tests/unit/criterium-finishers.test.mjs) |
 | Race roster schema | [Roster migration](../supabase/migrations/20261201130000_race_roster.sql) | [Data model](data-model.md) | [Database test](../supabase/tests/race_roster.sql) |
 | Event staff assignments | [Assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) | [Data model](data-model.md#event-staff-assignments) | [Database tests](../supabase/tests/event_staff_assignments.sql) |
