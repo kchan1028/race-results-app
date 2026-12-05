@@ -393,8 +393,24 @@ begin
     raise exception 'A timer revised a crossing after the freeze';
   exception when sqlstate 'P0010' then null;
   end;
+  perform set_config('fixture.sprint_correction', correction::text, true);
 end
 $$;
 reset role;
 
+insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+  crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id)
+values (current_setting('fixture.first_crossing')::uuid, 3, gen_random_uuid(), current_setting('fixture.wave')::uuid,
+  103, 2200, 1000, 50, 'manual', 'accepted', current_setting('fixture.phone')::uuid,
+  current_setting('fixture.timer')::uuid);
+
+set local role authenticated;
+insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
+  crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, unresolved_sprint)
+values (current_setting('fixture.first_crossing')::uuid, 2, current_setting('fixture.sprint_correction')::uuid,
+  current_setting('fixture.wave')::uuid, 2049, 1000, 50, 'manual', 'accepted',
+  current_setting('fixture.phone')::uuid, current_setting('fixture.timer')::uuid, true)
+on conflict (client_id, race_id, device_id, operator_id) do nothing;
+
+reset role;
 rollback;

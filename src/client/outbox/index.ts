@@ -260,13 +260,14 @@ export async function openTimingOutbox() {
       const saved = captures.get(String(write.payload.captureId));
       const key = queue.index(clientIndex).getKey(write.clientId);
       key.onsuccess = () => {
+        if (key.result === undefined) return;
         const capture: CaptureRecord | undefined = saved.result;
         if (capture?.resolutionId !== write.clientId) {
           transaction.abort();
           return;
         }
         captures.put({ ...capture, refused: true });
-        if (key.result !== undefined) queue.delete(key.result);
+        queue.delete(key.result);
       };
       await committed(transaction);
     },

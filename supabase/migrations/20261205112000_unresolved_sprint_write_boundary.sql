@@ -16,12 +16,18 @@ begin
 
   -- Serialize this check with a freeze and with another correction from the same wave.
   perform from public.races where id = new.race_id for no key update;
+  if exists (
+    select from public.crossings as saved
+    where saved.client_id = new.client_id and saved.race_id = new.race_id
+      and saved.crossing_id = new.crossing_id and saved.version = new.version
+      and saved.device_id = new.device_id and saved.operator_id = new.operator_id
+      and saved.unresolved_sprint
+  ) then
+    return new; -- The sender's no-op conflict target acknowledges the saved revision.
+  end if;
   select * into prior from public.crossings
   where race_id = new.race_id and crossing_id = new.crossing_id
   order by version desc limit 1;
-  if prior.client_id = new.client_id then
-    return new; -- An acknowledged retry will hit the timing sender's no-op conflict target.
-  end if;
 
   if not found or prior.version <> new.version - 1 or prior.bib is not null
     or prior.deleted or prior.unresolved_sprint or prior.state <> 'accepted'
