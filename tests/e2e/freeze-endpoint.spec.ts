@@ -1254,6 +1254,7 @@ test.describe('freeze endpoint', () => {
     const category = randomUUID();
     const phone = randomUUID();
     psql(`
+      update public.races set preselected_for_shadow = true where id = '${roadWaveId}';
       insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
       values ('${roadWaveId}', 1, ${gunMs}, 'radio', '${officialId}');
       insert into public.categories (id, race_id, name) values ('${category}', '${roadWaveId}', 'A');
@@ -1267,10 +1268,13 @@ test.describe('freeze endpoint', () => {
       select wave.event_id, wave.id, '${category}', rider.id, 100 + row_number() over (order by rider.id)
       from riders as rider cross join public.races as wave where wave.id = '${roadWaveId}';
       insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
-        clock_offset_ms, source, state, device_id, operator_id)
+        clock_offset_ms, source, state, device_id, operator_id, device_seq)
       select gen_random_uuid(), 1, gen_random_uuid(), '${roadWaveId}', bib, ${gunMs} + elapsed, ${gunMs} + elapsed,
-        0, 'manual', 'accepted', '${phone}', '${officialId}'
+        0, 'manual', 'accepted', '${phone}', '${officialId}', bib - 100
       from (values (101, 5000), (102, 5999), (103, 6999)) as marks(bib, elapsed);
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count,
+        last_seq, captured_at_ms, source, entered_by)
+      values (gen_random_uuid(), '${roadWaveId}', '${phone}', 'end', 3, 3, ${gunMs + 8_000}, 'device', '${officialId}');
     `);
     const preview = await freezeResponse(request, roadWaveId, { token: 'official' });
     expect(preview.status).toBe(200);
@@ -1289,5 +1293,14 @@ test.describe('freeze endpoint', () => {
     const replayed = await freezeResponse(request, roadWaveId, { token: 'official', snapshot: '1' });
     expect(replayed.status).toBe(200);
     expect(replayed.body).toMatchObject({ discipline: 'road', results: frozen.body.results });
+
+    const rows = [
+      { bib: 101, status: 'OK', place: 1, elapsed_ms: 5_000, group_elapsed_ms: 5_000, finish: 'bunch' },
+      { bib: 102, status: 'OK', place: 2, elapsed_ms: 5_999, group_elapsed_ms: 5_000, finish: 'bunch' },
+      { bib: 103, status: 'OK', place: 3, elapsed_ms: 6_999, finish: 'solo' },
+    ];
+    const compared = await officialResultsResponse(request, roadWaveId, { snapshotSeq: 1, loadId: randomUUID(), rows });
+    expect(compared.status).toBe(201);
+    expect(compared.body).toMatchObject({ report: { verdict: 'PASS', counts: { capturedFinishers: 3 } } });
   });
 });

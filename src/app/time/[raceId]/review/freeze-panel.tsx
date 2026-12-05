@@ -17,7 +17,7 @@ type Preview = {
   readiness: { freezeBlockers: string[] };
   snapshotSeq: number;
 };
-type Snapshot = { results: Result[]; snapshotSeq: number; discipline?: 'road' };
+type Snapshot = { results: Result[]; snapshotSeq: number };
 
 const blockerText: Record<string, string> = {
   gun_time: 'Record the actual gun time.',
@@ -124,7 +124,7 @@ export function FreezePanel({ raceId }: { raceId: string }) {
         </div>
       )}
       <p aria-live="polite">{message}</p>
-      {snapshot && snapshot.discipline !== 'road' && <OfficialResultsPanel key={snapshot.snapshotSeq} raceId={raceId} snapshotSeq={snapshot.snapshotSeq} />}
+      {snapshot && <OfficialResultsPanel key={snapshot.snapshotSeq} raceId={raceId} snapshotSeq={snapshot.snapshotSeq} />}
     </section>
   );
 }

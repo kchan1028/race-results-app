@@ -1,10 +1,10 @@
 import 'server-only';
 
-import { compareFrozenCriterium } from '../shared/diff/criterium-comparison';
+import { compareFrozenResults } from '../shared/diff/criterium-comparison';
 import { withFreezeTransaction } from './freeze-database';
 import { readWaveFreeze } from './prepare-wave-freeze';
 
-type Official = Parameters<typeof compareFrozenCriterium>[0]['official'][number];
+type Official = Parameters<typeof compareFrozenResults>[0]['official'][number];
 type SavedOfficialRow = {
   bib: number;
   status: Official['status'];
@@ -22,8 +22,8 @@ export function loadAndCompareOfficialWave(raceId: string, snapshotSeq: number, 
     if (replay.status !== 'replayed') return replay;
 
     const { snapshot, crossings, results } = replay;
-    if (snapshot.engineVersion !== 'criterium-finish-v1') return { status: 'unsupported' } as const;
-    if (!snapshot.preselected || snapshot.createdAfterOfficialLoad || !snapshot.confirmedLaps) {
+    const discipline = snapshot.engineVersion === 'road-finish-v1' ? 'road' : 'criterium';
+    if (!snapshot.preselected || snapshot.createdAfterOfficialLoad || (discipline === 'criterium' && !snapshot.confirmedLaps)) {
       return { status: 'ineligible' } as const;
     }
 
@@ -35,11 +35,12 @@ export function loadAndCompareOfficialWave(raceId: string, snapshotSeq: number, 
 
     const unresolvedSprintRows = crossings.filter((row) => row.unresolved_sprint).length;
     const finishers = results.filter((row) => row.status === 'OK');
-    const report = compareFrozenCriterium({
+    const report = compareFrozenResults({
+      discipline,
       preselected: snapshot.preselected,
       snapshot: {
         snapshotSeq, createdAfterOfficialLoad: snapshot.createdAfterOfficialLoad,
-        crossingsToFix: 0, lapConfirmation: 'current', deviceEvidence: snapshot.deviceEvidence,
+        crossingsToFix: 0, lapConfirmation: snapshot.confirmedLaps ? 'current' : 'missing', deviceEvidence: snapshot.deviceEvidence,
         capturedFinishRows: finishers.length + unresolvedSprintRows,
         capturedFinisherBibs: finishers.map(({ bib }) => bib),
         unresolvedSprintRows, unmeasuredRows: finishers.filter((row) => row.elapsedMs === null).length,
