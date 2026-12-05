@@ -1,5 +1,6 @@
 // @covers src/app/api/waves/**/freeze/route.ts
 // @covers src/server/prepare-wave-freeze.ts
+// @covers src/server/staff-session.ts
 // @covers src/app/api/waves/**/official-results/route.ts
 // @covers src/server/compare-official-wave.ts
 // @covers supabase/migrations/20261204138000_record_official_results.sql
@@ -276,6 +277,18 @@ test('official results require a staff session before they read a wave @smoke', 
   expect(invalidWave.status()).toBe(400);
   expect(invalidWave.headers()['cache-control']).toBe('private, no-store');
   expect(await invalidWave.json()).toEqual({ error: 'invalid-wave' });
+
+  const unreachableSignIn = await request.post(`/api/waves/${raceId}/official-results`, {
+    headers: bearer('fixture-token'),
+    data: {
+      snapshotSeq: 1,
+      loadId: '11111111-1111-4111-8111-111111111112',
+      rows: [{ bib: 7, status: 'OK' }],
+    },
+  });
+  expect(unreachableSignIn.status()).toBe(503);
+  expect(unreachableSignIn.headers()['cache-control']).toBe('private, no-store');
+  expect(await unreachableSignIn.json()).toEqual({ error: 'comparison-unavailable' });
 });
 
 test.describe('freeze endpoint', () => {
@@ -1071,6 +1084,11 @@ test.describe('freeze endpoint', () => {
       select string_agg(seq::text || ':' || created_after_official_load::text, ',' order by seq)
       from public.result_snapshots where race_id = '${compareWaveId}';
     `)).toBe('1:false,2:false');
+    expect(psql(`
+      select string_agg(seq::text || ':' || (scoring_context ->> 'preselected'), ',' order by seq)
+      from public.result_snapshots where race_id = '${compareWaveId}';
+    `)).toBe('1:true,2:true');
+    psql(`update public.races set preselected_for_shadow = false where id = '${compareWaveId}'`);
 
     const shadow = firstFreeze.body.results ?? [];
     const rows = shadow.map((row) => ({
@@ -1162,6 +1180,10 @@ test.describe('freeze endpoint', () => {
       select string_agg(seq::text || ':' || created_after_official_load::text, ',' order by seq)
       from public.result_snapshots where race_id = '${compareWaveId}';
     `)).toBe('1:false,2:false,3:true');
+    expect(psql(`
+      select scoring_context ->> 'preselected'
+      from public.result_snapshots where race_id = '${compareWaveId}' and seq = 3;
+    `)).toBe('false');
 
     const afterLoad = await officialResultsResponse(request, compareWaveId, {
       snapshotSeq: 3,
@@ -1172,6 +1194,11 @@ test.describe('freeze endpoint', () => {
     expect(afterLoad.cacheControl).toBe('private, no-store');
     expect(afterLoad.body).toEqual({ status: 'ineligible' });
 
+    expect(psql(`
+      select scoring_context ->> 'preselected'
+      from public.result_snapshots where race_id = '${pinnedWaveId}' and seq = 1;
+    `)).toBe('false');
+    psql(`update public.races set preselected_for_shadow = true where id = '${pinnedWaveId}'`);
     const notPreselected = await officialResultsResponse(request, pinnedWaveId, {
       snapshotSeq: 1,
       loadId: randomUUID(),
@@ -1180,6 +1207,44 @@ test.describe('freeze endpoint', () => {
     expect(notPreselected.status).toBe(409);
     expect(notPreselected.cacheControl).toBe('private, no-store');
     expect(notPreselected.body).toEqual({ status: 'ineligible' });
+
+    const pinnedRows = [{ bib: 11, status: 'OK', place: 1, laps_down: 0, elapsed_ms: 5_000, finish: 'solo' }];
+    const outsiderLoad = await officialResultsResponse(request, compareWaveId, {
+      snapshotSeq: 1,
+      loadId: randomUUID(),
+      rows,
+    }, 'outsider');
+    expect(outsiderLoad.status).toBe(404);
+    expect(outsiderLoad.cacheControl).toBe('private, no-store');
+    expect(outsiderLoad.body).toEqual({ status: 'missing-snapshot' });
+
+    const unsupported = await officialResultsResponse(request, pinnedWaveId, {
+      snapshotSeq: 3,
+      loadId: randomUUID(),
+      rows: pinnedRows,
+    });
+    expect(unsupported.status).toBe(409);
+    expect(unsupported.cacheControl).toBe('private, no-store');
+    expect(unsupported.body).toEqual({ status: 'unsupported' });
+
+    psql(`
+      insert into public.result_snapshots (
+        race_id, seq, frozen_by, engine_version, gun_time_version, crossings_watermark,
+        rulings_watermark, confirmation_id, device_evidence, scoring_context
+      )
+      select race_id, 4, frozen_by, engine_version, gun_time_version, crossings_watermark,
+        rulings_watermark, null, device_evidence, jsonb_set(scoring_context, '{preselected}', 'true'::jsonb)
+      from public.result_snapshots
+      where race_id = '${pinnedWaveId}' and seq = 1;
+    `);
+    const unconfirmed = await officialResultsResponse(request, pinnedWaveId, {
+      snapshotSeq: 4,
+      loadId: randomUUID(),
+      rows: pinnedRows,
+    });
+    expect(unconfirmed.status).toBe(409);
+    expect(unconfirmed.cacheControl).toBe('private, no-store');
+    expect(unconfirmed.body).toEqual({ status: 'ineligible' });
     expect(psql(`select count(*) from public.official_result_loads where race_id = '${pinnedWaveId}'`)).toBe('0');
     expect(psql(`select count(*) from public.official_result_loads where race_id = '${compareWaveId}'`)).toBe('2');
   });
