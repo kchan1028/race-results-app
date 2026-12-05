@@ -154,7 +154,9 @@ const scenarios = {
         await withFreezeTransaction(async (client) => {
           await client.query("insert into roster (id, name) values (4, 'Dina')");
           const pid = await client.query('select pg_backend_pid() as pid');
+          const disconnected = new Promise((resolve) => client.once('end', resolve));
           await side.query('select pg_terminate_backend($1::int)', [pid.rows[0].pid]);
+          await disconnected;
           throw new Error('connection dropped');
         });
       } catch (error) {
