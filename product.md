@@ -92,7 +92,7 @@ Each discipline sorts finishers differently; non-finishers always rank last, in 
 | Discipline | Rider's time | Sort order | Edge cases |
 |---|---|---|---|
 | Criterium | Last accepted crossing minus the wave gun time | Laps completed (descending), then finish crossing order | Lapped riders keep their order on the lead lap count; pulled riders are placed by pull order with lap credit; free laps for mechanicals |
-| Road race | Finish crossing minus gun time | Finish crossing order | A gap of 1,000 ms or more starts a new group. Riders in a group share its first measured time. Use a time limit only when configured. |
+| Road race | Finish crossing minus gun time | Finish crossing order | A gap of 1,000 ms or more starts a new group. Riders in a group share its first measured time. Use a time limit only when configured. Leave time-limit rulings pending if the winner or the rider’s group time cannot be established. |
 | Time trial | Finish crossing minus the rider's own start time (gun + start offset) | Elapsed time (ascending) | Late starters keep their scheduled start time; ties broken to 1/100 s, then shared |
 
 - **Rider status:** OK, DNS, DNF, DQ, OTL (over the time limit), PULLED (with lap credit).

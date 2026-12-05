@@ -42,13 +42,14 @@ test('an unmeasured placement keeps its order and makes the following group time
 
 test('an optional road time limit uses the winner’s time and keeps official rulings', () => {
   const rows = computeRoadResults({
-    roster: [entry(1), entry(2), entry(3), entry(4)],
-    crossings: [timed(1, 10_000), timed(2, 12_000), timed(3, 14_000)],
+    roster: [entry(1), entry(2), entry(3), entry(4), entry(5)],
+    crossings: [timed(1, 10_000), timed(2, 12_000), timed(5, 14_000), timed(3, 14_300)],
     rulings: [{ entry_id: '4', kind: 'dns', pull_lap: null, pull_order: null }],
     gunTimeMs, timeLimitPercent: 20,
   });
-  expect(rows.map(({ status, place }) => [status, place]))
-    .toEqual([['OK', 1], ['OK', 2], ['OTL', null], ['DNS', null]]);
+  expect(rows.map(({ bib, status, place }) => [bib, status, place]))
+    .toEqual([[1, 'OK', 1], [2, 'OK', 2], [5, 'OTL', null], [3, 'OTL', null], [4, 'DNS', null]]);
+  expect(rows.some(({ timeLimitPending }) => timeLimitPending)).toBe(false);
 });
 
 test('the road fixture scores deterministically by category and keeps a same-time bunch', () => {
@@ -83,5 +84,6 @@ test('an unmeasured winner leaves the automatic time limit unresolved', () => {
     ],
     rulings: [], gunTimeMs, timeLimitPercent: 20,
   });
-  expect(rows.map(({ status }) => status)).toEqual(['OK', 'OK', 'OK']);
+  expect(rows.map(({ status, timeLimitPending }) => [status, timeLimitPending]))
+    .toEqual([['OK', true], ['OK', true], ['OK', true]]);
 });

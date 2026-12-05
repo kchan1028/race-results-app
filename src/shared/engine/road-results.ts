@@ -25,6 +25,7 @@ export type RoadResult = {
   gapMs: number | null;
   nearGroupBoundary: boolean;
   uncertainGroupTime: boolean;
+  timeLimitPending: boolean;
 };
 
 function isNonFinisher(kind: RoadRuling['kind']): kind is NonFinisher {
@@ -67,7 +68,7 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
       result: {
         bib: entry.bib, categoryId: entry.category_id, status: kind.toUpperCase() as Uppercase<NonFinisher>,
         place: null, finishOrder: null, elapsedMs: null, groupElapsedMs: null, gapMs: null,
-        nearGroupBoundary: false, uncertainGroupTime: false,
+        nearGroupBoundary: false, uncertainGroupTime: false, timeLimitPending: false,
       },
     });
   }
@@ -98,6 +99,8 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
     const groupElapsedMs = elapsedMs === null ? null : groupTime;
     if (!categoryLeader.has(categoryId)) categoryLeader.set(categoryId, groupElapsedMs);
     const leader = categoryLeader.get(categoryId);
+    const timeLimitPending = timeLimitPercent !== undefined
+      && (winnerTime === null || groupElapsedMs === null || uncertainGroupTime);
     const overLimit = timeLimitPercent !== undefined && winnerTime !== null
       && groupElapsedMs !== null && !uncertainGroupTime
       && groupElapsedMs > winnerTime * (1 + timeLimitPercent / 100);
@@ -107,10 +110,10 @@ export function computeRoadResults({ roster, crossings, rulings, gunTimeMs, time
       bib, categoryId, status: overLimit ? 'OTL' : 'OK',
       place: overLimit ? null : categoryPlace, finishOrder, elapsedMs, groupElapsedMs,
       gapMs: leader == null || groupElapsedMs === null ? null : groupElapsedMs - leader,
-      nearGroupBoundary, uncertainGroupTime: elapsedMs === null || uncertainGroupTime,
+      nearGroupBoundary, uncertainGroupTime: elapsedMs === null || uncertainGroupTime, timeLimitPending,
     };
     if (overLimit) {
-      nonFinishers.push({ result, status: 'otl', lap: 0, order: 0 });
+      nonFinishers.push({ result, status: 'otl', lap: 0, order: finishOrder });
     } else {
       categoryPlaces.set(categoryId, categoryPlace);
       finishers.push(result);
