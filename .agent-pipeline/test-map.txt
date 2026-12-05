@@ -9,6 +9,7 @@ scripts/test-race-schema.sh=tests/e2e/synthetic-seed.spec.ts
 src/app/**=tests/e2e/home.spec.ts
 src/app/admin/import/**=tests/e2e/rider-import-screen.spec.ts
 src/app/api/waves/**/freeze/route.ts=tests/e2e/freeze-endpoint.spec.ts
+src/app/globals.css=tests/e2e/rider-import-screen.spec.ts
 src/app/globals.css=tests/e2e/staff-sign-in.spec.ts
 src/app/page.tsx=tests/e2e/staff-sign-in.spec.ts
 src/app/sign-in/**=tests/e2e/staff-sign-in.spec.ts
