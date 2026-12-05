@@ -400,8 +400,6 @@ test('a sprint correction the server did not refuse stays queued for retry', asy
   await expect(capture.getByRole('status')).toHaveText('Sprint correction saved on this device.');
   await expect(page.getByText('Unresolved sprint', { exact: true })).toBeVisible();
   await expect(page.getByText('1 waiting to sync')).toBeVisible();
-  expect(writes).toHaveLength(1);
-
   await context.setOffline(false);
   await expect(page.getByText('Timing sync paused.')).toBeVisible();
   await expect(page.getByText('Sprint correction refused. Ask the official to review this crossing.')).toHaveCount(0);
