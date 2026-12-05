@@ -453,17 +453,28 @@ test.describe('touch keypad', () => {
     await backspace.tap();
     await keypad.getByRole('button', { name: '1', exact: true }).tap();
     await expect(input).toHaveValue('101');
+    await expect(input).toBeFocused();
     await expect(page.getByText('0 waiting to sync')).toBeVisible();
     await record.tap();
 
     await expect(capture.getByRole('status')).toHaveText('Bib 101 saved on this device.');
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('');
-    await input.press('m');
+
+    await keypad.getByRole('button', { name: '3', exact: true }).tap();
+    await page.keyboard.press('2');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('4');
+    await expect(input).toHaveValue('34');
+    await page.keyboard.press('Enter');
+    await expect(capture.getByRole('status')).toHaveText('Bib 34 saved on this device.');
+
+    await keypad.getByRole('button', { name: '9', exact: true }).tap();
+    await page.keyboard.press('m');
     await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
-    await expect(page.getByText('2 waiting to sync')).toBeVisible();
+    await expect(page.getByText('3 waiting to sync')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem'))
-      .toHaveText(['Unknown rider', 'Bib 101']);
+      .toHaveText(['Unknown rider', 'Bib 34', 'Bib 101']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   });
 });

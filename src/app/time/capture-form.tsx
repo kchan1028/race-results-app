@@ -138,6 +138,11 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
     }
   }
 
+  function editBib(update: (current: string) => string, fromPointer: boolean) {
+    setBib(update);
+    if (fromPointer) input.current?.focus();
+  }
+
   const riderBib = Number(bib);
   const validBib = /^[0-9]+$/.test(bib) && riderBib >= 1 && riderBib <= 2147483647;
 
@@ -162,12 +167,12 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
         <div className={styles.keypad} role="group" aria-label="Bib keypad">
           {keypadDigits.map((digit) => (
             <button key={digit} className="secondary" type="button" disabled={busy}
-              onClick={() => setBib((current) => current + digit)}>{digit}</button>
+              onClick={(event) => editBib((current) => current + digit, event.detail > 0)}>{digit}</button>
           ))}
           <button className="secondary" type="button" disabled={busy || !bib}
-            onClick={() => setBib((current) => current.slice(0, -1))}>Backspace</button>
+            onClick={(event) => editBib((current) => current.slice(0, -1), event.detail > 0)}>Backspace</button>
           <button className="secondary" type="button" disabled={busy}
-            onClick={() => setBib((current) => current + '0')}>0</button>
+            onClick={(event) => editBib((current) => current + '0', event.detail > 0)}>0</button>
           <button type="submit" disabled={busy || !crossings || !validBib}>Record bib</button>
         </div>
         <button type="button" aria-keyshortcuts="M" disabled={busy || !crossings}
