@@ -36,6 +36,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Criterium lap confirmation storage | Implemented | [Confirmation migration and tests](docs/data-model.md#criterium-lap-confirmations) |
 | Wave wrap-up readiness rules | Implemented | [Readiness tests](tests/unit/race-readiness.test.mjs) |
 | Registration import function (organizer only, all or nothing) | Implemented | [Import database tests](supabase/tests/import_event_entries.sql) |
+| Organizer event list for registration import | Implemented | [Import database tests](supabase/tests/import_event_entries.sql) |
 | Private rider licence and birth year, organizer role | Implemented | [Rider fields tests](supabase/tests/rider_private_fields.sql) |
 | Registration CSV preview (rider import, no storage yet) | Implemented | [Import tests](tests/unit/registration-import.test.mjs) |
 | Rider import preview screen (`/admin/import`, nothing saved) | Implemented | [Screen tests](tests/e2e/rider-import-screen.spec.ts) |

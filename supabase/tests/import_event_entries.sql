@@ -30,6 +30,7 @@ begin
     (road_day, organizer, 'organizer'), (road_day, timer, 'timer'), (other_day, other_organizer, 'organizer');
 
   perform set_config('fixture.road_day', road_day::text, true);
+  perform set_config('fixture.other_day', other_day::text, true);
   perform set_config('fixture.club', club::text, true);
   perform set_config('fixture.wave_a', wave_a::text, true);
   perform set_config('fixture.organizer', organizer::text, true);
@@ -38,7 +39,44 @@ begin
 end
 $$;
 
+do $$
+begin
+  if has_function_privilege('anon', 'public.list_my_import_events()', 'EXECUTE')
+    or has_function_privilege('service_role', 'public.list_my_import_events()', 'EXECUTE') then
+    raise exception 'Only authenticated sessions may call the import event list';
+  end if;
+end
+$$;
+
 set local role authenticated;
+
+do $$
+begin
+  perform set_config('request.jwt.claims', '{}', true);
+  if exists (select from public.list_my_import_events()) then
+    raise exception 'A session without an account found import events';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.timer'))::text, true);
+  if exists (select from public.list_my_import_events()) then
+    raise exception 'A timer found import events';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.organizer'))::text, true);
+  if (select jsonb_agg(to_jsonb(event)) from public.list_my_import_events() as event)
+    is distinct from jsonb_build_array(jsonb_build_object(
+      'event_id', current_setting('fixture.road_day'), 'event_name', 'Fixture Road Race', 'event_date', '2030-04-06'
+    )) then
+    raise exception 'The organizer must see only the assigned event and its display fields';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.other_organizer'))::text, true);
+  if (select array_agg(event_id::text) from public.list_my_import_events())
+    is distinct from array[current_setting('fixture.other_day')] then
+    raise exception 'The other organizer must see their own event only';
+  end if;
+end
+$$;
 
 do $$
 declare

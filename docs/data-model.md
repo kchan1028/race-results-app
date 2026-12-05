@@ -19,6 +19,8 @@ The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) an
 
 The [import function](../supabase/migrations/20261205110000_import_event_entries.sql) `import_event_entries(event, rows)` saves a previewed registration file for one event. Only a signed-in organizer of that event can call it, and it returns only the added, updated and unchanged counts.
 
+The [import event query](../supabase/migrations/20261205113000_list_my_import_events.sql) returns the IDs, names and dates of events assigned to the signed-in organizer. It lists newer events first.
+
 - One call is one transaction. A problem in any row raises an error naming that row, and nothing is written.
 - Riders match on licence number within the event's organization, ignoring case and surrounding whitespace. One club's import never links to or changes another club's riders. A row without a licence keeps the existing rider on its bib only if that rider has no licence either. Otherwise it creates a new rider.
 - Entries match on event and bib. A category name must match exactly one category among the event's waves.
@@ -27,7 +29,7 @@ The [import function](../supabase/migrations/20261205110000_import_event_entries
 
 ## Event staff assignments
 
-The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in and timing-write policies are Planned. The [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql) adds the organizer role for importing registrations. Its access rules are Planned.
+The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in and timing-write policies are Planned. The [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql) adds the organizer role for [registration import](#registration-import).
 
 The [database tests](../supabase/tests/event_staff_assignments.sql) use synthetic account IDs and verify the event and account references, allowed roles, account removal and API grants.
 
