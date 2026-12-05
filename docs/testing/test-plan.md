@@ -60,6 +60,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 | Wave wrap-up evidence | A wave uses the scheduled start, stale confirmation or a different wave’s device evidence | [Disposable Postgres tests](../../supabase/tests/race_confirmations.sql) for corrected gun time, confirmation freshness, wave isolation and API-role grants |
 | Race start history | Scheduled start treated as actual or gun time overwritten | Disposable Postgres tests for source, version chain and append-only writes |
 | Race roster schema | Duplicate bibs on one day or entries linked to another event or wave | Disposable Postgres test with synthetic data |
+| Private rider fields | Duplicate riders from licences that differ only by case or spaces, blank licences colliding, implausible birth years, or API access to licence numbers and birth years | [Disposable Postgres tests](../../supabase/tests/rider_private_fields.sql) for the licence index, blank-licence rule, birth-year range, the organizer role and API-role column privileges |
 | Event staff assignments | Invalid staff links, stale assignments after account removal, or API access to private assignments | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) with synthetic accounts |
 | Timing device bindings | An unregistered device or a timer from another event is bound, or a revoked assignment leaves a binding | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) for eligibility, revocation and preserved crossing history |
 | Timing operator identity | A session claims another operator or uses an unbound wave or device | [Disposable Postgres tests](../../supabase/tests/event_staff_assignments.sql) for matching, absent and mismatched account IDs and API-role permissions |
@@ -87,9 +88,11 @@ Run `node --test tests/fixtures/synthetic-races.test.mjs` to check fixture integ
 
 The [criterium replay tests](../../tests/e2e/criterium-frozen-results.spec.ts) check corrected device handoff times, unmeasured placement, lap deficits and pull order.
 
+The [outbox tests](../../tests/e2e/timing-outbox.spec.ts) check that device finish state survives acknowledgment and that resumed timing queues one Resume event ahead of the next crossing. An older local database retains its pending finish and capture sequence.
+
 ### Timing console capture
 
-The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. Reopening while offline remains Planned.
+The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens an assigned wave at 320 px, records a bib and an unknown rider offline, and verifies that reconnect and reload retry a lost reply with the same client ID. It checks the conflict settings sent to the simulated server. A production-build [offline reload spec](../../tests/rehearsal/timing-offline-reload.spec.ts) opens an assigned wave while connected, then reloads and records another capture offline. It checks that capture stays available when assignment requests fail after reconnect and after a reload. A different timer cannot reopen the cached assignment.
 
 ### Automated timing rehearsal
 
@@ -177,5 +180,7 @@ Individual results stay in the pull request or a linked report. Every pull reque
 ## Freeze transaction
 
 The disposable Postgres check covers a consistent read during a concurrent edit, rollback, and connection reuse.
+
+The freeze access SQL test verifies that API accounts cannot execute private freeze functions and that the server role lacks direct table access. The endpoint rehearsal checks authentication, stale review, snapshot replay after a live roster edit, and a missing device report.
 
 The [criterium comparison tests](../../tests/unit/criterium-comparison.test.mjs) exercise the 90% coverage floor, strict 10% uncertainty ceiling, device evidence, one-second time tolerance, and the reasons that exclude a result from comparison.

@@ -28,11 +28,13 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
 | Timing device binding storage | Implemented | [Binding migration and tests](docs/data-model.md#timing-device-bindings) |
 | Offline timing console capture and sync | Implemented | [Capture and retry browser test](tests/e2e/timing-console-capture.spec.ts) |
+| Reopen a prepared timing wave offline | Implemented | [Production browser check](docs/runbooks/local-setup.md#offline-timing-reload-check) |
 | Timing-write access policies | Implemented | [Policy migration and tests](docs/data-model.md#timing-device-bindings) |
 | Timing operator identity check | Implemented | [Private check and tests](docs/data-model.md#timing-device-bindings) |
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
 | Criterium lap confirmation storage | Implemented | [Confirmation migration and tests](docs/data-model.md#criterium-lap-confirmations) |
 | Wave wrap-up readiness rules | Implemented | [Readiness tests](tests/unit/race-readiness.test.mjs) |
+| Private rider licence and birth year, organizer role | Implemented | [Rider fields tests](supabase/tests/rider_private_fields.sql) |
 | Registration CSV preview (rider import, no storage yet) | Implemented | [Import tests](tests/unit/registration-import.test.mjs) |
 | Rider import preview screen (`/admin/import`, nothing saved) | Implemented | [Screen tests](tests/e2e/rider-import-screen.spec.ts) |
 | Crossing placement order | Implemented | [Order tests](tests/unit/crossing-order.test.mjs) |

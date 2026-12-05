@@ -8,7 +8,7 @@ The first migration defines the roster for a private road race or criterium. Eac
 | `events` | UUID `id`, `organization_id`, `name`, `event_date` (local calendar date), `venue`, `timezone`, and `discipline` (`road` or `criterium`). The organization is indexed. |
 | `races` | UUID `id`, `event_id`, `name`, `scheduled_start_ms` (UTC epoch milliseconds), and a positive `lap_count` or `distance_meters`, or both. |
 | `categories` | UUID `id`, `race_id`, and `name` unique within the wave. |
-| `riders` | UUID `id` and nonblank `name`. Rider IDs can be reused across events. |
+| `riders` | UUID `id`, nonblank `name`, and private optional `licence_number` and `birth_year` (1900 to 2100). A licence is stored without whitespace and is unique ignoring case; a missing licence never matches another rider. Rider IDs can be reused across events. Added by the [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql). |
 | `entries` | UUID `id`, `event_id`, `race_id`, `category_id`, `rider_id`, positive integer `bib`, and optional `team`. The wave must belong to the event, and the category must belong to the wave. Bibs are unique per event, and riders can enter each wave once. Indexed by wave and category, and by rider. |
 
 IDs default to generated UUIDs. Foreign keys prevent deleting a referenced parent. The roster migration enables row-level security and removes API-role grants on all six tables. Access policies and imports are Planned. Use only synthetic riders until role access and privacy are verified.
@@ -17,7 +17,7 @@ The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) an
 
 ## Event staff assignments
 
-The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in and timing-write policies are Planned.
+The [staff assignment migration](../supabase/migrations/20261202153000_event_staff_assignments.sql) stores timer and official assignments for specific events. Each row links an event to the account ID in the Supabase-managed `auth.users` table. One account can have both roles or work multiple events. Deleting the account removes its assignments. The assignment table enables row-level security and revokes API-role access. Sign-in and timing-write policies are Planned. The [rider fields migration](../supabase/migrations/20261205100000_rider_private_fields.sql) adds the organizer role for importing registrations. Its access rules are Planned.
 
 The [database tests](../supabase/tests/event_staff_assignments.sql) use synthetic account IDs and verify the event and account references, allowed roles, account removal and API grants.
 
@@ -61,6 +61,8 @@ The [device evidence check](../supabase/migrations/20261203100000_device_finish_
 The [evidence tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs and rejected writes. The [comparison tests](../supabase/tests/compare_device_finish_reports.sql) cover missing captures, late arrivals, zero counts, unrelated crossings and API-role permissions.
 
 The [timing outbox](../src/client/outbox/index.ts) queues a device finish report after the sequenced captures it covers. It saves the count and last sequence for that device and wave in the same transaction. Acknowledged captures still count, and a device with zero captures reports zero for both values. A retry of a queued report keeps the first payload.
+
+The browser retains the most recent device finish for each wave and device after its queued write is acknowledged. The next capture from the console queues a Resume event and the crossing in the same transaction. Reopening explicitly queues only Resume. The local upgrade keeps pending finish reports and capture sequences.
 
 ### Timing clock
 

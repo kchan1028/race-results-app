@@ -1,6 +1,7 @@
 const databaseName = 'race-results-timing-outbox';
 const storeName = 'writes';
 const captureStoreName = 'captures';
+const finishStoreName = 'device-finishes';
 const clientIndex = 'by-client-id';
 const captureSequenceIndex = 'by-wave-device-sequence';
 
@@ -18,11 +19,35 @@ type TimingCapture = TimingWrite & {
   payload: { deviceId: string; source: 'manual'; version: 1 };
 };
 
-type DeviceFinishReport = Pick<TimingWrite, 'clientId' | 'raceId'> & {
+type DeviceReport = Pick<TimingWrite, 'clientId' | 'raceId'> & {
   deviceId: string;
   enteredBy: string;
   capturedAtMs: number;
 };
+
+type DeviceFinish = {
+  raceId: string;
+  deviceId: string;
+  clientId: string;
+  crossingCount: number;
+};
+
+function requireDeviceReport(report: DeviceReport, kind: 'finish' | 'resume' = 'finish'): void {
+  requireWriteIds(report);
+  if (!report.deviceId.trim() || !report.enteredBy.trim()
+    || !Number.isSafeInteger(report.capturedAtMs) || report.capturedAtMs < 0) {
+    throw new TypeError(`A device ${kind} report needs a device ID, an operator ID and an epoch time in milliseconds`);
+  }
+}
+
+function queueResume(queue: IDBObjectStore, finishes: IDBObjectStore, report: DeviceReport): void {
+  const { raceId, deviceId, clientId, capturedAtMs, enteredBy } = report;
+  queue.add({
+    clientId, raceId, kind: 'device_wave_event',
+    payload: { deviceId, enteredBy, capturedAtMs, source: 'device', kind: 'resume' },
+  });
+  finishes.delete([raceId, deviceId]);
+}
 
 function requireWriteIds(write: Pick<TimingWrite, 'clientId' | 'raceId'>): void {
   if (!write.clientId.trim() || !write.raceId.trim()) {
@@ -59,7 +84,7 @@ function committed(transaction: IDBTransaction): Promise<void> {
 }
 
 export async function openTimingOutbox() {
-  const request = indexedDB.open(databaseName, 2);
+  const request = indexedDB.open(databaseName, 3);
   request.onupgradeneeded = ({ oldVersion }) => {
     if (oldVersion === 0) {
       const store = request.result.createObjectStore(storeName, {
@@ -68,8 +93,28 @@ export async function openTimingOutbox() {
       });
       store.createIndex(clientIndex, 'clientId', { unique: true });
     }
-    const captures = request.result.createObjectStore(captureStoreName, { keyPath: 'clientId' });
-    captures.createIndex(captureSequenceIndex, ['raceId', 'deviceId', 'sequence'], { unique: true });
+    if (oldVersion < 2) {
+      const captures = request.result.createObjectStore(captureStoreName, { keyPath: 'clientId' });
+      captures.createIndex(captureSequenceIndex, ['raceId', 'deviceId', 'sequence'], { unique: true });
+    }
+    const finishes = request.result.createObjectStore(finishStoreName, { keyPath: ['raceId', 'deviceId'] });
+    if (oldVersion > 0) {
+      // An older local database can still have a finish report waiting to sync.
+      const pending = request.transaction!.objectStore(storeName).openCursor();
+      pending.onsuccess = () => {
+        const cursor = pending.result;
+        if (!cursor) return;
+        const { kind, payload, raceId, clientId } = cursor.value as TimingWrite;
+        if (kind === 'device_wave_event' && payload.source === 'device' && typeof payload.deviceId === 'string') {
+          if (payload.kind === 'end' && typeof payload.crossingCount === 'number') {
+            finishes.put({ raceId, clientId, deviceId: payload.deviceId, crossingCount: payload.crossingCount });
+          } else if (payload.kind === 'resume') {
+            finishes.delete([raceId, payload.deviceId]);
+          }
+        }
+        cursor.continue();
+      };
+    }
   };
 
   const database = await requestResult(request);
@@ -83,16 +128,25 @@ export async function openTimingOutbox() {
       await committed(transaction);
     },
 
-    async appendCapture(write: TimingCapture): Promise<void> {
+    async appendCapture(write: TimingCapture, resume?: Omit<DeviceReport, 'raceId' | 'deviceId'>): Promise<void> {
       requireWriteIds(write);
       if (!write.payload.deviceId.trim() || write.payload.source !== 'manual' || write.payload.version !== 1) {
         throw new TypeError('A timing capture needs a device ID and must be an original manual crossing');
       }
       const { clientId, raceId, kind, payload } = structuredClone(write);
       const { deviceId } = payload;
-      const transaction = database.transaction([storeName, captureStoreName], 'readwrite', { durability: 'strict' });
+      const resumeReport = resume && { ...resume, raceId, deviceId };
+      if (resumeReport) {
+        requireDeviceReport(resumeReport, 'resume');
+        if (resumeReport.enteredBy !== payload.operatorId || resumeReport.capturedAtMs !== payload.capturedAtMs) {
+          throw new TypeError('A capture and its resume must use the same operator and capture time');
+        }
+      }
+      const transaction = database.transaction([storeName, captureStoreName, finishStoreName], 'readwrite', { durability: 'strict' });
       const queue = transaction.objectStore(storeName);
       const captures = transaction.objectStore(captureStoreName);
+      const finishes = transaction.objectStore(finishStoreName);
+      const finish = finishes.get([raceId, deviceId]);
       const saved = captures.getKey(clientId);
       const queued = queue.index(clientIndex).getKey(clientId);
       queued.onsuccess = () => {
@@ -106,6 +160,7 @@ export async function openTimingOutbox() {
             transaction.abort();
             return;
           }
+          if (resumeReport && finish.result) queueResume(queue, finishes, resumeReport);
           captures.add({ clientId, raceId, deviceId, sequence });
           queue.add({ clientId, raceId, kind, payload: { ...payload, deviceSeq: sequence } });
         };
@@ -113,22 +168,23 @@ export async function openTimingOutbox() {
       await committed(transaction);
     },
 
-    async appendDeviceFinishReport(report: DeviceFinishReport): Promise<void> {
-      requireWriteIds(report);
+    async appendDeviceFinishReport(report: DeviceReport): Promise<void> {
+      requireDeviceReport(report);
       const { clientId, raceId, deviceId, capturedAtMs, enteredBy } = report;
-      if (!deviceId.trim() || !enteredBy.trim() || !Number.isSafeInteger(capturedAtMs) || capturedAtMs < 0) {
-        throw new TypeError('A device finish report needs a device ID, an operator ID and an epoch time in milliseconds');
-      }
 
       // Share the capture transaction's stores so the count and queue order agree.
-      const transaction = database.transaction([storeName, captureStoreName], 'readwrite', { durability: 'strict' });
+      const transaction = database.transaction([storeName, captureStoreName, finishStoreName], 'readwrite', { durability: 'strict' });
       const queue = transaction.objectStore(storeName);
+      const finishes = transaction.objectStore(finishStoreName);
       const captures = transaction.objectStore(captureStoreName).index(captureSequenceIndex);
       const scope = captureRange(raceId, deviceId);
       const count = captures.count(scope);
+      const previous = finishes.get([raceId, deviceId]);
+      const queued = queue.index(clientIndex).getKey(clientId);
       const latest = captures.openCursor(scope, 'prev');
       latest.onsuccess = () => {
-        enqueueFirstWrite(queue, {
+        if (queued.result !== undefined || previous.result?.clientId === clientId) return;
+        queue.add({
           clientId,
           raceId,
           kind: 'device_wave_event',
@@ -138,6 +194,24 @@ export async function openTimingOutbox() {
             lastSeq: latest.result?.value.sequence ?? 0,
           },
         });
+        finishes.put({ clientId, raceId, deviceId, crossingCount: count.result });
+      };
+      await committed(transaction);
+    },
+
+    async deviceFinish(raceId: string, deviceId: string): Promise<DeviceFinish | undefined> {
+      const finishes = database.transaction(finishStoreName).objectStore(finishStoreName);
+      return requestResult(finishes.get([raceId, deviceId]));
+    },
+
+    async appendDeviceResume(report: DeviceReport): Promise<void> {
+      requireDeviceReport(report, 'resume');
+      const transaction = database.transaction([storeName, finishStoreName], 'readwrite', { durability: 'strict' });
+      const queue = transaction.objectStore(storeName);
+      const finishes = transaction.objectStore(finishStoreName);
+      const finish = finishes.get([report.raceId, report.deviceId]);
+      finish.onsuccess = () => {
+        if (finish.result) queueResume(queue, finishes, report);
       };
       await committed(transaction);
     },
