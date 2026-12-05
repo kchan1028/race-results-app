@@ -43,6 +43,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Rider import preview and organizer save screen (`/admin/import`) | Implemented | [Screen tests](tests/e2e/rider-import-screen.spec.ts) |
 | Crossing placement order | Implemented | [Order tests](tests/unit/crossing-order.test.mjs) |
 | Crossing review selection | Implemented | [Result input tests](tests/unit/result-inputs.test.mjs) |
+| Timer Undo server boundary | Implemented | [Policy tests](supabase/tests/timing_write_policies.sql) |
 | Unresolved sprint corrections | Implemented | [Crossing history](docs/data-model.md#crossing-history) and [console test](tests/e2e/timing-console-capture.spec.ts) |
 | Road finish groups and category scoring | Implemented | [Road scoring tests](tests/e2e/road-results.spec.ts) |
 | Frozen result snapshot storage | Implemented | [Snapshot schema and tests](docs/data-model.md#frozen-result-snapshots) |

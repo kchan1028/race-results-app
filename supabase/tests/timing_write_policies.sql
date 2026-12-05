@@ -359,6 +359,11 @@ begin
   values (wave, 1, 500, 'radio', timer);
   perform set_config('fixture.first_crossing', first_crossing::text, true);
   perform set_config('fixture.second_crossing', second_crossing::text, true);
+  insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, device_seq)
+  values
+    ('ad010000-0000-4000-8000-000000000001', 1, gen_random_uuid(), wave, 107, 1600, 1600, 50, 'manual', 'accepted', phone, timer, 100),
+    ('ad010000-0000-4000-8000-000000000002', 1, gen_random_uuid(), wave, 108, 1700, 1700, 50, 'manual', 'accepted', phone, timer, 101);
 end
 $$;
 
@@ -406,18 +411,81 @@ begin
   perform set_config('fixture.sprint_correction', correction::text, true);
 end
 $$;
+do $$
+declare
+  wave uuid := current_setting('fixture.wave')::uuid;
+  timer uuid := current_setting('fixture.timer')::uuid;
+  phone uuid := current_setting('fixture.phone')::uuid;
+  oldest uuid := 'ad010000-0000-4000-8000-000000000001';
+  latest uuid := 'ad010000-0000-4000-8000-000000000002';
+  undo_id uuid := gen_random_uuid();
+  attempt record;
+begin
+  for attempt in
+    select * from (values (oldest, 107, 1600, 1799), (latest, 108, 1700, 11700),
+      (latest, 109, 1700, 1799), (latest, 108, 1699, 1799)) as cases(id, bib, wheel_time, undo_time)
+  loop
+    begin
+      insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+        crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, deleted)
+      values (attempt.id, 2, gen_random_uuid(), wave, attempt.bib, attempt.undo_time, attempt.wheel_time,
+        50, 'manual', 'accepted', phone, timer, true);
+      raise exception 'Undo accepted an older, expired or modified crossing';
+    exception when sqlstate 'P0011' then null;
+    end;
+  end loop;
+
+  insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+    crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, deleted)
+  values (latest, 2, undo_id, wave, 108, 11699, 1700, 50, 'manual', 'accepted', phone, timer, true);
+  perform set_config('fixture.undo_id', undo_id::text, true);
+end
+$$;
 reset role;
+
+do $$
+begin
+  if (select array_agg(deleted order by version) from public.crossings
+    where crossing_id = 'ad010000-0000-4000-8000-000000000002') is distinct from array[false, true]
+    or (select array_agg(device_seq order by version) from public.crossings
+    where crossing_id = 'ad010000-0000-4000-8000-000000000002') is distinct from array[101::bigint, null] then
+    raise exception 'Undo must append to the history and leave the original sequence';
+  end if;
+end
+$$;
 
 insert into public.result_snapshots (race_id, seq, frozen_by, frozen_at_ms, engine_version,
   gun_time_version, crossings_watermark, rulings_watermark, created_after_official_load, device_evidence)
 values (current_setting('fixture.wave')::uuid, 1, current_setting('fixture.timer')::uuid,
   2000, 'fixture', 1, '{}', '{}', false, '[]');
 
+insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+  crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, device_seq)
+values ('ad010000-0000-4000-8000-000000000003', 1, gen_random_uuid(), current_setting('fixture.wave')::uuid,
+  109, 1900, 1900, 50, 'manual', 'accepted', current_setting('fixture.phone')::uuid,
+  current_setting('fixture.timer')::uuid, 102);
+
 set local role authenticated;
+insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+  crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, deleted)
+values ('ad010000-0000-4000-8000-000000000002', 2, current_setting('fixture.undo_id')::uuid,
+  current_setting('fixture.wave')::uuid, 108, 11699, 1700, 50, 'manual', 'accepted',
+  current_setting('fixture.phone')::uuid, current_setting('fixture.timer')::uuid, true)
+on conflict (client_id, race_id, device_id, operator_id) do nothing;
+
 do $$
 declare
   capture_time bigint;
 begin
+  begin
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+      crossed_at_ms, clock_offset_ms, source, state, device_id, operator_id, deleted)
+    values ('ad010000-0000-4000-8000-000000000003', 2, gen_random_uuid(),
+      current_setting('fixture.wave')::uuid, 109, 1901, 1900, 50, 'manual', 'accepted',
+      current_setting('fixture.phone')::uuid, current_setting('fixture.timer')::uuid, true);
+    raise exception 'A backdated Undo changed a frozen wave';
+  exception when sqlstate 'P0011' then null;
+  end;
   foreach capture_time in array array[1500, 2050] loop
     begin
       insert into public.crossings (crossing_id, version, client_id, race_id, captured_at_ms,
