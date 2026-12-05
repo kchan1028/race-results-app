@@ -64,5 +64,6 @@ supabase/migrations/20261204136000_freeze_server_access.sql=tests/e2e/freeze-end
 supabase/migrations/20261204137000_replay_frozen_wave.sql=tests/e2e/freeze-endpoint.spec.ts
 supabase/migrations/20261205100000_rider_private_fields.sql=tests/e2e/rider-private-fields.spec.ts
 supabase/migrations/20261205101000_record_official_results.sql=tests/e2e/freeze-endpoint.spec.ts
+supabase/migrations/20261205112000_unresolved_sprint_write_boundary.sql=tests/e2e/device-wave-events.spec.ts
 supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts
 supabase/tests/fixtures/schema-bootstrap.sql=tests/e2e/device-wave-events.spec.ts
