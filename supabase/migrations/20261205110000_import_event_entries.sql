@@ -39,14 +39,18 @@ begin
   end if;
 
   -- A repeated bib or licence in one file would silently overwrite an earlier row.
-  select item_bib into duplicate
-  from (select value->>'bib' as item_bib from jsonb_array_elements(rows)) as bibs
+  -- Compare the same parsed bib and cleaned licence that the writes below use.
+  select item_bib::text into duplicate
+  from (select (value->>'bib')::integer as item_bib from jsonb_array_elements(rows)) as bibs
   where item_bib is not null group by item_bib having count(*) > 1 limit 1;
   if duplicate is not null then
     raise exception 'Bib % appears more than once in the file', duplicate using errcode = '22023';
   end if;
   select item_licence into duplicate
-  from (select lower(btrim(value->>'licence')) as item_licence from jsonb_array_elements(rows)) as licences
+  from (
+    select lower(regexp_replace(coalesce(value->>'licence', ''), '^[[:space:]]+|[[:space:]]+$', '', 'g')) as item_licence
+    from jsonb_array_elements(rows)
+  ) as licences
   where coalesce(item_licence, '') <> '' group by item_licence having count(*) > 1 limit 1;
   if duplicate is not null then
     raise exception 'A licence number appears more than once in the file' using errcode = '22023';
@@ -96,9 +100,13 @@ begin
       values (v_name, v_licence, v_birth_year)
       returning id into v_rider;
     else
+      -- A rider shared with another event keeps their details; this organizer may only edit
+      -- riders entered in no other event.
       update public.riders
       set name = v_name, birth_year = coalesce(v_birth_year, birth_year)
-      where id = v_rider and (name, birth_year) is distinct from (v_name, coalesce(v_birth_year, birth_year));
+      where id = v_rider
+        and (name, birth_year) is distinct from (v_name, coalesce(v_birth_year, birth_year))
+        and not exists (select from public.entries where rider_id = v_rider and event_id <> target_event);
       get diagnostics v_rider_changed = row_count;
     end if;
 
@@ -111,6 +119,11 @@ begin
         is not distinct from (v_race, v_category, v_rider, v_team) then
         if v_rider_changed > 0 then updated := updated + 1; else unchanged := unchanged + 1; end if;
       else
+        if existing.rider_id <> v_rider or existing.race_id <> v_race then
+          -- Hold off new crossings until this short transaction ends, so none can land between
+          -- the check and the move. Timers' queued writes retry afterwards.
+          lock table public.crossings in share mode;
+        end if;
         if (existing.rider_id <> v_rider or existing.race_id <> v_race)
           and exists (select from public.crossings where race_id = existing.race_id and bib = v_bib) then
           raise exception 'Row %: bib % already has crossings. Swap bibs with a logged change instead of re-importing.', row_no, v_bib

@@ -100,7 +100,7 @@ begin
   begin
     perform public.import_event_entries(road_day, '[
       {"row": 2, "bib": 106, "name": "Fay Rider", "category": "Women 1/2/3"},
-      {"row": 3, "bib": 106, "name": "Gus Rider", "category": "Men 4/5"}
+      {"row": 3, "bib": "0106", "name": "Gus Rider", "category": "Men 4/5"}
     ]');
     raise exception 'Imported the same bib twice from one file';
   exception when invalid_parameter_value then null;
@@ -108,7 +108,7 @@ begin
   begin
     perform public.import_event_entries(road_day, '[
       {"row": 2, "bib": 107, "name": "Hal Rider", "category": "Men 4/5", "licence": "F200002"},
-      {"row": 3, "bib": 108, "name": "Ivy Rider", "category": "Men 4/5", "licence": "f200002"}
+      {"row": 3, "bib": 108, "name": "Ivy Rider", "category": "Men 4/5", "licence": "\tf200002\n"}
     ]');
     raise exception 'Imported the same licence twice from one file';
   exception when invalid_parameter_value then null;
@@ -158,6 +158,43 @@ begin
     raise exception 'Moved a bib with crossings to another rider';
   exception when object_not_in_prerequisite_state then null;
   end;
+end
+$$;
+
+-- A rider entered in another event keeps their details when this event imports them.
+reset role;
+do $$
+declare
+  other_wave uuid;
+  other_category uuid;
+  shared uuid;
+begin
+  insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+  select id, 'Other wave', 1901900000000, 20 from public.events where name = 'Fixture Criterium'
+  returning id into other_wave;
+  insert into public.categories (race_id, name) values (other_wave, 'Open') returning id into other_category;
+  insert into public.riders (name, licence_number, birth_year) values ('Shared Rider', 'S500005', 1980) returning id into shared;
+  insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+  select event_id, other_wave, other_category, shared, 9 from public.races where id = other_wave;
+end
+$$;
+set local role authenticated;
+do $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('fixture.organizer'))::text, true);
+  perform public.import_event_entries(current_setting('fixture.road_day')::uuid, '[
+    {"row": 2, "bib": 120, "name": "Renamed Rider", "category": "Men 4/5", "licence": "s500005", "birthYear": 1999}
+  ]');
+end
+$$;
+reset role;
+do $$
+begin
+  if (select (name, birth_year)::text from public.riders where licence_number = 'S500005') <> '("Shared Rider",1980)'
+    or not exists (select from public.entries e join public.riders r on r.id = e.rider_id
+                   where e.bib = 120 and r.licence_number = 'S500005') then
+    raise exception 'Another event''s rider must be entered without changing their details';
+  end if;
 end
 $$;
 
