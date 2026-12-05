@@ -114,6 +114,21 @@ begin
   exception when invalid_parameter_value then null;
   end;
   begin
+    perform public.import_event_entries(road_day, '[
+      {"row": 2, "bib": 130, "name": "Lu Rider", "category": "Men 4/5"},
+      {"row": 3, "bib": "13x", "name": "Mo Rider", "category": "Men 4/5"}
+    ]');
+    raise exception 'Imported a bib that is not a number';
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'Row 3: the bib is not a whole number' then raise; end if;
+  end;
+  begin
+    perform public.import_event_entries(road_day, '[{"row": 4, "bib": 131, "name": "Ned Rider", "category": "Men 4/5", "birthYear": "90"}]');
+    raise exception 'Imported a two-digit birth year';
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'Row 4: the birth year is not a four-digit year' then raise; end if;
+  end;
+  begin
     perform public.import_event_entries(road_day, '[{"row": 2, "name": "Jo Rider", "category": "Men 4/5"}]');
     raise exception 'Imported a row with no bib';
   exception when invalid_parameter_value then null;

@@ -38,6 +38,20 @@ begin
     raise exception 'Import rows must be a list' using errcode = '22023';
   end if;
 
+  -- Imports for one event run one at a time.
+  perform pg_advisory_xact_lock(hashtextextended('import_event_entries:' || target_event::text, 0));
+
+  -- Check number formats first so each error names its spreadsheet row.
+  for item in select value from jsonb_array_elements(rows) loop
+    row_no := (item->>'row')::integer;
+    if item->>'bib' is not null and item->>'bib' !~ '^[[:space:]]*[0-9]{1,9}[[:space:]]*$' then
+      raise exception 'Row %: the bib is not a whole number', row_no using errcode = '22023';
+    end if;
+    if item->>'birthYear' is not null and item->>'birthYear' !~ '^[0-9]{4}$' then
+      raise exception 'Row %: the birth year is not a four-digit year', row_no using errcode = '22023';
+    end if;
+  end loop;
+
   -- A repeated bib or licence in one file would silently overwrite an earlier row.
   -- Compare the same parsed bib and cleaned licence that the writes below use.
   select item_bib::text into duplicate
@@ -83,15 +97,17 @@ begin
       raise exception 'Row %: category "%" is in more than one wave', row_no, v_category_name using errcode = '22023';
     end if;
 
-    select * into existing from public.entries where event_id = target_event and bib = v_bib;
+    select * into existing from public.entries where event_id = target_event and bib = v_bib for update;
 
     v_rider := null;
     if v_licence is not null then
-      select id into v_rider from public.riders where lower(licence_number) = lower(v_licence);
+      -- Lock the shared rider so another event's import can't add an entry unseen meanwhile.
+      select id into v_rider from public.riders where lower(licence_number) = lower(v_licence) for update;
     elsif existing.id is not null
       and (select licence_number from public.riders where id = existing.rider_id) is null then
       -- Same bib, still no licence: treat it as the same rider and refresh the details.
       v_rider := existing.rider_id;
+      perform from public.riders where id = v_rider for update;
     end if;
 
     v_rider_changed := 0;
