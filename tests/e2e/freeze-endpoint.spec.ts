@@ -3,7 +3,7 @@
 // @covers src/server/staff-session.ts
 // @covers src/app/api/waves/**/official-results/route.ts
 // @covers src/server/compare-official-wave.ts
-// @covers supabase/migrations/20261204138000_record_official_results.sql
+// @covers supabase/migrations/20261205101000_record_official_results.sql
 // @covers supabase/migrations/20261204136000_freeze_server_access.sql
 // @covers supabase/migrations/20261204137000_replay_frozen_wave.sql
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
