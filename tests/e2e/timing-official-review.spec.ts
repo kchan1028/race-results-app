@@ -781,16 +781,18 @@ test('a dropped connection on load explains the problem and opens nothing', asyn
 test('a placement lost to a dropped connection keeps the form and retries the same write', async ({ page }) => {
   await signIn(page);
   const waveId = 'wave-dropped-save';
-  const writeIds: string[] = [];
+  const writes: Record<string, unknown>[] = [];
   const crossings = [crossing(waveId, 101, 'anchor-101', 5_000)];
   await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
     wave_bibs: [101, 102], crossings,
   })));
   await page.route('**/rest/v1/rpc/record_unmeasured_place', (route) => {
     const data = route.request().postDataJSON();
-    writeIds.push(data.write_id);
-    if (writeIds.length === 1) return route.abort('internetdisconnected');
-    crossings.push(crossing(waveId, 102, 'placed-102', null, { insert_before_crossing_id: 'anchor-101' }));
+    writes.push(data);
+    if (writes.length === 1) return route.abort('internetdisconnected');
+    crossings.push(crossing(data.wave_id, data.rider_bib, data.write_id, null, {
+      insert_before_crossing_id: data.anchor_id,
+    }));
     return route.fulfill({ json: data.write_id });
   });
 
@@ -807,8 +809,12 @@ test('a placement lost to a dropped connection keeps the form and retries the sa
 
   await page.getByRole('button', { name: 'Save placement' }).click();
   await expect(page.getByRole('status')).toHaveText('Bib 102 placed without a measured time.');
-  expect(writeIds).toHaveLength(2);
-  expect(writeIds[1]).toBe(writeIds[0]);
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toMatchObject({
+    wave_id: waveId, write_id: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+    rider_bib: 102, anchor_id: 'anchor-101', anchor_version: 1, evidence: 'judge',
+  });
+  expect(writes[1]).toEqual(writes[0]);
   await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem'))
     .toHaveText(['Bib 102 · No measured time', 'Bib 101']);
   await expect(page.getByLabel('Rider bib')).toHaveValue('');
