@@ -71,7 +71,7 @@ Build order, each step its own small PR per the project rules, with target dates
 
 | # | Step | Done by |
 |---|---|---|
-| 0 | Run the synthetic Playwright rehearsal. Confirm the group gap rule before road engine work | 2027-01-04 |
+| 0 | Run the synthetic Playwright rehearsal. Use the [manual road timing rule](../../product.md#results-rules) for the road scoring engine. | 2027-01-04 |
 | 1 | Data model: events, races, categories, riders, entries, append-only crossings with client-generated ids, organization id on events | 2026-12-21 |
 | 2 | Results engine: pure functions for road race and crit, determinism tests on synthetic fixture races | 2027-01-11 |
 | 3 | Timing console per the UX spec: bib keypad, Mark, Undo (last crossing, 10 s), edit, insert and delete from the list, wave clock; then manual result entry after finish on the race wrap-up page (finish order editor and review queue deferred to Phase 1.5, D3-D4) (starts after step 0) | 2027-02-01 |

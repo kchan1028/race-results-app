@@ -92,7 +92,7 @@ Each discipline sorts finishers differently; non-finishers always rank last, in 
 | Discipline | Rider's time | Sort order | Edge cases |
 |---|---|---|---|
 | Criterium | Last accepted crossing minus the wave gun time | Laps completed (descending), then finish crossing order | Lapped riders keep their order on the lead lap count; pulled riders are placed by pull order with lap credit; free laps for mechanicals |
-| Road race | Finish crossing minus gun time | Finish crossing order | Riders in the same group share a time (group gap rule, for example under 1 s = same time); time limit = winner's time + X% |
+| Road race | Finish crossing minus gun time | Finish crossing order | A gap of 1,000 ms or more starts a new group. Riders in a group share its first measured time. Use a time limit only when configured. Leave time-limit rulings pending if the winner or the rider’s group time cannot be established. |
 | Time trial | Finish crossing minus the rider's own start time (gun + start offset) | Elapsed time (ascending) | Late starters keep their scheduled start time; ties broken to 1/100 s, then shared |
 
 - **Rider status:** OK, DNS, DNF, DQ, OTL (over the time limit), PULLED (with lap credit).
@@ -100,7 +100,7 @@ Each discipline sorts finishers differently; non-finishers always rank last, in 
 - **Gap:** shown against the category leader, as "+0:34" or "-2 laps".
 - **Determinism:** the same crossings and flags always produce the same results.
 
-**Omnium group gap decision (open, December 1, 2026).** The USA Cycling rulebook’s stage-race timing rule creates a new group at a gap of at least one second between wheels when electronic or photo timing is required. For other timing, the rule refers to the race technical guide and the chief judge or timer. Confirm the Omnium’s official grouping and how manual taps should approximate it before implementing the road engine. The project owner can proceed with the fixtures and schema in the meantime. [USA Cycling rule 3H4(b)](https://assets.usacycling.org/prod/documents/USACycling_RuleBook_8_2025.pdf#page=89).
+**Manual road timing for the club trial (December 4, 2026).** The app compares consecutive measured finishers across the wave. A gap below 1,000 ms keeps riders in the same group. A gap of 1,000 ms or more starts a new group. Preserve finish order within each group and place riders within their categories. Flag gaps within 300 ms of the cutoff for comparison. An unmeasured placement keeps its finish position. If it makes the next measured group boundary uncertain, flag that group’s times for review. The chief judge retains authority over the official results. [USA Cycling rule 3H4(b)](https://assets.usacycling.org/prod/documents/USACycling_RuleBook_8_2025.pdf#page=89).
 
 ## Keep the concepts separate
 
