@@ -115,7 +115,7 @@ Progress saved at each step; can leave and come back.
 
 - Upload CSV (BikeReg export first). Auto-map known columns; manual mapping for the rest.
 - Preview table with problems highlighted: missing category, duplicate licence number, bib clash.
-- Commit only after preview; show counts (added, updated, skipped).
+- An organizer chooses an assigned event and saves after previewing the file. Show counts for added, updated and unchanged riders.
 
 ## Public live results
 
