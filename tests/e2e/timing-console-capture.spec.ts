@@ -519,3 +519,46 @@ test('Shift+M marks an unknown rider instead of the typed bib, and a held or sho
   await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem'))
     .toHaveText(['Unknown rider']);
 });
+
+test('a keyboard press on a keypad key edits the bib and leaves focus on that key', async ({ page, context }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const input = capture.getByRole('textbox', { name: 'Bib number' });
+  const keypad = capture.getByRole('group', { name: 'Bib keypad' });
+  const one = keypad.getByRole('button', { name: '1', exact: true });
+  const zero = keypad.getByRole('button', { name: '0', exact: true });
+  const backspace = keypad.getByRole('button', { name: 'Backspace', exact: true });
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+
+  await one.press('Enter');
+  await expect(input).toHaveValue('1');
+  await expect(one).toBeFocused();
+  await page.keyboard.press('5');
+  await expect(input).toHaveValue('1');
+  await expect(one).toBeFocused();
+
+  await zero.press('Enter');
+  await expect(input).toHaveValue('10');
+  await expect(zero).toBeFocused();
+
+  await backspace.press('Enter');
+  await expect(input).toHaveValue('1');
+  await expect(backspace).toBeFocused();
+  await expect(capture.getByRole('status')).toHaveText('');
+
+  await page.keyboard.press('m');
+  // A mistaken Mark is an IndexedDB write. Keep polling until one would have landed.
+  const deadline = Date.now() + 300;
+  await expect.poll(async () => {
+    const rows = await queuedPayloads(page);
+    if (rows.length !== 0) return 'extra';
+    return Date.now() < deadline ? 'waiting' : 'stable';
+  }).toBe('stable');
+  await expect(input).toHaveValue('1');
+  await expect(backspace).toBeFocused();
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveCount(0);
+});
