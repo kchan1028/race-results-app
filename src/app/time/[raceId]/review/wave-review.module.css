@@ -28,7 +28,7 @@
   outline-offset: 2px;
 }
 
-.rulingSummary {
+.reviewSummary {
   display: list-item;
   align-content: center;
   min-block-size: var(--target-console, 56px);

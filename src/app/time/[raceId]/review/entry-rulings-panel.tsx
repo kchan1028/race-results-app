@@ -29,7 +29,7 @@ export function EntryRulingsPanel({ raceId, criterium, onChanged }: {
   const [opened, setOpened] = useState(false);
   return (
     <details onToggle={(event) => { if (event.currentTarget.open) setOpened(true); }}>
-      <summary className={styles.rulingSummary}>Rider rulings</summary>
+      <summary className={styles.reviewSummary}>Rider rulings</summary>
       {opened && <EntryRulings raceId={raceId} criterium={criterium} onChanged={onChanged} />}
     </details>
   );

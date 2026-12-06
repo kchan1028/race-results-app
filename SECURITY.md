@@ -32,7 +32,7 @@ An assigned starter can list the waves in their own events and save the first gu
 
 Only assigned officials can list or save the rulings for a wave. A save records the signed-in account and leaves earlier ruling versions in history. Only an assigned official can confirm a criterium’s reviewed lap exceptions and record the observer.
 
-Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
+Only an official assigned to the event can record a finish placement through the placement query. Assigned officials can also correct a measured crossing’s bib in their event. The database records the signed-in official as the operator.
 
 The review index lists event names, dates and waves only for events assigned to the signed-in official. The official wave review query returns live timing and roster bibs only to officials assigned to the event. A timer’s unresolved sprint correction must come from the assigned device, keep the measured crossing time and reach the server before the first freeze. Retrying a correction the server already accepted still acknowledges the saved row. A timer Undo appends a deletion for their own recent manual capture on the assigned device. The server rejects new Undo writes after the first freeze.
 

@@ -59,6 +59,12 @@ test "$(run_sql -Atc '
 ')" = 1
 test "$(run_sql -Atc 'select count(*) from public.official_result_loads')" = 1
 test "$(run_sql -Atc 'select crossing_count from public.device_wave_events')" = 12
-test "$(run_sql -Atc 'select count(*) from public.crossings')" = 14
+test "$(run_sql -Atc 'select count(*) from public.crossings')" = 15
+test "$(run_sql -Atc '
+  select count(*) from public.crossings as revised
+  join public.crossings as original using (race_id, crossing_id)
+  where original.version = 1 and original.bib is null and revised.bib = 103
+    and revised.bib_correction_evidence is not null and revised.crossed_at_ms = original.crossed_at_ms
+')" = 1
 test "$(run_sql -Atc 'select count(*) from public.crossings where deleted and version = 2 and device_seq is null')" = 1
 printf 'Database checks passed. Rehearsal evidence is in %s\n' "$run_dir"
