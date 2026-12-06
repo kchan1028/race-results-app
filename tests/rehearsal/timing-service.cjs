@@ -79,6 +79,22 @@ createServer(async (req, res) => {
       return answer((await asStaff(account, 'select * from public.load_official_wave_review($1)', [wave]))
         .map((row) => ({ ...row, gun_time_ms: row.gun_time_ms === null ? null : Number(row.gun_time_ms) })));
     }
+    if (resource === '/rest/v1/rpc/list_wave_entry_rulings') {
+      const args = await bodyOf(req);
+      return answer(await asStaff(account, 'select * from public.list_wave_entry_rulings($1)', [args.wave_id]));
+    }
+    if (resource === '/rest/v1/rpc/record_entry_ruling') {
+      const args = await bodyOf(req);
+      const keys = ['wave_id', 'target_entry_id', 'write_id', 'expected_version', 'ruling_kind',
+        'ruling_source', 'laps_down_count', 'pulled_on_lap', 'pulled_in_order', 'free_lap_note'];
+      return answer((await asStaff(account, 'select public.record_entry_ruling($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as version',
+        keys.map((key) => args[key])))[0].version);
+    }
+    if (resource === '/rest/v1/rpc/confirm_wave_lap_exceptions') {
+      const args = await bodyOf(req);
+      return answer((await asStaff(account, 'select public.confirm_wave_lap_exceptions($1,$2,$3,$4) as id',
+        [args.wave_id, args.write_id, args.observed_by, args.reviewed_rulings]))[0].id);
+    }
     if (resource === '/rest/v1/rpc/record_race_start') {
       const args = await bodyOf(req);
       return answer((await asStaff(account, 'select public.record_race_start($1,$2,$3,$4) as version',
