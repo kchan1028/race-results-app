@@ -1,3 +1,4 @@
+// @covers src/shared/import/csv.ts
 // @covers src/app/time/**/review/official-results-panel.tsx
 // @covers src/app/time/**/review/freeze-panel.tsx
 import { expect, test } from '@playwright/test';
@@ -146,4 +147,94 @@ test('editing reviewed rows starts a new load and a rejected load explains what 
   await expect.poll(() => loads.length).toBe(2);
   expect(loads[1].rows.map((row) => row.bib)).toEqual([101, 102]);
   expect(loads[1].loadId).not.toBe(loads[0].loadId);
+});
+
+test('@smoke an official maps CSV columns and submits only the previewed scoring fields', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route('**/api/waves/fixture-wave/official-results', (route) => {
+    expect(route.request().postDataJSON().rows).toEqual([
+      { bib: 101, status: 'OK', place: 1, laps_down: null, elapsed_ms: 2000, finish: 'solo',
+        group_elapsed_ms: null, place_changed_after_protest: false },
+      { bib: 102, status: 'DNF', place: null, laps_down: null, elapsed_ms: null, finish: null,
+        group_elapsed_ms: null, place_changed_after_protest: false },
+    ]);
+    return route.fulfill({ status: 201, json: { status: 'compared', report: { verdict: 'PASS' } } });
+  });
+  await openSnapshot(page);
+  const file = page.getByLabel('Official results CSV');
+  await file.setInputFiles({
+    name: 'official.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('\uFEFFRider,Status,Number,Place,Elapsed ms,Finish\r\n"Fixture, Alex",OK,101,1,2000,solo\r\nSam,DNF,102,,,\r\n'),
+  });
+  const preview = page.getByRole('button', { name: 'Preview official rows' });
+  await preview.click();
+  await expect(page.getByText('Choose columns for bib and status.')).toBeVisible();
+  await page.getByLabel('Bib', { exact: true }).selectOption({ label: 'Number (column 3)' });
+  await preview.click();
+  await expect(page.getByRole('list', { name: 'Official rows to compare' })).toContainText('Bib 101');
+  await expect(page.getByText('Fixture, Alex')).toHaveCount(0);
+  await page.getByLabel('Place', { exact: true }).selectOption('');
+  await expect(page.getByRole('button', { name: 'Load and compare' })).toBeHidden();
+  await page.getByLabel('Place', { exact: true }).selectOption('3');
+  await preview.click();
+  await page.getByRole('button', { name: 'Load and compare' }).click();
+  await expect(page.getByRole('heading', { name: 'Verdict PASS' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('button', { name: 'Remove CSV' }).click();
+  await expect(page.getByLabel('Official results for snapshot 1')).toBeVisible();
+});
+
+test('an official sees CSV file and column-mapping errors with spreadsheet row numbers', async ({ page }) => {
+  const posts: unknown[] = [];
+  await page.route('**/api/waves/fixture-wave/official-results', (route) => {
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { status: 'compared', report: { verdict: 'PASS' } } });
+  });
+  const textarea = await openSnapshot(page);
+  const file = page.getByLabel('Official results CSV');
+  const preview = page.getByRole('button', { name: 'Preview official rows' });
+  const rows = page.getByRole('list', { name: 'Official rows to compare' });
+  const choose = (text: string) => file.setInputFiles({ name: 'official.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+
+  await choose('Bib,Status\r\n');
+  await expect(page.getByText('Choose a CSV with a header and at least one result row.')).toBeVisible();
+  await expect(textarea).toBeVisible();
+
+  await choose('Bib,Status\n"101,OK\n102,OK\n');
+  await expect(page.getByText('Row 2 opens a quoted field that never closes. Check the file and export it again.')).toBeVisible();
+  await expect(page.getByLabel('Bib', { exact: true })).toBeHidden();
+
+  await choose('Bib,Bib,Status\n101,101,OK\n');
+  await expect(page.getByLabel('Bib', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Status', { exact: true })).toHaveValue('2');
+  await preview.click();
+  await expect(page.getByText('Choose columns for bib and status.')).toBeVisible();
+
+  await choose('Bib,Status,Place\n101,OK,1\n\n102,FINISHED,2\n');
+  await expect(page.getByLabel('Place', { exact: true })).toHaveValue('2');
+  await expect(textarea).toBeHidden();
+  await preview.click();
+  await expect(page.getByText('Row 4. Check the columns and status.')).toBeVisible();
+  await expect(rows).toBeHidden();
+
+  await choose('Bib,Status,Place\n101,OK,1\n102,DNF\n');
+  await preview.click();
+  await expect(page.getByText('Row 3. Check the number of CSV fields.')).toBeVisible();
+
+  await choose('Bib,Status,Place\n101,OK,1\n102,DNF,\n');
+  await page.getByLabel('Place', { exact: true }).selectOption({ label: 'Bib (column 1)' });
+  await preview.click();
+  await expect(page.getByText('Use each CSV column for only one field.')).toBeVisible();
+  await page.getByLabel('Place', { exact: true }).selectOption({ label: 'Place (column 3)' });
+  await preview.click();
+  await expect(rows.getByRole('listitem')).toHaveText(['Bib 101 · OK · Place 1', 'Bib 102 · DNF']);
+
+  await page.getByRole('button', { name: 'Remove CSV' }).click();
+  await expect(rows).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Load and compare' })).toBeHidden();
+  await expect(file).toBeFocused();
+  await expect(file).toHaveValue('');
+  await expect(textarea).toBeVisible();
+  expect(posts).toHaveLength(0);
 });

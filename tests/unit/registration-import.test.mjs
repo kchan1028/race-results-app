@@ -3,11 +3,18 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 
-const source = readFileSync(new URL('../../src/shared/import/registrations.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-});
-const registrations = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+function moduleUrl(path, imports = {}) {
+  let source = readFileSync(new URL(path, import.meta.url), 'utf8');
+  for (const [specifier, url] of Object.entries(imports)) source = source.replace(specifier, url);
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  });
+  return 'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64');
+}
+
+const registrations = await import(moduleUrl('../../src/shared/import/registrations.ts', {
+  './csv': moduleUrl('../../src/shared/import/csv.ts'),
+}));
 const { previewRegistrations } = registrations;
 
 // All riders, licences and contact details below are fictional.

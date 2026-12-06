@@ -210,4 +210,4 @@ The [freeze endpoint test](../../tests/e2e/freeze-endpoint.spec.ts) replays a ro
 
 The [freeze panel test](../../tests/e2e/official-freeze-panel.spec.ts) confirms the reviewed revision, shows the saved result from the response, and reopens the snapshot after reload. It checks the incomplete-device-evidence message.
 
-The [comparison panel test](../../tests/e2e/official-comparison-panel.spec.ts) checks the scoring fields in the preview, duplicate-bib feedback, and reuse of the same load ID when the official previews again after a lost reply.
+The [comparison panel test](../../tests/e2e/official-comparison-panel.spec.ts) checks CSV column mapping, invalidation after a mapping change, and submission of scoring fields only. It also checks pasted rows, duplicate bibs, and reuse of the load ID after a lost reply.

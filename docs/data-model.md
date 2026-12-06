@@ -158,6 +158,6 @@ An insert copies the wave’s entry IDs, rider IDs, category IDs and bibs into `
 
 ## Official comparison rows
 
-The [official-results migration](../supabase/migrations/20261204135500_official_result_loads.sql) stores each normalized load in `official_result_loads`. The load belongs to a wave and a snapshot taken before the first official load. Bibs match the snapshot roster. The table retains scoring fields such as status, place and elapsed time. It drops other source fields before storage. Rows and loads are append-only and private. The same migration adds the wave’s preselection flag for the shadow trial. Officials can paste prepared rows from the review screen. Direct file import is Planned.
+The [official-results migration](../supabase/migrations/20261204135500_official_result_loads.sql) stores each normalized load in `official_result_loads`. Each load belongs to a wave and a snapshot taken before the first official load. Bibs match the snapshot roster. Only scoring fields such as status, place and elapsed time are stored. Rows and loads are append-only and private. The same migration adds the wave’s preselection flag for the shadow trial. Officials can map and preview a CSV or paste prepared rows on Wave review. The browser sends only the mapped scoring fields after preview and confirmation.
 
 The [comparison migration](../supabase/migrations/20261205101000_record_official_results.sql) records preselection at freeze. It serializes freeze and load writes on the wave and uses the request ID to return the same saved load after a retry.
