@@ -34,6 +34,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Timing-write access policies | Implemented | [Policy migration and tests](docs/data-model.md#timing-device-bindings) |
 | Timing operator identity check | Implemented | [Private check and tests](docs/data-model.md#timing-device-bindings) |
 | Race start history | Implemented | [Race start migration and tests](docs/data-model.md#race-start-history) |
+| Confirm reviewed criterium lap exceptions on Wave review | Implemented | [Review browser tests](tests/e2e/timing-official-review.spec.ts) and [database policy tests](supabase/tests/confirm_wave_lap_exceptions.sql) |
 | Criterium lap confirmation storage | Implemented | [Confirmation migration and tests](docs/data-model.md#criterium-lap-confirmations) |
 | Wave wrap-up readiness rules | Implemented | [Readiness tests](tests/unit/race-readiness.test.mjs) |
 | Registration import function (organizer only, all or nothing) | Implemented | [Import database tests](supabase/tests/import_event_entries.sql) |

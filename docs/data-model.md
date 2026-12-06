@@ -126,7 +126,7 @@ The database rejects updates, deletes and truncation. Row-level security is enab
 
 ## Criterium lap confirmations
 
-The [confirmation migration](../supabase/migrations/20261203103000_race_confirmations.sql) adds `race_confirmations`. Each row records the observer, confirming account, server timestamp and the ruling versions reviewed for a criterium wave. The database rejects a confirmation if its ruling versions differ from the current versions. A later ruling leaves the earlier confirmation in history and makes it stale. API roles have no access. The [database tests](../supabase/tests/race_confirmations.sql) cover freshness, privacy and append-only history.
+The [confirmation migration](../supabase/migrations/20261203103000_race_confirmations.sql) adds `race_confirmations`. Each row records the observer, confirming account, server timestamp and the ruling versions reviewed for a criterium wave. The database rejects a confirmation if its ruling versions differ from the current versions. A later ruling leaves the earlier confirmation in history and makes it stale. The [confirmation function](../supabase/migrations/20261205123500_confirm_wave_lap_exceptions.sql) accepts the reviewed versions and observer from an official assigned to the event. It acknowledges identical retries and rejects an older set of rulings. API roles have no direct table access. The [database tests](../supabase/tests/race_confirmations.sql) cover freshness, privacy and append-only history.
 
 ## Wave wrap-up evidence
 
