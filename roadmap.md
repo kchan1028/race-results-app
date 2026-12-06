@@ -52,7 +52,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Road finish groups and category scoring | Implemented | [Road scoring tests](tests/e2e/road-results.spec.ts) |
 | Frozen result snapshot storage | Implemented | [Snapshot schema and tests](docs/data-model.md#frozen-result-snapshots) |
 | Live wave wrap-up evidence query | Implemented | [Database tests](supabase/tests/race_confirmations.sql) |
-| Manual rider rulings | In progress | [Database access and policy tests](supabase/tests/record_entry_ruling.sql). Wave review controls are planned. |
+| Manual rider rulings on Wave review | Implemented | [Review browser tests](tests/e2e/timing-official-review.spec.ts) and [database policy tests](supabase/tests/record_entry_ruling.sql). |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
 | Official timing review and unmeasured placements | Implemented | [Review browser test](tests/e2e/timing-official-review.spec.ts) |
 | Freeze and reopen criterium and road results | Implemented | [Freeze panel browser test](tests/e2e/official-freeze-panel.spec.ts) |
