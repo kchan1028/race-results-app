@@ -23,6 +23,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Stored device finish report comparison | Implemented | [Database comparison and tests](docs/data-model.md#device-finish-evidence) |
 | Live device finish evidence status | Implemented | [Evidence rules and tests](docs/data-model.md#device-finish-evidence) |
 | Supabase timing write adapter | Implemented | [Mapping and retry tests](tests/unit/timing-sync.test.mjs) |
+| Staff links and assigned wave review index | Implemented | [Navigation browser tests](tests/e2e/staff-wave-navigation.spec.ts) |
 | Staff email-code sign-in | Implemented | [Sign-in browser tests](tests/e2e/staff-sign-in.spec.ts) |
 | Signed-in timing sync trigger | Implemented | [Sync trigger tests](tests/unit/signed-in-sync.test.mjs) |
 | Crossing device sequence storage | Implemented | [Device sequence schema and browser outbox](docs/data-model.md#crossing-device-sequence) |

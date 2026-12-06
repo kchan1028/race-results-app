@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isAuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
 import { browserSupabase, codeVerifierSupabase } from '../../client/supabase';
 import { signOutStaff, verifyStaffCode } from '../../client/staff-session';
+import styles from './sign-in.module.css';
 
 type Step = { name: 'loading' } | { name: 'email' } | { name: 'code'; email: string } | { name: 'signed-in'; email: string };
 
@@ -151,7 +152,11 @@ export function SignInForm() {
       {step.name === 'signed-in' && (
         <div className="stack">
           <p className="status">Signed in as <strong>{step.email}</strong></p>
-          <Link href="/start">Start a wave</Link>
+          <nav aria-label="Staff tools" className={styles.tools}>
+            <Link href="/start">Start a wave</Link>
+            <Link href="/time">Time a wave</Link>
+            <Link href="/review">Review a wave</Link>
+          </nav>
           <button type="button" className="secondary" disabled={signingOut} onClick={signOut}>Sign out</button>
         </div>
       )}
