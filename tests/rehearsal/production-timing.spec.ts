@@ -77,7 +77,8 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(timingPage.getByText('4 waiting to sync')).toBeVisible();
       await timingPage.reload();
       await expect(timingPage.getByText('4 waiting to sync')).toBeVisible();
-      await expect(timingPage.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
+      const recent = timingPage.getByRole('list', { name: 'Recent queued crossings' });
+      await expect(recent.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
       await timingPage.screenshot({ path: test.info().outputPath('offline-captures.png') });
       for (const { bib, finishMs } of sheet.slice(3)) {
         await timingPage.clock.setFixedTime(finishMs);
