@@ -100,6 +100,15 @@ createServer(async (req, res) => {
       return answer((await asStaff(account, 'select public.record_race_start($1,$2,$3,$4) as version',
         [args.wave_id, args.expected_version, args.gun_time_ms, args.start_source]))[0].version);
     }
+    if (resource === '/rest/v1/rpc/list_my_review_waves') {
+      return answer(await asStaff(account, 'select race_id, event_name, event_date::text, wave_name from public.list_my_review_waves()'));
+    }
+    if (resource === '/rest/v1/rpc/correct_measured_bib') {
+      const args = await bodyOf(req);
+      const keys = ['wave_id', 'measured_crossing', 'expected_version', 'corrected_bib', 'write_id', 'evidence'];
+      return answer((await asStaff(account, 'select public.correct_measured_bib($1,$2,$3,$4,$5,$6) as id',
+        keys.map((key) => args[key])))[0].id);
+    }
     if (resource === '/rest/v1/rpc/record_unmeasured_place') {
       const args = await bodyOf(req);
       const keys = ['wave_id', 'write_id', 'rider_bib', 'anchor_id', 'anchor_version', 'evidence'];

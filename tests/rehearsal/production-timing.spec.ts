@@ -6,7 +6,7 @@ async function signInFixture(context: BrowserContext, token: string, id: string)
       access_token: accessToken,
       refresh_token: 'fixture-refresh-token',
       expires_at: Math.floor(Date.now() / 1000) + 3600,
-      user: { id: account, aud: 'authenticated' },
+      user: { id: account, aud: 'authenticated', email: `${accessToken}@example.test` },
     }));
   }, { accessToken: token, account: id });
 }
@@ -24,7 +24,9 @@ test('the timing console and judge complete the synthetic freeze and comparison'
   try {
     await signInFixture(timer, 'fixture-timer', '10000000-0000-4000-8000-000000000002');
     const timingPage = await timer.newPage();
-    await timingPage.goto(`/time/${wave}`);
+    await timingPage.goto('/sign-in');
+    await timingPage.getByRole('link', { name: 'Time a wave' }).click();
+    await timingPage.getByRole('link', { name: 'Fixture crit · Fixture wave' }).click();
     await expect(timingPage.getByText('No saved gun time')).toBeVisible();
 
     await test.step('Starter records the wave’s gun time on the phone', async () => {
@@ -32,7 +34,8 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       const page = await starter.newPage();
       await page.clock.setFixedTime(gunTimeMs);
       await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: gunTimeMs }));
-      await page.goto('/start');
+      await page.goto('/sign-in');
+      await page.getByRole('link', { name: 'Start a wave' }).click();
       await page.getByLabel('Wave').selectOption(wave);
       await page.getByRole('button', { name: 'Record gun time' }).click();
       await expect(page.getByRole('status')).toHaveText('Gun time saved.');
@@ -51,7 +54,7 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await route.abort('connectionreset');
     });
 
-    await test.step('Undo an accidental Mark, then capture bibs 101 and 103 offline', async () => {
+    await test.step('Undo an accidental Mark, then capture bib 101 and an unknown rider offline', async () => {
       await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
       await expect.poll(() => timingPage.evaluate(async () => {
         return !!navigator.serviceWorker.controller && !!(await caches.match(window.location.href));
@@ -64,16 +67,17 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(timingPage.getByText('Undo saved on this device.')).toBeVisible();
 
       const input = timingPage.getByRole('textbox', { name: 'Bib number' });
-      for (const { bib, finishMs } of [sheet[0], sheet[2]]) {
-        await timingPage.clock.setFixedTime(finishMs);
-        await input.fill(String(bib));
-        await input.press('Enter');
-        await expect(timingPage.getByText(`Bib ${bib} saved on this device.`)).toBeVisible();
-      }
+      await timingPage.clock.setFixedTime(sheet[0].finishMs);
+      await input.fill('101');
+      await input.press('Enter');
+      await expect(timingPage.getByText('Bib 101 saved on this device.')).toBeVisible();
+      await timingPage.clock.setFixedTime(sheet[2].finishMs);
+      await timingPage.getByRole('button', { name: 'Unknown rider' }).click();
+      await expect(timingPage.getByText('Unknown rider saved on this device.')).toBeVisible();
       await expect(timingPage.getByText('4 waiting to sync')).toBeVisible();
       await timingPage.reload();
       await expect(timingPage.getByText('4 waiting to sync')).toBeVisible();
-      await expect(timingPage.getByRole('listitem')).toHaveText(['Bib 103', 'Bib 101']);
+      await expect(timingPage.getByRole('listitem')).toHaveText(['Unknown rider', 'Bib 101']);
       await timingPage.screenshot({ path: test.info().outputPath('offline-captures.png') });
       for (const { bib, finishMs } of sheet.slice(3)) {
         await timingPage.clock.setFixedTime(finishMs);
@@ -95,12 +99,28 @@ test('the timing console and judge complete the synthetic freeze and comparison'
     });
 
     await test.step('Save the start source reported by the starter', async () => {
-      await judgingPage.goto(`/time/${wave}/review`);
+      await judgingPage.goto('/sign-in');
+      await judgingPage.getByRole('link', { name: 'Review a wave' }).click();
+      await judgingPage.getByRole('link', { name: /Fixture wave.*Fixture crit/ }).click();
       const gunTime = judgingPage.getByRole('region', { name: 'Gun time' });
       await expect(gunTime.getByText(/Saved.*Starter’s phone/)).toBeVisible();
       await gunTime.getByLabel('Start source').selectOption('radio');
       await gunTime.getByRole('button', { name: 'Save gun time' }).click();
       await expect(gunTime.getByText(/Saved.*Radio/)).toBeVisible();
+    });
+
+    await test.step('Identify the measured wheel for bib 103 from video', async () => {
+      await judgingPage.getByText('Correct a measured bib', { exact: true }).click();
+      const form = judgingPage.getByRole('form', { name: 'Correct a measured bib' });
+      const crossings = form.getByLabel('Measured crossing');
+      const unknown = crossings.getByRole('option', { name: /Unknown rider/ });
+      const crossingId = await unknown.getAttribute('value');
+      await crossings.selectOption(crossingId!);
+      await form.getByLabel('Corrected bib').fill('103');
+      await form.getByLabel('Correction evidence').selectOption('video');
+      await form.getByRole('button', { name: 'Save corrected bib' }).click();
+      await expect(judgingPage.getByText('Measured crossing saved for bib 103.')).toBeVisible();
+      await expect(judgingPage.getByText('0 crossings to fix')).toBeVisible();
     });
 
     await test.step('Place bib 102 before 103 from video', async () => {
