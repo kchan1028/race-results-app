@@ -7,6 +7,7 @@ import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
 import styles from './wave-review.module.css';
 import { FreezePanel } from './freeze-panel';
+import { EntryRulingsPanel } from './entry-rulings-panel';
 import { GunTimeControl, type GunTimeContext } from './gun-time-control';
 
 type ReviewInput = {
@@ -81,6 +82,8 @@ export function WaveReview({ raceId }: { raceId: string }) {
               />
             )}
             <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={refreshReview} />
+            <EntryRulingsPanel key={`rulings:${reviewKey}`} raceId={raceId}
+              criterium={wave.discipline === 'criterium'} onChanged={refreshReview} />
             <FreezePanel key={`${reviewKey}:${refresh}`} raceId={raceId} onFrozen={() => setFrozenWave(reviewKey)} />
           </>}
     </main>

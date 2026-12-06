@@ -926,3 +926,87 @@ test('a wave that is already frozen opens with the saved gun time locked @smoke'
   await expect(section.getByRole('button', { name: 'Save gun time' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Freeze results' })).toBeVisible();
 });
+
+test('an official records and clears a lap ruling with its source @smoke', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const waveId = 'ruling-wave';
+  const entryId = 'ruling-entry';
+  const entry = {
+    entry_id: entryId, bib: 101, version: 0, kind: null as string | null, source: null as string | null,
+    laps_down: null as number | null, pull_lap: null, pull_order: null, free_lap_reason: null,
+  };
+  const writes: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) =>
+    fulfillReview(route, reviewBody({ lap_confirmation: entry.version > 0 ? 'stale' : 'current' })));
+  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ wave_id: waveId });
+    return route.fulfill({ json: [entry] });
+  });
+  await page.route('**/rest/v1/rpc/record_entry_ruling', (route) => {
+    const write = route.request().postDataJSON();
+    writes.push(write);
+    if (writes.length !== 2) {
+      entry.version += 1;
+      entry.kind = write.ruling_kind;
+      entry.source = write.ruling_source;
+      entry.laps_down = write.laps_down_count;
+    }
+    return writes.length === 1 ? route.abort('connectionreset') : route.fulfill({ json: entry.version });
+  });
+  await page.goto(`/time/${waveId}/review`);
+  await page.getByText('Rider rulings', { exact: true }).click();
+  await page.getByLabel('Rider bib for ruling').selectOption(entryId);
+  const form = page.getByRole('form', { name: 'Ruling for bib 101' });
+  await form.getByLabel('Ruling', { exact: true }).selectOption('laps_down');
+  await form.getByLabel('Laps down', { exact: true }).fill('2');
+  await form.getByLabel('Ruling source').selectOption('video');
+  const save = form.getByRole('button', { name: 'Save ruling' });
+  await save.click();
+  await expect(page.getByText('Couldn’t confirm the save. Try again with the same details.')).toBeVisible();
+  await save.click();
+  await expect(page.getByText('Ruling saved for bib 101.')).toBeVisible();
+  await expect(page.getByText('Lap confirmation: stale')).toBeVisible();
+  await expect(form.getByLabel('Laps down', { exact: true })).toHaveValue('2');
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0]).toMatchObject({
+    wave_id: waveId, target_entry_id: entryId, expected_version: 0,
+    ruling_kind: 'laps_down', ruling_source: 'video', laps_down_count: 2,
+  });
+
+  await form.getByLabel('Ruling', { exact: true }).selectOption('clear');
+  await save.click();
+  await expect(form.getByLabel('Ruling', { exact: true })).toHaveValue('');
+  expect(writes[2]).toMatchObject({ expected_version: 1, ruling_kind: 'clear', laps_down_count: null });
+  expect(writes[2].write_id).not.toBe(writes[0].write_id);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('a stale road ruling reloads the current version for review', async ({ page }) => {
+  await signIn(page);
+  const entry = {
+    entry_id: 'road-entry', bib: 101, version: 1, kind: 'dnf', source: 'timer',
+    laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: null,
+  };
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) =>
+    fulfillReview(route, reviewBody({ discipline: 'road' })));
+  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [entry] }));
+  await page.route('**/rest/v1/rpc/record_entry_ruling', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ expected_version: 1, ruling_kind: 'dq' });
+    Object.assign(entry, { version: 2, kind: 'dns', source: 'judge' });
+    return route.fulfill({ status: 400, json: { code: 'P0013', message: 'The ruling changed' } });
+  });
+
+  await page.goto('/time/road-ruling-wave/review');
+  await page.getByText('Rider rulings', { exact: true }).click();
+  await page.getByLabel('Rider bib for ruling').selectOption(entry.entry_id);
+  const form = page.getByRole('form', { name: 'Ruling for bib 101' });
+  const ruling = form.getByLabel('Ruling', { exact: true });
+  await expect(ruling.getByRole('option', { name: 'Laps down' })).toHaveCount(0);
+  await expect(ruling.getByRole('option', { name: 'Free lap' })).toHaveCount(0);
+  await ruling.selectOption('dq');
+  await form.getByRole('button', { name: 'Save ruling' }).click();
+  await expect(page.getByText('The ruling changed. Review the latest ruling and try again.')).toBeVisible();
+  await expect(ruling).toHaveValue('dns');
+  await expect(form.getByLabel('Ruling source')).toHaveValue('judge');
+});
