@@ -46,7 +46,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Timer Undo server boundary | Implemented | [Policy tests](supabase/tests/timing_write_policies.sql) |
 | One-tap start on the starter’s phone | Implemented | [Starter browser tests](tests/e2e/starter-phone-capture.spec.ts) and [database policy tests](supabase/tests/starter_phone_capture.sql) |
 | Save and correct a wave’s gun time on Wave review | Implemented | [Browser tests](tests/e2e/timing-official-review.spec.ts) and [database policy tests](supabase/tests/record_race_start.sql) |
-| Elapsed wave clock on assigned timer console | Implemented | [Timing console browser test](tests/e2e/timing-console-capture.spec.ts) |
+| Elapsed wave clock with automatic start updates on the timer console | Implemented | [Timing console browser test](tests/e2e/timing-console-capture.spec.ts) |
 | Timing console Undo | Implemented | [Undo browser tests](tests/e2e/timing-console-capture.spec.ts) |
 | Unresolved sprint corrections | Implemented | [Crossing history](docs/data-model.md#crossing-history) and [console test](tests/e2e/timing-console-capture.spec.ts) |
 | Road finish groups and category scoring | Implemented | [Road scoring tests](tests/e2e/road-results.spec.ts) |

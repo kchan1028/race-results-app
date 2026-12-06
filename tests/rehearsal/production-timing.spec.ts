@@ -22,6 +22,11 @@ test('the timing console and judge complete the synthetic freeze and comparison'
     bib: 101 + index, place: index + 1, finishMs: firstFinishMs + index * 250,
   }));
   try {
+    await signInFixture(timer, 'fixture-timer', '10000000-0000-4000-8000-000000000002');
+    const timingPage = await timer.newPage();
+    await timingPage.goto(`/time/${wave}`);
+    await expect(timingPage.getByText('No saved gun time')).toBeVisible();
+
     await test.step('Starter records the wave’s gun time on the phone', async () => {
       await signInFixture(starter, 'fixture-starter', '10000000-0000-4000-8000-000000000003');
       const page = await starter.newPage();
@@ -33,9 +38,9 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(page.getByRole('status')).toHaveText('Gun time saved.');
     });
 
-    await signInFixture(timer, 'fixture-timer', '10000000-0000-4000-8000-000000000002');
+    await timingPage.bringToFront();
+    await expect(timingPage.getByText(/^Wave time /)).toBeVisible({ timeout: 10_000 });
     await signInFixture(judge, 'fixture-official', '10000000-0000-4000-8000-000000000001');
-    const timingPage = await timer.newPage();
     const judgingPage = await judge.newPage();
     let replyLost = false;
     await timingPage.route('**/rest/v1/crossings?*', async (route) => {
@@ -47,7 +52,6 @@ test('the timing console and judge complete the synthetic freeze and comparison'
     });
 
     await test.step('Undo an accidental Mark, then capture bibs 101 and 103 offline', async () => {
-      await timingPage.goto(`/time/${wave}`);
       await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
       await expect.poll(() => timingPage.evaluate(async () => {
         return !!navigator.serviceWorker.controller && !!(await caches.match(window.location.href));
