@@ -39,7 +39,8 @@ begin
     values (event, official, 'official'), (event, timer, 'timer');
 
   if exists (select from (values ('anon'), ('service_role')) as roles(role_name)
-    where has_function_privilege(role_name, 'public.list_wave_entry_rulings(uuid)', 'execute')
+    where has_function_privilege(role_name, 'public.list_my_review_waves()', 'execute')
+      or has_function_privilege(role_name, 'public.list_wave_entry_rulings(uuid)', 'execute')
       or has_function_privilege(role_name,
         'public.record_entry_ruling(uuid,uuid,uuid,integer,text,text,integer,integer,integer,text)', 'execute')) then
     raise exception 'The ruling API must only grant execution to authenticated accounts';
@@ -47,6 +48,9 @@ begin
 
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
+  if exists (select from public.list_my_review_waves()) then
+    raise exception 'A timer can see official review waves';
+  end if;
   if exists (select from public.list_wave_entry_rulings(wave)) then
     raise exception 'A finish timer can read official ruling details';
   end if;
@@ -57,6 +61,9 @@ begin
   end;
 
   perform set_config('request.jwt.claims', json_build_object('sub', official)::text, true);
+  if (select array_agg(race_id) from public.list_my_review_waves()) is distinct from array[wave] then
+    raise exception 'The official received review waves outside their event';
+  end if;
   if not exists (select from public.list_wave_entry_rulings(wave)
     where entry_id = target_entry and bib = 101 and version = 0 and kind is null) then
     raise exception 'The assigned official cannot see an entry without a ruling';
