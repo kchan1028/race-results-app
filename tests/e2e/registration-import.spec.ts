@@ -1,3 +1,4 @@
+// @covers src/shared/import/csv.ts
 // @covers src/shared/import/registrations.ts
 import { expect, test } from '@playwright/test';
 
