@@ -1,3 +1,5 @@
+// @covers supabase/migrations/20261206153000_approve_timing_device_handoff.sql
+// @covers supabase/tests/approve_timing_device_handoff.sql
 // @covers supabase/migrations/20261201180000_device_wave_events.sql
 // @covers supabase/migrations/20261202153000_event_staff_assignments.sql
 // @covers supabase/migrations/20261202160000_race_device_timers.sql
@@ -280,6 +282,10 @@ test.describe('device finish evidence', () => {
 
   test('a bound timer writes only its own manual captures and device finish reports @smoke', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/timing_write_policies.sql'), 'utf8'));
+  });
+
+  test('an assigned official approves a device handoff while the old phone can still sync @smoke', () => {
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/approve_timing_device_handoff.sql'), 'utf8'));
   });
 
   test('device finish evidence handles paper counts and resumed devices', () => {

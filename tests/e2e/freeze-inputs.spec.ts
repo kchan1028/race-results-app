@@ -1,3 +1,4 @@
+// @covers supabase/migrations/20261206153000_approve_timing_device_handoff.sql
 // @covers supabase/migrations/20261204135000_read_freeze_inputs.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

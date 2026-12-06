@@ -26,8 +26,9 @@ begin
   insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
     values (wave, prior, fixture_event, timer);
 
-  if has_function_privilege('anon', 'public.approve_timing_device_handoff(uuid,uuid,uuid)', 'execute') then
-    raise exception 'Anonymous clients can call the handoff function';
+  if has_function_privilege('anon', 'public.approve_timing_device_handoff(uuid,uuid,uuid)', 'execute')
+    or has_function_privilege('service_role', 'public.approve_timing_device_handoff(uuid,uuid,uuid)', 'execute') then
+    raise exception 'An unauthorized API role can call the handoff function';
   end if;
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
@@ -44,6 +45,11 @@ begin
   end;
 
   perform set_config('request.jwt.claims', json_build_object('sub', approver)::text, true);
+  begin
+    perform public.approve_timing_device_handoff(wave, prior, prior);
+    raise exception 'An official reused the current device as its own replacement';
+  exception when invalid_parameter_value then null;
+  end;
   handoff := public.approve_timing_device_handoff(wave, prior, spare);
   if public.approve_timing_device_handoff(wave, prior, spare) is distinct from handoff then
     raise exception 'Retry did not return the original handoff time';
