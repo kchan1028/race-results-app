@@ -100,7 +100,7 @@ The [starter browser tests](../../tests/e2e/starter-phone-capture.spec.ts) check
 
 ### Official timing review
 
-The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order. It also checks that gun-time entry uses the event time zone, handles clock changes, retries a lost reply, refreshes a stale edit and locks when the wave freezes. The [production-build rehearsal](../../tests/rehearsal/production-timing.spec.ts) saves the start source through the form and freezes the wave in disposable Postgres.
+The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order. The spec also checks saving and clearing a rider ruling, retrying after a lost reply, reloading a stale edit, and showing road-specific choices. It checks that gun-time entry uses the event time zone, handles clock changes, retries a lost reply, refreshes a stale edit and locks when the wave freezes. The [production-build rehearsal](../../tests/rehearsal/production-timing.spec.ts) saves the start source through the form and freezes the wave in disposable Postgres.
 
 ### Timing console capture
 

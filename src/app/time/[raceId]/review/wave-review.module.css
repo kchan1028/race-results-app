@@ -27,3 +27,12 @@
   outline: 3px solid var(--color-focus, #1d4ed8);
   outline-offset: 2px;
 }
+
+.rulingSummary {
+  display: list-item;
+  align-content: center;
+  min-block-size: var(--target-console, 56px);
+  width: fit-content;
+  font-weight: 600;
+  cursor: pointer;
+}
