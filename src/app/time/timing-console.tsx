@@ -227,7 +227,8 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
           <ul>
             {timing.waves.map((wave) => (
               <li key={wave.race_id}>
-                <Link href={`/time/${wave.race_id}`}>{wave.event_name} · {wave.wave_name}</Link>
+                {/* A full navigation starts the page within the offline worker’s scope. */}
+                <a href={`/time/${wave.race_id}`}>{wave.event_name} · {wave.wave_name}</a>
               </li>
             ))}
           </ul>
