@@ -30,7 +30,7 @@ The timing assignment query returns only the signed-in timer’s own open device
 
 An assigned starter can list the waves in their own events and save the first gun time from their phone. An assigned official can also enter a start and can correct it before the first freeze. Wave review shows the event time zone, the saved start’s source and version, and whether a freeze locked the gun time. The database records the signed-in account in the start history.
 
-Only assigned officials can list or save the rulings for a wave. A save records the signed-in account and leaves earlier ruling versions in history.
+Only assigned officials can list or save the rulings for a wave. A save records the signed-in account and leaves earlier ruling versions in history. Only an assigned official can confirm a criterium’s reviewed lap exceptions and record the observer.
 
 Only an official assigned to the event can record a finish placement through the placement query. The database records the signed-in official as the operator.
 

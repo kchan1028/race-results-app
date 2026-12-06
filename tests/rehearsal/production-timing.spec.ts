@@ -112,6 +112,22 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(judgingPage.getByText('Bib 102 placed without a measured time.')).toBeVisible();
     });
 
+    await test.step('Record a free lap and confirm the latest lap exceptions', async () => {
+      await judgingPage.getByText('Rider rulings', { exact: true }).click();
+      await judgingPage.getByLabel('Rider bib for ruling').selectOption({ label: '101' });
+      const ruling = judgingPage.getByRole('form', { name: 'Ruling for bib 101' });
+      await ruling.getByLabel('Ruling', { exact: true }).selectOption('free_lap');
+      await ruling.getByLabel('Free lap reason').fill('Fixture verified incident');
+      await ruling.getByLabel('Ruling source').selectOption('judge');
+      await ruling.getByRole('button', { name: 'Save ruling' }).click();
+      await expect(judgingPage.getByText('Lap confirmation: stale')).toBeVisible();
+      const laps = judgingPage.getByRole('region', { name: 'Confirm lap exceptions' });
+      await expect(laps.getByRole('list')).toHaveText('Bib 101 · Free lap · Fixture verified incident');
+      await laps.getByLabel('Observer name').fill('Fixture observer');
+      await laps.getByRole('button', { name: 'Confirm lap exceptions' }).click();
+      await expect(judgingPage.getByText('Lap confirmation: current')).toBeVisible();
+    });
+
     await test.step('Freeze, replay, then load the official rows', async () => {
       await judgingPage.getByRole('button', { name: 'Review results' }).click();
       await judgingPage.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();

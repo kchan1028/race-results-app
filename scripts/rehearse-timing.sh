@@ -50,6 +50,13 @@ done
 
 npx playwright test --config playwright.timing-rehearsal.config.ts --output "$run_dir/browser"
 test "$(run_sql -Atc 'select count(*) from public.result_snapshots')" = 1
+test "$(run_sql -Atc 'select count(*) from public.entry_rulings')" = 1
+test "$(run_sql -Atc '
+  select count(*) from public.result_snapshots as snapshot
+  join public.race_confirmations as confirmation on confirmation.id = snapshot.confirmation_id
+  where confirmation.ruling_watermark = snapshot.rulings_watermark
+    and confirmation.ruling_watermark <> jsonb_build_object()
+')" = 1
 test "$(run_sql -Atc 'select count(*) from public.official_result_loads')" = 1
 test "$(run_sql -Atc 'select crossing_count from public.device_wave_events')" = 12
 test "$(run_sql -Atc 'select count(*) from public.crossings')" = 14

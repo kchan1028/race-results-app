@@ -1010,3 +1010,47 @@ test('a stale road ruling reloads the current version for review', async ({ page
   await expect(ruling).toHaveValue('dns');
   await expect(form.getByLabel('Ruling source')).toHaveValue('judge');
 });
+
+test('an official confirms the reviewed lap exceptions and recovers when a ruling changes @smoke', async ({ page }) => {
+  await signIn(page);
+  const entry = {
+    entry_id: 'lap-entry', bib: 101, version: 1, kind: 'laps_down', source: 'judge',
+    laps_down: 2, pull_lap: null, pull_order: null, free_lap_reason: null,
+  };
+  let confirmed = false;
+  const writes: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) =>
+    fulfillReview(route, reviewBody({ lap_confirmation: confirmed ? 'current' : 'stale' })));
+  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [entry] }));
+  await page.route('**/rest/v1/rpc/confirm_wave_lap_exceptions', (route) => {
+    const write = route.request().postDataJSON();
+    writes.push(write);
+    if (writes.length === 1) return route.abort('connectionreset');
+    if (writes.length === 2) {
+      Object.assign(entry, { version: 2, laps_down: 3 });
+      return route.fulfill({ status: 400, json: { code: 'P0014', message: 'The rulings changed' } });
+    }
+    confirmed = true;
+    return route.fulfill({ json: write.write_id });
+  });
+
+  await page.goto('/time/lap-review-wave/review');
+  await page.getByText('Rider rulings', { exact: true }).click();
+  const section = page.getByRole('region', { name: 'Confirm lap exceptions' });
+  const confirm = section.getByRole('button', { name: 'Confirm lap exceptions' });
+  await expect(section.getByRole('list')).toHaveText('Bib 101 · 2 laps down');
+  await section.getByLabel('Observer name').fill('Fixture observer');
+  await confirm.click();
+  await expect(section.getByRole('status')).toHaveText('Couldn’t confirm the save. Retry with the same observer.');
+  await confirm.click();
+  await expect(page.getByText('The rulings changed. Review the latest lap exceptions before confirming.')).toBeVisible();
+  await expect(section.getByRole('list')).toHaveText('Bib 101 · 3 laps down');
+  await section.getByLabel('Observer name').fill('Fixture observer');
+  await confirm.click();
+  await expect(page.getByText('Lap confirmation saved.')).toBeVisible();
+  await expect(page.getByText('Lap confirmation: current')).toBeVisible();
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0]).toMatchObject({ wave_id: 'lap-review-wave', observed_by: 'Fixture observer', reviewed_rulings: { 'lap-entry': 1 } });
+  expect(writes[2]).toMatchObject({ reviewed_rulings: { 'lap-entry': 2 } });
+  expect(writes[2].write_id).not.toBe(writes[0].write_id);
+});
