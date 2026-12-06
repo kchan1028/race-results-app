@@ -127,6 +127,7 @@ test('an open wave picks up a saved start and corrections without resetting the 
   let clockReads = 0;
   await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => {
     assignmentReads += 1;
+    if (assignmentReads === 2) return; // Leave the first background request stalled.
     return route.fulfill({ json: [{ ...juniorWave, gun_time_ms: gunTime }] });
   });
   await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => {
@@ -139,13 +140,22 @@ test('an open wave picks up a saved start and corrections without resetting the 
   const bib = page.getByLabel('Bib number');
   await bib.fill('103');
 
-  gunTime = now - 58_000;
+  const abortedPoll = page.waitForEvent('requestfailed', (request) =>
+    request.url().endsWith('/rpc/list_my_timing_assignments'));
   await page.clock.runFor(5000);
+  await expect.poll(() => assignmentReads).toBe(2);
+  await page.clock.runFor(8000);
+  await abortedPoll;
+  await expect(page.getByText('No saved gun time')).toBeVisible();
+  await expect(bib).toHaveValue('103');
+
+  gunTime = now - 48_000;
+  await page.clock.runFor(2000);
   const waveTime = page.getByText(/^Wave time/);
   await expect(waveTime).toHaveText('Wave time 0:01:01');
   await expect(bib).toHaveValue('103');
 
-  gunTime = now - 55_000;
+  gunTime = now - 45_000;
   await page.clock.runFor(5000);
   await expect(waveTime).toHaveText('Wave time 0:01:03');
   await expect(bib).toHaveValue('103');

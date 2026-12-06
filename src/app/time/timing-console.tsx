@@ -23,6 +23,7 @@ type TimingAssignment = {
 type TimingContext = { waves: TimingAssignment[]; offsetMs: number };
 
 const assignmentRefreshMs = 5_000;
+const assignmentRequestTimeoutMs = 8_000;
 
 export function TimingConsole({ raceId }: { raceId?: string }) {
   const [operatorId, setOperatorId] = useState<string | null>();
@@ -57,8 +58,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     let cancelled = false;
     const owner = operatorId;
     const signedInClient = client;
-    let latestRequest = 0;
-    let pendingRequest: number | undefined;
+    let pendingRequest: AbortController | undefined;
     let knownTiming: TimingContext | undefined;
 
     function retainTiming() {
@@ -69,22 +69,26 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     }
 
     async function load(recalibrate: boolean) {
-      const request = ++latestRequest;
+      pendingRequest?.abort();
       if (!navigator.onLine) {
+        pendingRequest = undefined;
         retainTiming();
         return;
       }
+      const request = new AbortController();
       pendingRequest = request;
+      const timeout = window.setTimeout(() => request.abort(), assignmentRequestTimeoutMs);
       const calibratedOffset = recalibrate ? undefined : knownTiming?.offsetMs;
       const before = Date.now();
       try {
         const [waveReply, clockReply] = await Promise.all([
-          signedInClient.rpc('list_my_timing_assignments'),
+          signedInClient.rpc('list_my_timing_assignments').abortSignal(request.signal),
           calibratedOffset === undefined
-            ? signedInClient.rpc('timing_server_epoch_ms').then((reply) => ({ ...reply, receivedAt: Date.now() }))
+            ? signedInClient.rpc('timing_server_epoch_ms').abortSignal(request.signal)
+              .then((reply) => ({ ...reply, receivedAt: Date.now() }))
             : undefined,
         ]);
-        if (cancelled || request !== latestRequest) return;
+        if (cancelled || request !== pendingRequest) return;
         let offsetMs = calibratedOffset;
         if (clockReply && !clockReply.error && typeof clockReply.data === 'number') {
           offsetMs = Math.round((before + clockReply.receivedAt) / 2 - clockReply.data);
@@ -99,8 +103,9 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
         writeTimingContext(owner, knownTiming);
         setLoaded({ owner, timing: knownTiming });
       } catch {
-        if (!cancelled && request === latestRequest) retainTiming();
+        if (!cancelled && request === pendingRequest) retainTiming();
       } finally {
+        window.clearTimeout(timeout);
         if (pendingRequest === request) pendingRequest = undefined;
       }
     }
@@ -115,6 +120,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     if (raceId) document.addEventListener('visibilitychange', refreshOpenWave);
     return () => {
       cancelled = true;
+      pendingRequest?.abort();
       window.removeEventListener('online', refresh);
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', refreshOpenWave);
