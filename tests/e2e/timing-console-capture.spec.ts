@@ -117,6 +117,47 @@ test('the wave clock runs offline and uses the corrected start on reconnect @smo
   await expect(waveTime).toHaveText('Wave time 0:00:58');
 });
 
+test('an open wave picks up a saved start and corrections without resetting the capture form @smoke', async ({ page, context }) => {
+  const now = Date.UTC(2026, 11, 5, 12);
+  await page.clock.install({ time: now - 1000 });
+  await page.clock.pauseAt(now);
+  await signInTimer(page);
+  let gunTime: number | null = null;
+  let assignmentReads = 0;
+  let clockReads = 0;
+  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => {
+    assignmentReads += 1;
+    return route.fulfill({ json: [{ ...juniorWave, gun_time_ms: gunTime }] });
+  });
+  await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => {
+    clockReads += 1;
+    return route.fulfill({ json: now - 2000 });
+  });
+
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByText('No saved gun time')).toBeVisible();
+  const bib = page.getByLabel('Bib number');
+  await bib.fill('103');
+
+  gunTime = now - 58_000;
+  await page.clock.runFor(5000);
+  const waveTime = page.getByText(/^Wave time/);
+  await expect(waveTime).toHaveText('Wave time 0:01:01');
+  await expect(bib).toHaveValue('103');
+
+  gunTime = now - 55_000;
+  await page.clock.runFor(5000);
+  await expect(waveTime).toHaveText('Wave time 0:01:03');
+  await expect(bib).toHaveValue('103');
+  expect(clockReads).toBe(1);
+
+  await context.setOffline(true);
+  const readsBeforeOffline = assignmentReads;
+  await page.clock.runFor(5000);
+  await expect(waveTime).toHaveText('Wave time 0:01:08');
+  expect(assignmentReads).toBe(readsBeforeOffline);
+});
+
 test('a null gun time stays blank and the clock waits until the start', async ({ page }) => {
   const now = Date.UTC(2026, 11, 5, 12);
   await page.clock.setFixedTime(now);
