@@ -7,6 +7,7 @@ import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
 import styles from './wave-review.module.css';
 import { FreezePanel } from './freeze-panel';
+import { BibCorrectionForm } from './bib-correction-form';
 import { EntryRulingsPanel } from './entry-rulings-panel';
 import { GunTimeControl, type GunTimeContext } from './gun-time-control';
 
@@ -173,6 +174,8 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
             ))}
           </ol>
         )}
+      <BibCorrectionForm raceId={raceId} crossings={anchors} bibs={wave.wave_bibs}
+        gunTimeMs={wave.gun_time_ms} onChanged={onPlaced} />
       <h2>Place an unmeasured finish</h2>
       {anchors.length === 0 ? <p>Record a measured crossing before placing a rider.</p> : (
         <form onSubmit={place} className={styles.placement}>

@@ -110,6 +110,8 @@ A finish report covers that device's original captures in that wave through the 
 
 The [placement migration](../supabase/migrations/20261204132000_official_video_placement.sql) lets an assigned official append an unmeasured finish crossing for a rider in the wave. The placement references the current version of a measured crossing and records the evidence source in `placement_evidence` (`video` or `judge`). A retry with the same write ID and input returns the existing placement. Official placements carry no device sequence.
 
+The [measured bib correction function](../supabase/migrations/20261205125000_correct_measured_bib.sql) lets an assigned official append a new bib to a measured manual crossing. It keeps the phone’s timestamps and offset. The new version records the official and the video or judge evidence. The device sequence stays on the first capture.
+
 ## Entry rulings
 
 The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) stores corrections and lap exceptions in `entry_rulings`. Each ruling belongs to a roster entry, including riders who did not start. Writes are append-only. The results engine will use the latest version per entry.

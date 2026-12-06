@@ -101,6 +101,8 @@ The [starter browser tests](../../tests/e2e/starter-phone-capture.spec.ts) check
 
 ### Official timing review
 
+The [measured bib correction test](../../tests/e2e/measured-bib-correction.spec.ts) checks that assigning a bib to a wheel preserves its elapsed time and retries the same write. The [database test](../../supabase/tests/correct_measured_bib.sql) covers staff access, the wave roster, stale versions, and the original capture.
+
 The [review browser test](../../tests/e2e/timing-official-review.spec.ts) checks live device and lap evidence, distinguishes two measured crossings for the same bib, adds an unmeasured video placement, and compares the preview with the fixture order. The spec also checks saving and clearing a rider ruling, retrying after a lost reply, reloading a stale edit, and showing road-specific choices. For criteriums it checks that the official can confirm the reviewed lap exceptions, retry, and reload if another ruling makes the review stale. It checks that gun-time entry uses the event time zone, handles clock changes, retries a lost reply, refreshes a stale edit and locks when the wave freezes. The [production-build rehearsal](../../tests/rehearsal/production-timing.spec.ts) saves the start source through the form and freezes the wave in disposable Postgres.
 
 ### Timing console capture

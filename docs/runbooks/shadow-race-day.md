@@ -17,7 +17,7 @@ Club timing staff use the app to record and compare a private set of results. On
 | Situation | What to do |
 |---|---|
 | The connection drops | Keep recording on the same phone. Watch for confirmation that each crossing is saved on the device. The queue syncs after the connection returns. |
-| A bib is unclear | Use Mark to record the wheel. Correct the bib when the evidence is available. |
+| A bib is unclear | Use Mark to record the wheel. When the evidence is available, use **Correct a measured bib** on **Wave review**. |
 | A finish crossing was missed | Use the evidence to insert it in order. Mark its time unmeasured if the evidence only establishes order. |
 | The primary phone must be replaced | Join the wave online with the replacement phone and verify it is active before using it. Keep the old phone and its queue available for sync. |
 | The device cannot save another crossing | Stop using that device to capture crossings. Keep any existing queue and note the affected interval for the comparison. |
