@@ -26,6 +26,8 @@ The import event list returns only the IDs, names and dates of events the signed
 
 **Accepted risk (project owner, 2026-12-04):** because unknown emails are refused, the sign-in flow reveals whether an address belongs to club timing staff. Supabase Auth returns that refusal itself, so the page cannot hide it. This is accepted for the club trial. Revisit before any public launch. The hosted project keeps self sign-up turned off. Other access policies are Planned. Use synthetic data for local testing.
 
+Only assigned officials can approve a replacement through the handoff function. The private device record retains the approver and the device it replaced. Staff pairing and approval screens are Planned.
+
 The timing assignment query returns only the signed-in timer’s own open device assignments, including the latest saved gun time for each assigned wave. It grants no direct access to the wave, event, binding or start history tables. To reopen offline, the console keeps the assignments and clock offset in the current tab. It checks the saved owner against the local session before using that data and clears it on sign-out.
 
 An assigned starter can list the waves in their own events and save the first gun time from their phone. An assigned official can also enter a start and can correct it before the first freeze. Wave review shows the event time zone, the saved start’s source and version, and whether a freeze locked the gun time. The database records the signed-in account in the start history.

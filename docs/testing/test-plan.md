@@ -79,6 +79,8 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 
 The race-confirmation SQL tests also verify that the private freeze query selects the latest input versions for the assigned official and withholds them from timer-only accounts.
 
+The [handoff SQL tests](../../supabase/tests/approve_timing_device_handoff.sql) check official-only approval, the scoring window switch, retries, late reports from the old device, and the freeze boundary.
+
 The [official results SQL tests](../../supabase/tests/official_result_loads.sql) require a pre-import snapshot and check bib matching, duplicate rejection, and removal of fields outside the comparison.
 
 The schema tests start a disposable Postgres 17 container without network access or a host database connection. A [local fixture](../../supabase/tests/fixtures/schema-bootstrap.sql) supplies the API roles, Auth account primary key and synthetic signed-in account lookup before the migrations run. The tests check bib rules, database references, append-only history, retry IDs and API-role grants.
