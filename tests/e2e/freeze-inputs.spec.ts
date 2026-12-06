@@ -1,3 +1,4 @@
+// @covers supabase/migrations/20261206153000_approve_timing_device_handoff.sql
 // @covers supabase/migrations/20261204135000_read_freeze_inputs.sql
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -389,6 +390,22 @@ test.describe('private freeze inputs', () => {
       ],
       rulings: [],
     });
+  });
+
+  test('handoff approval audit fields stay out of the freeze devices list', () => {
+    const devices = JSON.parse(psql(`
+      begin;
+      update public.race_devices
+        set replaces_device_id = '${primaryId}', approved_by = '${officialId}'
+        where race_id = '${waveId}' and device_id = '${replacementId}';
+      select (timing_private.read_freeze_inputs('${waveId}', '${officialId}') -> 'devices')::text;
+      rollback;
+    `));
+
+    expect(devices).toEqual([
+      { device_id: primaryId, role: 'primary', active_from_ms: waveStartMs, active_to_ms: handoffMs },
+      { device_id: replacementId, role: 'replacement', active_from_ms: handoffMs, active_to_ms: null },
+    ]);
   });
 
   test('a timer or unassigned account cannot load freeze inputs @smoke', () => {

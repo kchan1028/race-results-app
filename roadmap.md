@@ -27,6 +27,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Staff email-code sign-in | Implemented | [Sign-in browser tests](tests/e2e/staff-sign-in.spec.ts) |
 | Signed-in timing sync trigger | Implemented | [Sync trigger tests](tests/unit/signed-in-sync.test.mjs) |
 | Crossing device sequence storage | Implemented | [Device sequence schema and browser outbox](docs/data-model.md#crossing-device-sequence) |
+| Assigned official approval for a replacement timing device | Implemented in the database. Staff pairing and approval screens are Planned. | [Handoff SQL tests](supabase/tests/approve_timing_device_handoff.sql) |
 | Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
 | Timing device binding storage | Implemented | [Binding migration and tests](docs/data-model.md#timing-device-bindings) |
 | Offline timing console capture and sync | Implemented | [Capture and retry browser test](tests/e2e/timing-console-capture.spec.ts) |

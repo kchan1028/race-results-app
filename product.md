@@ -259,6 +259,11 @@ Unanswered questions that affect requirements. Each entry records:
 - **Can proceed / blocked:** blocks the first public deployment.
 - **Revisit when:** before any public URL is shared.
 
+### OD-10: Replacement phone approval
+
+- **Decision (2026-12-06):** An official assigned to the event approves the replacement phone during the Omnium trial.
+- Approval closes the original phone’s scoring window and opens the replacement’s at the same instant. The original phone retains access to sync its queued captures and finish report.
+
 ## Research baseline
 
 Dated sources that support claims in this document. Competitor capabilities, fees, and external rules are unverified unless a dated source is listed here.
