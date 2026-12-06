@@ -120,9 +120,9 @@ The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) 
 | `client_id` | Unique UUID for a write. A retry uses the same ID. |
 | `kind` | Laps down, pulled, DNS, DNF, DQ, OTL, free lap, or clear. A clear version restores the default while preserving prior rulings. |
 | `laps_down`, `pull_lap`, `pull_order`, `free_lap_reason` | Laps down needs a positive count. A pull needs a completed lap count and positive order. A free lap needs a nonblank reason. |
-| `source`, `made_by`, `made_at_ms` | Source is timer, video or judge. The actor UUID and UTC epoch milliseconds record who entered the ruling and when. Actor authorization comes with the access policies. |
+| `source`, `made_by`, `made_at_ms` | Source is timer, video or judge. The database records the signed-in official’s account and the time of the save. |
 
-The database rejects updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The [ruling tests](../supabase/tests/entry_rulings.sql) cover same-lap pulls, corrections, retry IDs and access defaults.
+The database rejects updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. The [official ruling functions](../supabase/migrations/20261205123000_record_entry_ruling.sql) list each entry’s current ruling and append a version when the official supplies the version they reviewed. Retrying the same write returns its original version. A correction leaves existing snapshots intact and makes any earlier lap confirmation stale. An entry with ruling history cannot move to a different rider or wave. The [policy tests](../supabase/tests/record_entry_ruling.sql) exercise these rules.
 
 ## Criterium lap confirmations
 
