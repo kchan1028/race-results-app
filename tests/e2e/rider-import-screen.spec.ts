@@ -95,7 +95,11 @@ test('a slow earlier file never replaces the preview of a later one', async ({ p
 test('choosing the same file again after fixing it refreshes the preview', async ({ page }) => {
   await page.goto('/admin/import');
   await choose(page, 'riders.csv', 'Name,Category\nAna,\n');
-  await expect(page.getByRole('status')).toHaveText('1 rider · 1 problem to fix');
+  const oneProblem = page.getByRole('status');
+  await expect(oneProblem).toHaveText('1 rider · 1 problem to fix');
+  // One problem is still attention: the mark is the exclamation, not the check.
+  await expect(oneProblem).toHaveAttribute('data-tone', 'attention');
+  await expect(oneProblem.locator('svg.status-icon path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
   await expect(page.getByLabel('Registration CSV')).toHaveValue('');
   await choose(page, 'riders.csv', 'Name,Category\nAna,W\n');
   await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
@@ -351,6 +355,8 @@ test('an organizer saves a clean preview to the chosen event and sees the counts
   await expect(savedStatus.locator('svg.status-icon path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
   await expect(savedStatus).toHaveCSS('color', 'rgb(11, 93, 75)');
   await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 241, 236)');
+  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 93, 75)');
+  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('fill', 'none');
   await expect(save).toBeDisabled();
   expect(savedRequests).toEqual([{
     target_event: target,
@@ -485,6 +491,9 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   await expect(summary).toHaveCSS('color', 'rgb(122, 65, 0)');
   await expect(summary).toHaveCSS('font-weight', '600');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(251, 239, 217)');
+  // The mark is stroked in the same colour as the words. A wash with no stroke would still pass the checks above.
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(122, 65, 0)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('fill', 'none');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('width', '24px');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('height', '24px');
 
@@ -516,4 +525,5 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   await expect(summary.locator('svg.status-icon path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
   await expect(summary).toHaveCSS('color', 'rgb(11, 93, 75)');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 241, 236)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 93, 75)');
 });
