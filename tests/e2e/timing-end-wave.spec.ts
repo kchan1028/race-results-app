@@ -20,7 +20,7 @@ async function openAssignedWave(page: Page, options?: { acknowledgeWrites?: bool
   await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({
     json: [{
       race_id: 'fixture-wave', device_id: 'fixture-device', wave_name: 'Junior wave',
-      event_name: 'Fixture Criterium', active_from_ms: 0,
+      event_name: 'Fixture Criterium', active_from_ms: 0, role: 'primary',
     }],
   }));
   await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: Date.now() }));

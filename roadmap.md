@@ -28,7 +28,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Staff email-code sign-in | Implemented | [Sign-in browser tests](tests/e2e/staff-sign-in.spec.ts) |
 | Signed-in timing sync trigger | Implemented | [Sync trigger tests](tests/unit/signed-in-sync.test.mjs) |
 | Crossing device sequence storage | Implemented | [Device sequence schema and browser outbox](docs/data-model.md#crossing-device-sequence) |
-| Assigned official approval for a replacement timing device | Approval, open-wave list, phone id and approval screens Implemented. Recording only on the approved phone is Planned. | [Handoff SQL tests](supabase/tests/approve_timing_device_handoff.sql), [approval screen tests](tests/e2e/replacement-approval-screen.spec.ts) |
+| Assigned official approval for a replacement timing device | Implemented: approval, open-wave list, phone id and approval screens, and recording only on the approved phone. Offline-reload and reconnect hardening for the replaced phone is Planned. | [Handoff SQL tests](supabase/tests/approve_timing_device_handoff.sql), [approval screen tests](tests/e2e/replacement-approval-screen.spec.ts), [approved-phone tests](tests/e2e/approved-phone-recording.spec.ts) |
 | Timing device windows | Implemented | [Timing device migration and tests](docs/data-model.md#timing-device-windows) |
 | Timing device binding storage | Implemented | [Binding migration and tests](docs/data-model.md#timing-device-bindings) |
 | Offline timing console capture and sync | Implemented | [Capture and retry browser test](tests/e2e/timing-console-capture.spec.ts) |

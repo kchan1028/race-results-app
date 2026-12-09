@@ -25,12 +25,14 @@ async function readCaptureQueue(outbox: Awaited<ReturnType<typeof openTimingOutb
   return { ...details, crossings };
 }
 
-export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount }: {
+export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, allowRecord }: {
   context: CaptureContext;
   queueRevision: number;
   onRecorded: () => void;
   /** Reports how many crossings wait to sync (undefined while the queue opens), for the console's status strip. */
   onQueueCount: (count: number | undefined) => void;
+  /** Checked at the moment of recording: false refuses the crossing (this phone is not the approved one). */
+  allowRecord?: () => boolean;
 }) {
   const [bib, setBib] = useState('');
   const [queue, setQueue] = useState<Awaited<ReturnType<typeof readCaptureQueue>>>();
@@ -79,7 +81,7 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount }
   }, [undo?.clientId, undo?.capturedAtMs]);
 
   async function capture(riderBib: number | null) {
-    if (saving.current || !crossings) return;
+    if (saving.current || !crossings || (allowRecord && !allowRecord())) return;
     const capturedAtMs = Date.now();
     if (capturedAtMs - context.clockOffsetMs < context.activeFromMs) {
       setMessage('This device window hasn’t started. Check the device clock and try again.');

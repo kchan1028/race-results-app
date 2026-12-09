@@ -267,6 +267,16 @@ Unanswered questions that affect requirements. Each entry records:
 - **Decision (2026-12-06):** An official assigned to the event approves the replacement phone during the Omnium trial.
 - Approval closes the original phone’s scoring window and opens the replacement’s at the same instant. The original phone retains access to sync its queued captures and finish report.
 
+### OD-11: Device-bound proof of the timing phone
+
+- **Question:** Should the server verify which physical phone writes a crossing (for example a per-phone key checked on every write), rather than trusting the signed-in timer account for its assigned device?
+- **Raised:** 2026-12-09, **Owner:** Product owner
+- **Why it matters:** the replacement-phone check uses a phone id the browser stores itself. It stops an accidental second phone, but a timer who copies the id onto another phone could record from it.
+- **Provisional assumption:** for the club trial the timer account is trusted for its assigned device, and the phone id is an accident guard (decided by the owner on 2026-12-09).
+- **Can proceed / blocked:** can proceed.
+- **Revisit when:** before results from more than one club, or before the launch criteria are Verified.
+- **Resolution:**
+
 ## Research baseline
 
 Dated sources that support claims in this document. Competitor capabilities, fees, and external rules are unverified unless a dated source is listed here.

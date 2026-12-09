@@ -16,6 +16,7 @@ const juniorWave = {
   event_name: 'Fixture Criterium',
   wave_name: 'Junior wave',
   active_from_ms: 0,
+  role: 'primary',
 };
 
 function storedSession(id: string) {

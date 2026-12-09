@@ -24,7 +24,7 @@ test('a timer reloads a prepared wave offline and continues capturing', async ({
     return route.fulfill({
       json: [{
         race_id: 'fixture-wave', device_id: 'fixture-device', event_name: 'Fixture Criterium',
-        wave_name: 'Junior wave', active_from_ms: 0, gun_time_ms: gunTimeMs,
+        wave_name: 'Junior wave', active_from_ms: 0, gun_time_ms: gunTimeMs, role: 'primary',
       }],
     });
   });

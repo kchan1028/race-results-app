@@ -7,10 +7,12 @@ import styles from './end-wave-control.module.css';
 type Scope = { raceId: string; deviceId: string; operatorId: string };
 type Finish = Awaited<ReturnType<Awaited<ReturnType<typeof openTimingOutbox>>['deviceFinish']>>;
 
-export function EndWaveControl({ scope, queueRevision, onQueued }: {
+export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: {
   scope: Scope;
   queueRevision: number;
   onQueued: () => void;
+  /** Checked when the timer ends or reopens the wave: false refuses the report. */
+  allowRecord?: () => boolean;
 }) {
   const { raceId, deviceId, operatorId } = scope;
   const [finish, setFinish] = useState<Finish>();
@@ -55,7 +57,8 @@ export function EndWaveControl({ scope, queueRevision, onQueued }: {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   async function record(kind: 'end' | 'resume') {
-    if (writing.current || !ready) return;
+    // The saved phone id can disappear in this tab before the screen updates.
+    if (writing.current || !ready || (allowRecord && !allowRecord())) return;
     writing.current = true;
     setBusy(true);
     setError('');
