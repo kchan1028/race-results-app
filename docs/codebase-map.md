@@ -69,7 +69,7 @@ Next.js serves the home route from `src/app/`. The Phase 0 fixtures and the brow
 | Official comparison route | [Official results endpoint](../src/app/api/waves/[raceId]/official-results/route.ts) | [Official comparison data](data-model.md#official-comparison-rows) | [Endpoint test](../tests/e2e/freeze-endpoint.spec.ts) |
 | Synthetic races | [Fixture module](../tests/fixtures/synthetic-races.mjs) | [Results rules](../product.md#results-rules) | [Fixture integrity tests](../tests/fixtures/synthetic-races.test.mjs) |
 | Synthetic event setup | [Event seed](../supabase/seed.sql) | [Local setup](runbooks/local-setup.md#synthetic-race-days) | [Seed test](../supabase/tests/synthetic_seed.sql) |
-| Documentation links | `scripts/check-doc-links.mjs` | | `.github/workflows/docs.yml` |
+| Documentation links | `scripts/check-doc-links.mjs` | | [Link check tests](../tests/unit/check-doc-links.test.mjs), `.github/workflows/docs.yml` |
 
 The [timing sync routine](../src/client/outbox/sync.ts) and [Supabase sender](../src/client/outbox/supabase.ts) have [unit coverage](../tests/unit/timing-sync.test.mjs) for ordering, acknowledgments, database field mapping and refused writes. The [signed-in sync starter](../src/client/outbox/signed-in.ts) sends the queue only while a timer is signed in and the device is online ([tests](../tests/unit/signed-in-sync.test.mjs)).
 

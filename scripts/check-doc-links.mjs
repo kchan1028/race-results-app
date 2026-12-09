@@ -19,23 +19,36 @@ const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8'
  */
 function withoutFences(text) {
   const width = (s) => s.replace(/\t/g, '    ').length;
+  const leadOf = (s) => width(s.match(/^[ \t]*/)[0]);
+  // Strips up to `max` blockquote markers, each with its optional following space: [markers found, rest of line].
+  const unquote = (line, max = Infinity) => {
+    let depth = 0;
+    let rest = line;
+    for (let m; depth < max && (m = rest.match(/^[ \t]{0,3}>[ \t]?/)); depth++) rest = rest.slice(m[0].length);
+    return [depth, rest];
+  };
   let fence = null; // { marker, depth: > count, minIndent: indent a line needs to stay inside }
   let itemColumn = -1; // content column of the latest list item, or -1 outside a list
+  let itemDepth = 0; // how many > that list item sits inside
   return text
     .split(/\r\n|\r|\n|\u2028|\u2029/)
     .map((line) => {
-      const [, quotes, body] = line.match(/^((?:[ \t]*>)*)([\s\S]*)$/);
-      const depth = quotes.split('>').length - 1;
-      const lead = width(body.match(/^[ \t]*/)[0]);
-      if (fence && (depth < fence.depth || (body.trim() && lead < fence.minIndent))) fence = null;
       if (fence) {
-        const close = body.match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/)?.[1];
-        if (close && depth === fence.depth && lead - fence.minIndent <= 3 && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = null;
-        return '';
+        // Only the fence's own > markers are container; anything after them, > included, is code.
+        const [depth, body] = unquote(line, fence.depth);
+        const lead = leadOf(body);
+        if (depth === fence.depth && !(body.trim() && lead < fence.minIndent)) {
+          const close = body.match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/)?.[1];
+          if (close && lead - fence.minIndent <= 3 && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = null;
+          return '';
+        }
+        fence = null; // its blockquote or list item ended; read this line afresh
       }
+      const [depth, body] = unquote(line);
+      const lead = leadOf(body);
       const item = body.match(/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/)?.[0];
-      if (item) itemColumn = width(item);
-      else if (body.trim() && lead === 0) itemColumn = -1;
+      if (item) [itemColumn, itemDepth] = [width(item), depth];
+      else if (body.trim() && (depth !== itemDepth || lead < itemColumn)) itemColumn = -1;
       const open = body.slice(item?.length ?? 0).match(/^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/);
       if (!open || (open[2][0] === '`' && open[3].includes('`'))) return line;
       const column = width((item ?? '') + open[1]);
