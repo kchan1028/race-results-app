@@ -29,7 +29,9 @@ type TimingContext = { waves: TimingAssignment[]; offsetMs: number };
 // The original phone records for a primary assignment. After an official approves
 // a replacement, only the browser holding that replacement's phone id records.
 // A saved assignment without a role (cached before roles existed) records nothing
-// until a fresh list confirms which phone it belongs to.
+// until a fresh list confirms which phone it belongs to. The phone id is the
+// browser's own stored value: a guard against an accidental second phone, not
+// proof of the physical phone (SECURITY.md, product.md OD-11).
 function canRecordAssignment(role: string | undefined, deviceId: string, phoneId: string | null) {
   if (role === 'primary') return true;
   return role === 'replacement' && phoneId === deviceId;
