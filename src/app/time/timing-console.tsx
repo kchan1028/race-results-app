@@ -214,6 +214,8 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
   const phoneReady = phoneId !== undefined;
   const roleKnown = assignment?.role === 'primary' || assignment?.role === 'replacement';
   const replacementElsewhere = phoneReady && assignment?.role === 'replacement' && phoneId !== assignment.device_id;
+  // Only the capture form reads the queue, so the waiting count shows only alongside it.
+  const showCapture = phoneReady && roleKnown && !replacementElsewhere;
 
   useEffect(() => {
     if (assignment && navigator.onLine) void primeTimingShell().catch(() => {});
@@ -243,7 +245,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
                   gunTimeMs={assignment.gun_time_ms}
                   offsetMs={timing.offsetMs}
                 />
-                <p>{waiting === undefined ? 'Opening timing queue…' : `${waiting} waiting to sync`}</p>
+                {showCapture && <p>{waiting === undefined ? 'Opening timing queue…' : `${waiting} waiting to sync`}</p>}
                 <p data-tone={offsetDrift ? 'attention' : undefined}>
                   {offsetDrift && <StatusIcon done={false} className={styles.icon} />}
                   Clock offset {timing.offsetMs} ms{offsetDrift ? '. Check the device clock.' : ''}
@@ -261,7 +263,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
             </header>
             {replacementElsewhere ? (
               <p>This replacement is approved for a different phone. Crossings already queued here can still sync.</p>
-            ) : phoneReady && roleKnown ? (
+            ) : showCapture ? (
               <>
                 {assignment.role === 'replacement' && <p>This phone is the approved timer for this wave.</p>}
                 <EndWaveControl

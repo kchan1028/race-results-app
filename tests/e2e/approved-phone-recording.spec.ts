@@ -54,6 +54,8 @@ test('the approved replacement phone records crossings under its own id @smoke',
   const capture = page.getByRole('region', { name: 'Record a crossing' });
   const bib = capture.getByRole('textbox', { name: 'Bib number' });
   await bib.fill('7');
+  // The queue opens asynchronously; Enter records only once Record bib is ready.
+  await expect(capture.getByRole('button', { name: 'Record bib' })).toBeEnabled();
   await bib.press('Enter');
   await expect(capture.getByRole('status')).toHaveText('Bib 7 saved on this device.');
   expect(await queuedDevices(page)).toEqual([phone]);
@@ -72,6 +74,8 @@ test('an id removed in this tab refuses a crossing before the screen updates', a
   const capture = page.getByRole('region', { name: 'Record a crossing' });
   const bib = capture.getByRole('textbox', { name: 'Bib number' });
   await bib.fill('7');
+  // The queue opens asynchronously; Enter records only once Record bib is ready.
+  await expect(capture.getByRole('button', { name: 'Record bib' })).toBeEnabled();
   await page.evaluate(() => {
     (window as Window & { rawRemove?: Storage['removeItem'] }).rawRemove!.call(localStorage, 'race-results-device-id');
   });
@@ -160,6 +164,8 @@ test('removing the saved phone id stops a replacement capture', async ({ page })
   await expect(page.getByText('This phone is the approved timer for this wave.')).toBeVisible();
   const bib = capture.getByRole('textbox', { name: 'Bib number' });
   await bib.fill('7');
+  // The queue opens asynchronously; Enter records only once Record bib is ready.
+  await expect(capture.getByRole('button', { name: 'Record bib' })).toBeEnabled();
   await page.evaluate(() => localStorage.removeItem('race-results-device-id'));
   await expect(page.getByText('This phone is the approved timer for this wave.')).toHaveCount(0);
   await expect(page.getByText('This replacement is approved for a different phone.')).toBeVisible();
