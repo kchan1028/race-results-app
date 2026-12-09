@@ -23,15 +23,16 @@ esac
 # The sign-in page never creates accounts, so make this one confirmed. An existing account is reused.
 curl -sS -o /dev/null -X POST "$api/auth/v1/admin/users" \
   -H "apikey: $service_key" -H "Authorization: Bearer $service_key" -H 'Content-Type: application/json' \
-  -d "{\"email\": \"$email\", \"email_confirm\": true}"
+  -d "$(python3 -c 'import json, sys; print(json.dumps({"email": sys.argv[1], "email_confirm": True}))' "$email")"
 
 db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_race-results-app$') || { echo "Local database container not found." >&2; exit 1; }
-docker exec -i "$db" psql -v ON_ERROR_STOP=1 -q -U postgres -d postgres -v email="$email" <<'SQL'
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -q -U postgres -d postgres -v email="$email" <<'SQL' \
+  || { echo "Couldn't set up $email: Supabase did not create the account, or a database step failed." >&2; exit 1; }
 select id as staff from auth.users where email = :'email' \gset
 \if :{?staff}
 \else
-  \echo 'The account was not created.'
-  \quit 1
+  -- ON_ERROR_STOP turns this into a non-zero exit, so no setup lines are printed.
+  do $$ begin raise exception 'The account was not created.'; end $$;
 \endif
 
 insert into public.organization_organizers (organization_id, user_id)
