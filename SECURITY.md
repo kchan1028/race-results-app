@@ -42,6 +42,8 @@ The review index lists event names, dates and waves only for events assigned to 
 
 Only an official assigned to the event can save a paper count for a registered timing phone. The report records the official’s account and stays in the append-only history.
 
+Only an assigned official can remove a crossing from scoring. The new version records the official’s account and reason.
+
 Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table.
 
 Official result loads retain the fields used by the private comparison. The browser reads the CSV locally and sends only scoring fields from the confirmed preview. The stored rows exclude personal fields from the source data and API roles have no access to the table. The comparison route checks the staff session and limits access to officials assigned to the wave’s event.
