@@ -299,26 +299,111 @@ test('a clock more than 200 ms off warns the timer and is stored with the crossi
   expect(payload.crossingId).toEqual(expect.any(String));
 });
 
-test('the wave name and a clock warning stay in view while the timer scrolls the console', async ({ page }) => {
+test('the wave name and a clock warning stay in view while the timer scrolls the console @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await signInTimer(page);
   await stubTiming(page, [juniorWave], 0);
   await page.goto('/time/fixture-wave');
   const title = page.getByRole('heading', { level: 1, name: 'Junior wave' });
-  const warning = page.getByText(/Clock offset \d+ ms\. Check the device clock\./);
+  const status = title.locator('xpath=ancestor::header');
+  const warning = status.getByText(/Clock offset \d+ ms\. Check the device clock\./);
   await expect(warning).toBeVisible();
   // The warning carries a drawn icon and a word, not colour alone.
   await expect(warning.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(warning).toHaveAttribute('data-tone', 'attention');
+  await expect(warning).toHaveCSS('color', 'rgb(122, 65, 0)');
+  await expect(warning).toHaveCSS('font-weight', '600');
+  // Event and wave clock share the pinned strip with the offset.
+  const facts = status.getByText('Fixture Criterium', { exact: true }).locator('xpath=..');
+  await expect(facts).toContainText('No saved gun time');
+  await expect(facts).toContainText(/Clock offset \d+ ms\. Check the device clock\./);
 
   const undo = page.getByRole('button', { name: 'Undo last crossing' });
   await undo.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await expect(title).toBeInViewport();
   await expect(warning).toBeInViewport();
+  await expect(status.getByText('Fixture Criterium', { exact: true })).toBeInViewport();
+  await expect(status.getByText('No saved gun time')).toBeInViewport();
   // The pinned status never covers the control the timer scrolled to.
   const statusBottom = await title.evaluate((h) => h.closest('header')!.getBoundingClientRect().bottom);
   const undoTop = (await undo.boundingBox())!.y;
   expect(undoTop).toBeGreaterThanOrEqual(statusBottom);
+});
+
+test('a clock within 200 ms stays in the status bar without a warning @smoke', async ({ page }) => {
+  const now = Date.UTC(2026, 11, 5, 12);
+  await page.clock.setFixedTime(now);
+  await signInTimer(page);
+  // Server clock 200 ms ahead of the device: on the limit, still plain.
+  await stubTiming(page, [{ ...juniorWave, gun_time_ms: now - 5_000 }], now + 200);
+  await page.goto('/time/fixture-wave');
+
+  const status = page.locator('header');
+  await expect(status.getByRole('heading', { level: 1, name: 'Junior wave' })).toBeVisible();
+  const facts = status.getByText('Fixture Criterium', { exact: true }).locator('xpath=..');
+  await expect(facts.getByText('Wave time 0:00:05')).toBeVisible();
+  const offset = facts.getByText('Clock offset -200 ms', { exact: true });
+  await expect(offset).toBeVisible();
+  await expect(offset.locator('svg')).toHaveCount(0);
+  await expect(offset).not.toHaveAttribute('data-tone', 'attention');
+  await expect(page.getByText(/Check the device clock/)).toHaveCount(0);
+
+  // One millisecond past the limit, either direction, warns in the same strip.
+  await stubTiming(page, [{ ...juniorWave, gun_time_ms: now - 5_000 }], now + 201);
+  await page.reload();
+  const drift = status.getByText('Clock offset -201 ms. Check the device clock.', { exact: true });
+  await expect(drift).toBeVisible();
+  await expect(drift).toHaveAttribute('data-tone', 'attention');
+  await expect(drift.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(drift).toHaveCSS('color', 'rgb(122, 65, 0)');
+  await expect(status.getByText('Fixture Criterium', { exact: true })).toBeVisible();
+  await expect(status.getByText('Wave time 0:00:05')).toBeVisible();
+});
+
+test('offline and a paused sync warn inside the pinned status with an icon', async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  await expect(page.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+  // Going offline is reported when the next capture flushes the queue.
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await capture.getByRole('button', { name: 'Unknown rider' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
+
+  const status = page.locator('header');
+  const offline = status.getByRole('status');
+  await expect(offline).toHaveText('Offline. Captures stay on this device.');
+  await expect(offline.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(offline).toHaveCSS('color', 'rgb(122, 65, 0)');
+
+  const undo = page.getByRole('button', { name: 'Undo last crossing' });
+  await undo.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(offline).toBeInViewport();
+  await expect(status.getByRole('heading', { level: 1, name: 'Junior wave' })).toBeInViewport();
+
+  await context.setOffline(false);
+  const paused = status.getByText(/Timing sync paused/);
+  await expect(paused).toBeVisible();
+  await expect(paused.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(paused).toHaveCSS('color', 'rgb(122, 65, 0)');
+  await expect(paused.getByRole('button', { name: 'Retry sync' })).toBeVisible();
+  await expect(status.getByRole('status')).toHaveCount(0);
+  await expect(paused).toBeInViewport();
+});
+
+test('the wave list keeps the page title and does not pin a status bar', async ({ page }) => {
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time');
+  await expect(page.getByRole('heading', { level: 1, name: 'Timing console' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Fixture Criterium · Junior wave' })).toBeVisible();
+  await expect(page.locator('header')).toHaveCount(0);
+  await expect(page.getByText(/^Clock offset /)).toHaveCount(0);
+  await expect(page.getByText(/^Wave time/)).toHaveCount(0);
 });
 
 test('a capture before the device window starts stays out of the queue', async ({ page }) => {
