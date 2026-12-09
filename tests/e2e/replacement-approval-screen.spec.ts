@@ -214,6 +214,8 @@ test('a wave that can no longer switch reloads the list before another approval'
   await expect(page.getByRole('status')).toContainText('This wave can’t switch phones.');
   await expect(page.getByText(`Current phone ${switched}`)).toBeVisible();
   expect(lists).toBe(2);
+  // The id was typed against the old phone; it must be entered again for the new one.
+  await expect(page.getByLabel('Replacement phone id')).toHaveValue('');
 });
 
 test('changing the wave clears the replacement phone id', async ({ page }) => {

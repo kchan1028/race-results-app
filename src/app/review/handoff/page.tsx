@@ -95,11 +95,13 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
     };
   }, [attempt, client]);
 
-  // An id typed for one wave must never be approved for another, so a change of
-  // selected wave (by the official, or a refresh that drops it) clears it.
-  useEffect(() => { setReplacementId(''); }, [selected]);
-
   const wave = waves?.find((item) => item.race_id === selected);
+
+  // An id typed for one wave and its active phone must never be approved against
+  // another, so a change of either (the official picks another wave, or a refresh
+  // finds another official already switched the phone) clears it.
+  const activePhone = wave?.device_id;
+  useEffect(() => { setReplacementId(''); }, [selected, activePhone]);
 
   async function approve() {
     if (!wave || saving) return;
