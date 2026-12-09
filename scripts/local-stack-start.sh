@@ -15,7 +15,14 @@ loopback_only() {
   [[ -n $containers ]] || { echo "The local stack isn't running." >&2; return 1; }
   # shellcheck disable=SC2086
   addresses=$(docker inspect -f '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{.HostIp}}{{"\n"}}{{end}}{{end}}' $containers) || return 1
-  if printf '%s\n' "$addresses" | grep -v '^$' | grep -qv '^127\.0\.0\.1$'; then
+  addresses=$(printf '%s\n' "$addresses" | grep -v '^$' || true)
+  # The API gateway must be this stack's and must publish something, or the API port may belong to someone else.
+  if [[ -z $addresses ]] || ! docker ps -q --filter 'label=com.supabase.cli.project=race-results-app' \
+      --filter 'name=supabase_kong_race-results-app' | grep -q .; then
+    echo "The local stack's API isn't running." >&2
+    return 1
+  fi
+  if printf '%s\n' "$addresses" | grep -qv '^127\.0\.0\.1$'; then
     echo "The local stack publishes ports beyond 127.0.0.1." >&2
     return 1
   fi
@@ -40,7 +47,9 @@ supabase start --network-id "$network" "$@" || started=$?
 
 # A stack that was already running keeps its old bindings, and a failed start can leave
 # containers up: check what is actually published either way.
-if docker ps -q --filter 'label=com.supabase.cli.project=race-results-app' | grep -q . && ! loopback_only; then
+# After a successful start the check always runs, so it cannot be skipped.
+if { (( started == 0 )) || docker ps -q --filter 'label=com.supabase.cli.project=race-results-app' | grep -q .; } \
+    && ! loopback_only; then
   supabase stop >/dev/null
   echo "The stack was stopped. Run this script again." >&2
   exit 1
