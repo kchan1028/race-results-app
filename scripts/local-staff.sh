@@ -28,7 +28,7 @@ curl -sS -o /dev/null -X POST "$api/auth/v1/admin/users" \
   -d "$(python3 -c 'import json, sys; print(json.dumps({"email": sys.argv[1], "email_confirm": True}))' "$email")"
 
 db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_race-results-app$') || { echo "Local database container not found." >&2; exit 1; }
-docker exec -i "$db" psql -v ON_ERROR_STOP=1 --single-transaction -q -U postgres -d postgres -v email="$email" <<'SQL' \
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 --single-transaction -f - -q -U postgres -d postgres -v email="$email" <<'SQL' \
   || { echo "Couldn't set up $email: Supabase did not create the account, or a database step failed." >&2; exit 1; }
 -- One transaction, one run at a time: concurrent runs queue here, and a failure applies nothing.
 select pg_advisory_xact_lock(hashtext('race-results local-staff')) as locked \gset
