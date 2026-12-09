@@ -82,7 +82,7 @@ The race-confirmation SQL tests also verify that the private freeze query select
 
 The [phone pairing tests](../../tests/e2e/phone-pairing-screen.spec.ts) check that the phone id needs sign-in, appears only after this browser reads it back, is shared by two tabs, that a browser without Web Locks gets no id and is told why, that Copy reads the saved id again and copies nothing once it is removed, that removing or clearing site data clears the screen, that a blocked store explains the failure, and that signing out while the claim waits for the lock saves no id.
 
-The [handoff SQL tests](../../supabase/tests/approve_timing_device_handoff.sql) check official-only approval, the scoring window switch, retries, late reports from the old device, and the freeze boundary.
+The [handoff SQL tests](../../supabase/tests/approve_timing_device_handoff.sql) check official-only approval, the scoring window switch, retries, late reports from the old device, the freeze boundary, and that the switched timer's assignment reports the replacement role. The [open-handoff list tests](../../supabase/tests/list_open_device_handoffs.sql) check that only the assigned official sees the active phone, that a device with no timer binding is omitted, that a bound device on another event stays hidden, that the list follows a handoff, and that a freeze removes the wave.
 
 The [event creation tests](../../supabase/tests/create_organized_event.sql) check organization access, rollback on an invalid field, timezone conversion, retry, and availability in rider import.
 
