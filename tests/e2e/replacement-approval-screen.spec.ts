@@ -87,11 +87,13 @@ test('an approval stays visible when the wave list fails to refresh', async ({ p
   await page.getByRole('button', { name: 'Approve replacement' }).click();
   await expect(page.getByRole('status')).toHaveText(/Replacement phone approved/);
   await expect(page.getByRole('status')).toContainText('Couldn’t refresh the wave list.');
-  // The listed current phone is out of date, so a second approval waits for a fresh list.
+  // The listed current phone is out of date, so it is hidden and a second approval waits for a fresh list.
+  await expect(page.getByText(`Current phone ${currentPhone}`)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve replacement' })).toBeDisabled();
   approved = false;
   await page.getByRole('button', { name: 'Refresh waves' }).click();
   await expect(page.getByRole('button', { name: 'Refresh waves' })).toHaveCount(0);
+  await expect(page.getByText(`Current phone ${currentPhone}`)).toBeVisible();
   await page.getByLabel('Replacement phone id').fill(deviceId);
   await expect(page.getByRole('button', { name: 'Approve replacement' })).toBeEnabled();
 });
