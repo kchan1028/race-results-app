@@ -470,7 +470,8 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/admin/import');
   await choose(page, 'fixture-export.csv', bikeRegExport);
-  const summary = page.getByRole('status');
+  // Only the preview summary: a sign-in check can show its own status line at the same time.
+  const summary = page.getByRole('status').filter({ hasText: /riders? · / });
   await expect(summary).toHaveText('3 riders · 3 problems to fix');
   await expect(summary).toHaveAttribute('data-tone', 'attention');
   await expect(summary.locator('svg[aria-hidden="true"]')).toHaveCount(1);
