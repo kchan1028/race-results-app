@@ -4,12 +4,39 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
+import MarkdownIt from 'markdown-it';
 
 const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 // -z: unquoted paths, so names with non-ASCII or special characters are read as written.
 
-/** Code blocks and inline code can hold link-like text that is not a link. */
-const withoutCode = (text) => text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
+// A CommonMark parser finds code blocks and headings exactly as GitHub does, including fences inside
+// blockquotes and list items, and ``` inside raw HTML blocks (hence html: true), which opens no fence.
+const markdown = new MarkdownIt({ html: true });
+
+/**
+ * Parses Markdown into: the text with code blocks and raw HTML blocks blanked out (line count kept),
+ * since GitHub renders no Markdown links inside them; the heading texts in order; and the ids of
+ * <a name="..."> or <a id="..."> anchors written in HTML.
+ */
+function parse(source) {
+  const lines = source.split(/\r\n|\r|\n/);
+  const tokens = markdown.parse(source, {});
+  const headings = [];
+  const htmlIds = [];
+  const readIds = (html) => htmlIds.push(...[...html.matchAll(/<a\s+(?:name|id)="([^"]+)"/g)].map((m) => m[1]));
+  tokens.forEach((token, i) => {
+    if (['fence', 'code_block', 'html_block'].includes(token.type) && token.map) {
+      for (let line = token.map[0]; line < token.map[1]; line++) lines[line] = '';
+    }
+    if (token.type === 'html_block') readIds(token.content);
+    if (token.type === 'inline') token.children.filter((c) => c.type === 'html_inline').forEach((c) => readIds(c.content));
+    if (token.type === 'heading_open') headings.push(tokens[i + 1].content);
+  });
+  return { text: lines.join('\n'), headings, htmlIds };
+}
+
+/** Code, inline code and raw HTML can hold link-like text that is not a Markdown link. */
+const withoutCode = (text) => parse(text).text.replace(/`[^`\n]*`/g, '');
 
 /** GitHub's heading anchor: lower case, links reduced to their text, punctuation dropped (underscores and hyphens kept), spaces to hyphens. */
 function slug(heading) {
@@ -27,26 +54,22 @@ const anchorCache = new Map();
 function anchorsOf(path) {
   if (!anchorCache.has(path)) {
     const anchors = new Set();
-    const seen = new Map();
-    const text = readFileSync(path, 'utf8').replace(/```[\s\S]*?```/g, '');
-    // ATX headings (# Title) and Setext headings (Title underlined with === or ---), in document order.
-    const headings = [];
-    const lines = text.split('\n');
-    lines.forEach((line, i) => {
-      const atx = line.match(/^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/);
-      if (atx) return headings.push(atx[1]);
-      const prev = lines[i - 1];
-      if (i > 0 && /^ {0,3}(=+|-+)\s*$/.test(line) && prev.trim() && !/^\s*([#>|*+-]|\d+[.)]\s)/.test(prev)) {
-        headings.push(prev.trim());
-      }
-    });
+    const { headings, htmlIds } = parse(readFileSync(path, 'utf8'));
+    // Repeated headings get -1, -2 and so on, skipping any anchor already taken (as GitHub does):
+    // Overview, Overview-1, Overview gives overview, overview-1, overview-2.
+    const counts = new Map();
     for (const heading of headings) {
-      const s = slug(heading);
-      const n = seen.get(s) ?? 0;
-      seen.set(s, n + 1);
-      anchors.add(n === 0 ? s : `${s}-${n}`);
+      // A heading spread over several lines (Setext) is read with its line breaks as spaces.
+      const base = slug(heading.replace(/\s*\n\s*/g, ' '));
+      let anchor = base;
+      while (anchors.has(anchor)) {
+        const n = (counts.get(base) ?? 0) + 1;
+        counts.set(base, n);
+        anchor = `${base}-${n}`;
+      }
+      anchors.add(anchor);
     }
-    for (const [, id] of text.matchAll(/<a\s+(?:name|id)="([^"]+)"/g)) anchors.add(id);
+    for (const id of htmlIds) anchors.add(id);
     anchorCache.set(path, anchors);
   }
   return anchorCache.get(path);
@@ -67,7 +90,8 @@ for (const file of files) {
   for (const link of targets) {
     if (/^(https?:|mailto:|tel:)/.test(link)) continue;
     const hash = link.indexOf('#');
-    const path = hash === -1 ? link : link.slice(0, hash);
+    // A query string (file.md?plain=1) is not part of the file name.
+    const path = (hash === -1 ? link : link.slice(0, hash)).replace(/\?.*$/, '');
     const rawFragment = hash === -1 ? '' : link.slice(hash + 1);
     // Compare the decoded fragment with heading slugs, so #caf%C3%A9 matches a heading named Café.
     let fragment = rawFragment;

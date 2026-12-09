@@ -17,6 +17,7 @@ Status: Implemented (adopted 2026-11-30). How changes to Race Results App are te
 | Browser tests for one file | `npx playwright test tests/e2e/<file>.spec.ts` |
 | Full browser suite (predeployment) | `npx playwright test` |
 | Relative links and heading anchors in tracked Markdown | `node scripts/check-doc-links.mjs` |
+| Link check unit tests (code fences, repeated headings, query strings) | `node --test tests/unit/check-doc-links.test.mjs` |
 
 ## 1. Pull request testing
 

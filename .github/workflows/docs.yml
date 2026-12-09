@@ -1,7 +1,7 @@
 name: Docs
 
 # Relative links and heading anchors in every tracked Markdown file, on every change.
-# Needs no install; the script uses only Node and git. Make "Documentation links" a required check.
+# Installs dependencies for the Markdown parser the script uses. Make "Documentation links" a required check.
 on:
   push:
     branches: [main]
@@ -21,4 +21,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
       - run: node scripts/check-doc-links.mjs
