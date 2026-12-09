@@ -35,6 +35,7 @@ test('staff sign-in links to timing and the official can open an assigned review
   const tools = page.getByRole('navigation', { name: 'Staff tools' });
   await expect(tools.getByRole('link', { name: 'Start a wave' })).toHaveAttribute('href', '/start');
   await expect(tools.getByRole('link', { name: 'Time a wave' })).toHaveAttribute('href', '/time');
+  await expect(tools.getByRole('link', { name: 'Show this phone’s id' })).toHaveAttribute('href', '/time/pair');
   await tools.getByRole('link', { name: 'Review a wave' }).click();
   await expect(page.getByText('Couldn’t load your review waves.')).toBeVisible();
   available = true;

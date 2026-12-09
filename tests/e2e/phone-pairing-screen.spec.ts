@@ -11,6 +11,24 @@ function signIn(page: import('@playwright/test').Page, id: string) {
   })), id);
 }
 
+// The auth client tells other tabs, and this page, through this channel. Posting here
+// changes the account the pairing screen is following without waiting for a new sign-in.
+function broadcastAccount(page: import('@playwright/test').Page, id: string | null) {
+  return page.evaluate((userId) => {
+    const sender = new BroadcastChannel('sb-127-auth-token');
+    sender.postMessage(userId === null ? { event: 'SIGNED_OUT', session: null } : {
+      event: 'SIGNED_IN',
+      session: {
+        access_token: 'fixture-access-token',
+        refresh_token: 'fixture-refresh-token',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: userId, aud: 'authenticated', email: 'official@example.test' },
+      },
+    });
+    sender.close();
+  }, id);
+}
+
 test('copy reads the saved phone id again before writing it', async ({ page }) => {
   await signIn(page, 'fixture-official');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -81,7 +99,7 @@ test('a phone id that cannot be read back is not shown for approval', async ({ p
   await expect(page.getByRole('status')).toHaveText('This browser couldn’t save a phone id. Allow site data and reload.');
 });
 
-test('a browser without Web Locks gets no phone id', async ({ page }) => {
+test('a browser without Web Locks gets no phone id @smoke', async ({ page }) => {
   await signIn(page, 'fixture-official');
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'locks', {
@@ -96,7 +114,7 @@ test('a browser without Web Locks gets no phone id', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('race-results-device-id'))).toBeNull();
 });
 
-test('two tabs keep one phone id, and a blocked store explains the failure', async ({ page }) => {
+test('two tabs keep one phone id, and a blocked store explains the failure @smoke', async ({ page }) => {
   await signIn(page, 'fixture-official');
   const other = await page.context().newPage();
   await signIn(other, 'fixture-official');
@@ -104,6 +122,7 @@ test('two tabs keep one phone id, and a blocked store explains the failure', asy
   const phoneId = page.locator('#phone-id');
   await expect(phoneId).toHaveText(/[0-9a-f-]{36}/i);
   await expect(other.locator('#phone-id')).toHaveText(await phoneId.innerText());
+  await expect(page.getByRole('link', { name: 'Time a wave' })).toHaveAttribute('href', '/time');
 
   const blockedContext = await page.context().browser()!.newContext();
   const blocked = await blockedContext.newPage();
@@ -132,6 +151,9 @@ test('removing the saved phone id clears the pairing screen', async ({ page }) =
   await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
   const deviceId = await shown.innerText();
   const copy = page.getByRole('button', { name: 'Copy phone id' });
+  await page.evaluate(() => localStorage.setItem('race-results-sign-outs', '7'));
+  await expect(shown).toHaveText(deviceId);
+  expect(await page.evaluate(() => localStorage.getItem('race-results-sign-outs'))).toBe('7');
   await page.evaluate(() => {
     localStorage.removeItem('race-results-device-id');
   });
@@ -152,7 +174,7 @@ test('removing the saved phone id clears the pairing screen', async ({ page }) =
 });
 
 
-test('the phone id requires staff sign-in', async ({ page }) => {
+test('the phone id requires staff sign-in @smoke', async ({ page }) => {
   await page.goto('/time/pair');
   await expect(page.getByRole('link', { name: 'Sign in to show this phone’s id' })).toHaveAttribute('href', '/sign-in');
   await expect(page.locator('#phone-id')).toHaveCount(0);
@@ -182,4 +204,132 @@ test('signing out while the claim waits for the lock saves no phone id', async (
   const saved = await page.evaluate(() => navigator.locks.request('race-results-device-id',
     () => localStorage.getItem('race-results-device-id')));
   expect(saved).toBeNull();
+});
+
+test('an account change cancels a queued phone id claim before the lock opens', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.addInitScript(() => {
+    void navigator.locks.request('race-results-device-id', () => new Promise<void>((resolve) => {
+      (window as Window & { releaseLock?: () => void }).releaseLock = resolve;
+    }));
+  });
+  await page.goto('/time/pair');
+  const copy = page.getByRole('button', { name: 'Copy phone id' });
+  await expect(copy).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => Boolean((window as Window & { releaseLock?: () => void }).releaseLock))).toBe(true);
+
+  await page.evaluate(() => {
+    const name = 'sb-127-auth-token';
+    const watcher = new BroadcastChannel(name);
+    // This listener is registered after the auth client, so the claim abort has
+    // already run. Opening the lock on the next turn must not let the old claim save.
+    watcher.addEventListener('message', () => {
+      (window as Window & { releaseLock?: () => void }).releaseLock?.();
+      setTimeout(() => {
+        (window as Window & { savedAtRelease?: string | null }).savedAtRelease = localStorage.getItem('race-results-device-id');
+      }, 0);
+    });
+    const sender = new BroadcastChannel(name);
+    sender.postMessage({
+      event: 'SIGNED_IN',
+      session: {
+        access_token: 'fixture-access-token',
+        refresh_token: 'fixture-refresh-token',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: 'other-official', aud: 'authenticated', email: 'other@example.test' },
+      },
+    });
+    sender.close();
+  });
+
+  // The cancelled claim must not have written. The account now signed in claims after that.
+  await expect.poll(() => page.evaluate(() => (window as Window & { savedAtRelease?: string | null }).savedAtRelease)).toBeNull();
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  await expect(copy).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem('race-results-device-id'))).toBe(await shown.innerText());
+});
+
+test('a session change clears the phone id and drops a finished copy message', async ({ page, context }) => {
+  await context.route('**/auth/v1/**', (route) => route.fulfill({ status: 204, json: {} }));
+  await signIn(page, 'fixture-official');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
+  const deviceId = await shown.innerText();
+  await page.getByRole('button', { name: 'Copy phone id' }).click();
+  await expect(page.getByRole('status')).toHaveText('Phone id copied. Give it to the official.');
+
+  const holder = await context.newPage();
+  await holder.goto('/sign-in');
+  await holder.evaluate(() => {
+    void navigator.locks.request('race-results-device-id', () => new Promise<void>((resolve) => {
+      (window as Window & { releaseLock?: () => void }).releaseLock = resolve;
+    }));
+  });
+  await expect.poll(() => holder.evaluate(() => Boolean((window as Window & { releaseLock?: () => void }).releaseLock))).toBe(true);
+
+  await broadcastAccount(page, null);
+  await expect(page.getByRole('link', { name: 'Sign in to show this phone’s id' })).toBeVisible();
+  await broadcastAccount(page, 'fixture-official');
+
+  const copy = page.getByRole('button', { name: 'Copy phone id' });
+  await expect(copy).toBeDisabled();
+  await expect(shown).toHaveText('');
+  await expect(page.getByRole('status')).toHaveText('');
+
+  await holder.evaluate(() => (window as Window & { releaseLock?: () => void }).releaseLock?.());
+  await expect(shown).toHaveText(deviceId);
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(copy).toBeEnabled();
+});
+
+test('a finished copy does not put its message on a phone id that changed', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.addInitScript(() => {
+    const pending: Array<() => void> = [];
+    const raw = window as Window & { finishCopy?: () => void; copied?: string };
+    raw.finishCopy = () => pending.splice(0).forEach((finish) => finish());
+    navigator.clipboard.writeText = (text: string) => new Promise<void>((resolve) => {
+      raw.copied = text;
+      pending.push(resolve);
+    });
+  });
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
+  const first = await shown.innerText();
+  await page.getByRole('button', { name: 'Copy phone id' }).click();
+  const next = '20000000-0000-4000-8000-0000000000ab';
+  await page.evaluate((id) => localStorage.setItem('race-results-device-id', id), next);
+  await expect(shown).toHaveText(next);
+  await expect(page.getByRole('status')).toHaveText('');
+  await page.evaluate(() => (window as Window & { finishCopy?: () => void }).finishCopy?.());
+  await expect(shown).toHaveText(next);
+  await expect(page.getByRole('status')).toHaveText('');
+  expect(await page.evaluate(() => (window as Window & { copied?: string }).copied)).toBe(first);
+});
+
+test('a failed copy tells the timer to select the phone id', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+  });
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
+  const deviceId = await shown.innerText();
+  await page.getByRole('button', { name: 'Copy phone id' }).click();
+  await expect(page.getByRole('status')).toHaveText('Select the phone id and copy it for the official.');
+  await expect(shown).toHaveText(deviceId);
+});
+
+test('a stored value that is not a phone id is replaced before it is shown', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.addInitScript(() => localStorage.setItem('race-results-device-id', 'not-a-phone-id'));
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  expect(await page.evaluate(() => localStorage.getItem('race-results-device-id'))).toBe(await shown.innerText());
 });
