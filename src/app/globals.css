@@ -24,8 +24,7 @@
   --space-5: 2rem;
 
   --radius: 0.5rem;
-  /* Strong ease-out: movement starts at once, so a press feels heard. */
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --shadow-pressed: inset 0 2px 4px rgb(0 0 0 / 0.25);
   --target-min: 44px;
   --target-console: 56px;
 
@@ -110,22 +109,14 @@ button {
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 120ms var(--ease-out);
 }
 
-/* Press feedback: a slight shrink confirms the tap registered, which matters on the keypad. */
+/* Press feedback confirms a tap registered, which matters on the keypad. It changes no
+   geometry, so the hit area stays put and a press near the edge still activates. */
 button:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  button {
-    transition: none;
-  }
-
-  button:active:not(:disabled) {
-    transform: none;
-  }
+  /* Darkens whatever fill the button has, so text contrast holds on every variant. */
+  filter: brightness(0.9);
+  box-shadow: var(--shadow-pressed);
 }
 
 /* Hover tints only where there is a real pointer; on phones they stick to the last key tapped. */

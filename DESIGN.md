@@ -40,6 +40,6 @@ Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). Radius 0.5rem. Touch ta
 
 ## Components
 
-- **Button:** filled accent for the main action, `.secondary` outline for the rest. Disabled while a request runs, with the label saying what is happening ("Sending…"). A press shrinks the button to 97% over 120 ms (`--ease-out`), so every tap, including keypad keys, visibly registers; reduced-motion settings turn this off. Hover tints apply only on devices with a real pointer, so they never stick to the last key tapped on a phone. Keyboard entry and status text never animate.
+- **Button:** filled accent for the main action, `.secondary` outline for the rest. Disabled while a request runs, with the label saying what is happening ("Sending…"). A press shows at once as a 10% darker fill (`filter: brightness(0.9)`, which works on any button colour) with an inset shadow (`--shadow-pressed`), so every tap, including keypad keys, visibly registers. It changes no size or position, so the hit area never moves. Hover tints apply only on devices with a real pointer, so they never stick to the last key tapped on a phone. Keyboard entry and status text never animate.
 - **Field:** visible label above, hint below linked with `aria-describedby`.
 - **Status line:** one `role="status"` line under a form for progress and errors.
