@@ -232,6 +232,19 @@ test('a keypad key darkens in place, a disabled key does not, and the digit stil
   expect((await paint(other)).background).toBe('rgba(0, 0, 0, 0)');
 });
 
+test('the white end-wave control keeps dark text on a light fill when hovered', async ({ page }) => {
+  await openWave(page);
+  const end = page.getByRole('button', { name: 'Hold to end wave' });
+  await expect(end).toBeEnabled();
+  await end.hover();
+  const hovered = await end.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return { background: style.backgroundColor, color: style.color };
+  });
+  expect(hovered.background).toBe('rgb(247, 248, 245)');
+  expect(hovered.color).toBe('rgb(23, 37, 34)');
+});
+
 test.describe('touch screen', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 

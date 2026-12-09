@@ -44,3 +44,11 @@
     animation: none;
   }
 }
+
+/* These buttons are white with dark text, so the global accent hover fill would leave
+   dark text on dark green. They take a light tint instead, still only on a real pointer. */
+@media (hover: hover) and (pointer: fine) {
+  .controls button:hover:not(:disabled) {
+    background: var(--color-bg, #f7f8f5);
+  }
+}
