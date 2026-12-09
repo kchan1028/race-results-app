@@ -57,6 +57,9 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
   const [listNote, setListNote] = useState('');
+  // After an approval the listed current phone is out of date until the list
+  // reloads; approving again before then would name the wrong current phone.
+  const [listCurrent, setListCurrent] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -73,6 +76,7 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
       if (!error && Array.isArray(data)) {
         setWaves(data as OpenHandoff[]);
         setListNote('');
+        setListCurrent(true);
         return;
       }
       keepCurrentList();
@@ -119,6 +123,7 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
       setPending(undefined);
       setReplacementId('');
       setStatus('Replacement phone approved. The timer can open Time a wave on that phone.');
+      setListCurrent(false);
       setAttempt((value) => value + 1);
     } catch {
       setStatus(approvalFailure(undefined));
@@ -169,10 +174,13 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
         onChange={(event) => { setReplacementId(event.target.value); setStatus(''); }}
       />
       <p id="replacement-hint" className="hint">Paste the id from This phone on the replacement.</p>
-      <button type="button" disabled={saving || !wave} onClick={() => void approve()}>
+      <button type="button" disabled={saving || !wave || (!pending && !listCurrent)} onClick={() => void approve()}>
         {saving ? 'Approving…' : pending ? 'Retry approval' : 'Approve replacement'}
       </button>
       <p role="status">{[status, listNote].filter(Boolean).join(' ')}</p>
+      {!listCurrent && listNote && (
+        <button type="button" className="secondary" onClick={() => { setListNote(''); setAttempt((value) => value + 1); }}>Refresh waves</button>
+      )}
     </div>
   );
 }
