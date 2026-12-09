@@ -764,13 +764,14 @@ test('each unknown crossing shows its wave time so the timer can tell them apart
   await page.route('**/rest/v1/crossings?*', (route) => route.fulfill({ status: 201 }));
   await page.goto('/time/fixture-wave');
   await page.getByRole('button', { name: 'Unknown rider' }).click();
-  await page.clock.setFixedTime(now + 5000);
+  // A bunch sprint: the next wheel crosses 340 ms later, inside the same second.
+  await page.clock.setFixedTime(now + 340);
   await page.getByRole('button', { name: 'Unknown rider' }).click();
 
   const unknowns = page.getByRole('region', { name: 'Unknown crossings on this device' });
-  await expect(unknowns.getByRole('listitem')).toHaveText([/Wave time 0:01:05/, /Wave time 0:01:00/]);
-  await expect(unknowns.getByRole('button', { name: 'Mark crossing 1 at 0:01:00 as unresolved sprint' })).toBeVisible();
-  await expect(unknowns.getByRole('button', { name: 'Mark crossing 2 at 0:01:05 as unresolved sprint' })).toBeVisible();
+  await expect(unknowns.getByRole('listitem')).toHaveText([/Wave time 0:01:00\.34/, /Wave time 0:01:00\.00/]);
+  await expect(unknowns.getByRole('button', { name: 'Mark crossing 1 at 0:01:00.00 as unresolved sprint' })).toBeVisible();
+  await expect(unknowns.getByRole('button', { name: 'Mark crossing 2 at 0:01:00.34 as unresolved sprint' })).toBeVisible();
 });
 
 test('an unknown crossing before the gun shows a negative wave time, not the gun itself', async ({ page }) => {
@@ -782,8 +783,8 @@ test('an unknown crossing before the gun shows a negative wave time, not the gun
   await page.goto('/time/fixture-wave');
   await page.getByRole('button', { name: 'Unknown rider' }).click();
   const unknowns = page.getByRole('region', { name: 'Unknown crossings on this device' });
-  await expect(unknowns.getByRole('listitem')).toHaveText([/Wave time -0:00:03/]);
-  await expect(unknowns.getByRole('button', { name: 'Mark crossing 1 at -0:00:03 as unresolved sprint' })).toBeVisible();
+  await expect(unknowns.getByRole('listitem')).toHaveText([/Wave time -0:00:03\.00/]);
+  await expect(unknowns.getByRole('button', { name: 'Mark crossing 1 at -0:00:03.00 as unresolved sprint' })).toBeVisible();
 });
 
 test('an unknown crossing before the gun time is saved says so instead of a wave time', async ({ page }) => {
