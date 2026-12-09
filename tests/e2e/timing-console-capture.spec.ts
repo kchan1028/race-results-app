@@ -404,6 +404,29 @@ test('offline and a paused sync warn inside the pinned status with an icon', asy
   await expect(paused).toBeInViewport();
 });
 
+test('with a clock warning and a paused sync, the pinned status leaves most of a phone for the keypad', async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const now = Date.UTC(2026, 11, 5, 12);
+  await page.clock.setFixedTime(now);
+  await signInTimer(page);
+  // A four-digit offset is the longest warning line a drifting phone usually shows.
+  await stubTiming(page, [juniorWave], now - 1205);
+  await page.goto('/time/fixture-wave');
+  const status = page.locator('header');
+  await expect(status.getByText(/Clock offset \d+ ms\. Check the device clock\./)).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Unknown rider' }).click();
+  await context.setOffline(false);
+  await expect(status.getByRole('button', { name: 'Retry sync' })).toBeVisible();
+
+  const height = (await status.boundingBox())!.height;
+  // Before the phone layout it took a third of this screen (222 px). Now it stays near a quarter,
+  // with room for wider system fonts, so most of the keypad stays in view under it.
+  expect(height).toBeLessThanOrEqual(180);
+  // Warnings keep their 44 px targets on a phone.
+  expect((await status.getByRole('button', { name: 'Retry sync' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
 test('the wave list keeps the page title and does not pin a status bar', async ({ page }) => {
   await signInTimer(page);
   await stubTiming(page, [juniorWave], Date.now());
