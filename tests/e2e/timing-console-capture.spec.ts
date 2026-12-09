@@ -800,7 +800,7 @@ test('an unknown crossing before the gun time is saved says so instead of a wave
 
 test('unknown crossings pick up signed hundredths when the gun time arrives @smoke', async ({ page }) => {
   const now = Date.UTC(2026, 11, 5, 12);
-  await page.clock.install({ time: now });
+  await page.clock.install({ time: now - 1000 });
   await page.clock.pauseAt(now);
   await signInTimer(page);
   let gunTime: number | null = null;
