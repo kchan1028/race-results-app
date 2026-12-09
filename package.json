@@ -27,6 +27,7 @@
     "@types/pg": "8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "markdown-it": "15.0.3",
     "typescript": "~5.9.3"
   }
 }
