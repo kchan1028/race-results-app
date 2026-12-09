@@ -16,7 +16,11 @@ function brokenLinks(files) {
     execFileSync('git', ['init', '-q'], { cwd: dir });
     execFileSync('git', ['add', '.'], { cwd: dir });
     const run = spawnSync(process.execPath, [script], { cwd: dir, encoding: 'utf8' });
-    return [...run.stderr.matchAll(/^ {2}\S+: (\S+) \(/gm)].map((m) => m[1]);
+    const broken = [...run.stderr.matchAll(/^ {2}\S+: (\S+) \(/gm)].map((m) => m[1]);
+    // The check must finish normally: exit 1 with a list of broken links, or exit 0 with none.
+    assert.equal(run.status, broken.length ? 1 : 0, run.stderr);
+    if (!broken.length) assert.match(run.stdout, /^Documentation links OK/);
+    return broken;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -64,7 +68,8 @@ test('a ``` or ~~~ inside a raw HTML block opens no fence', () => {
     '<pre>', '~~~', '</pre>', '',
     '<div>', '```', '</div>', '',
     '<details>', '<summary>More</summary>', '', '[y](after-details.md)', '',
-    '<pre>~~~</pre>', '[y](after-pre.md)',
+    '<pre>~~~</pre>', '[y](after-pre.md)', '',
+    '> <pre>', '', '~~~', '[x](fenced-after-quoted-html.md)', '~~~',
   ].join('\n');
   assert.deepEqual(brokenLinks({ 'a.md': doc }), ['after-details.md', 'after-pre.md']);
 });

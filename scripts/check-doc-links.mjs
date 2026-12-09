@@ -53,7 +53,8 @@ function withoutFences(text) {
   // The open fence: { marker, outer: > count before any list marker, inner: > count after it,
   // itemIndent: content column of the list item holding those inner >, minIndent: indent a line needs to stay inside }
   let fence = null;
-  let html = null; // what ends the open HTML block: a pattern for its closing line, or 'blank'
+  // The open HTML block: { end: a pattern for its closing line, or 'blank'; depth: > count; minIndent: as for a fence }
+  let html = null;
   let afterBlank = true; // no paragraph is open: the previous line was blank, a fence, or the start of the file
   const items = []; // open list items, outermost first: { column: content column, depth: > count }
   return text
@@ -79,9 +80,13 @@ function withoutFences(text) {
         fence = null; // its blockquote or list item ended; read this line afresh
       }
       if (html) {
-        if (html === 'blank' ? !line.trim() : html.test(line)) html = null;
-        afterBlank = !line.trim();
-        return line;
+        const [depth, body] = unquote(line, html.depth);
+        if (depth === html.depth && !(body.trim() && leadOf(body) < html.minIndent)) {
+          if (html.end === 'blank' ? !body.trim() : html.end.test(body)) html = null;
+          afterBlank = !body.trim();
+          return line;
+        }
+        html = null; // its blockquote or list item ended; read this line afresh
       }
       const [depth, body] = unquote(line);
       const lead = leadOf(body);
@@ -100,7 +105,8 @@ function withoutFences(text) {
       afterBlank = !body.trim();
       if (blockEnd) {
         // The opening line can also close it, as in <pre>~~~</pre> or <!-- note -->.
-        html = blockEnd === 'blank' || !blockEnd.test(rest.trimStart().slice(2)) ? blockEnd : null;
+        const closesHere = blockEnd !== 'blank' && blockEnd.test(rest.trimStart().slice(2));
+        html = closesHere ? null : { end: blockEnd, depth: depth + inner, minIndent: inner || itemColumn < 0 ? 0 : itemColumn };
         return line;
       }
       const open = rest.match(/^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/);
