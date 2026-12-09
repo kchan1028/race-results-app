@@ -40,6 +40,7 @@ test('links inside code fences are skipped, and links after them are checked', (
     '>    ```', '> [x](quoted-three-spaces.md)', '>    ```',
     '1. Item', '    - Nested', '        ```', '        [x](nested-list.md)', '        ```',
     '- ```text', '  [x](same-line.md)', '  ```',
+    '- - ```', '    [x](two-markers.md)', '    ```',
     '- > ```', '  > [x](quote-in-item.md)', '  > ```',
     '- Item', '  ```', '  > [x](quoted-code-in-list.md)', '  ```', '  [y](after-list-fence.md)',
     '',

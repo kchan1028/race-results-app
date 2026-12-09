@@ -51,10 +51,14 @@ function withoutFences(text) {
       }
       const [depth, body] = unquote(line);
       const lead = leadOf(body);
-      const item = body.match(/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/)?.[0];
       // A non-blank line closes the items it is not inside: another > depth, or indented less than their content.
       if (body.trim()) while (items.length && (items.at(-1).depth !== depth || lead < items.at(-1).column)) items.pop();
-      if (item) items.push({ column: width(item), depth });
+      // Every list marker that opens the line starts an item, as in "- - ```".
+      let item = '';
+      for (let m; (m = body.slice(item.length).match(/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/)); ) {
+        item += m[0];
+        items.push({ column: width(item), depth });
+      }
       const itemColumn = items.at(-1)?.column ?? -1;
       // A blockquote can open inside a list item, as in "- > ```"; such a fence ends only with its blockquote.
       const [inner, rest] = item ? unquote(body.slice(item.length)) : [0, body];
@@ -65,7 +69,7 @@ function withoutFences(text) {
       }
       const open = rest.match(/^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/);
       if (!open || (open[2][0] === '`' && open[3].includes('`'))) return line;
-      const column = inner ? width(open[1]) : width((item ?? '') + open[1]);
+      const column = inner ? width(open[1]) : width(item + open[1]);
       // Four or more spaces past the container's content column is indented code, not a fence.
       const base = !inner && itemColumn >= 0 && column >= itemColumn ? itemColumn : 0;
       if (column - base > 3) return line;
