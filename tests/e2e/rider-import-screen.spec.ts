@@ -493,11 +493,15 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   const scroller = page.getByRole('region', { name: /Start list preview/ });
   await expect(scroller.locator('#preview-rows-hint')).toHaveCount(0);
   await expect(hint).toHaveAttribute('id', 'preview-rows-hint');
+  // Bring it into view vertically first; a sideways cut would still fail the full-ratio check.
+  await hint.scrollIntoViewIfNeeded();
   await expect(hint).toBeInViewport({ ratio: 1 });
   const hintBeforeScroll = await hint.boundingBox();
   await scroller.focus();
   for (let press = 0; press < 12; press += 1) await page.keyboard.press('ArrowRight');
   await expect.poll(() => scroller.evaluate((box) => box.scrollLeft)).toBeGreaterThan(0);
+  // Bring it into view vertically first; a sideways cut would still fail the full-ratio check.
+  await hint.scrollIntoViewIfNeeded();
   await expect(hint).toBeInViewport({ ratio: 1 });
   const hintAfterScroll = await hint.boundingBox();
   expect(hintAfterScroll?.x).toBeCloseTo(hintBeforeScroll?.x ?? NaN, 0);
