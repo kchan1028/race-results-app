@@ -91,3 +91,10 @@
   background: var(--color-attention-wash, #fbefd9);
   color: var(--color-attention, #7a4100);
 }
+
+/* Advisory: worth a look, but it does not block freezing, so it stays neutral rather than amber. */
+.check[data-state='check'] .checkIcon,
+.check[data-state='check'] .checkState {
+  background: var(--color-check-wash, #e9ecea);
+  color: var(--color-muted, #46544f);
+}
