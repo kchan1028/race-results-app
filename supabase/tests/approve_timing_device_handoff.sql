@@ -62,7 +62,8 @@ begin
 
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
   if (select array_agg(device_id) from public.list_my_timing_assignments() where race_id = wave)
-    is distinct from array[spare] then
+    is distinct from array[spare]
+    or (select role from public.list_my_timing_assignments() where race_id = wave) is distinct from 'replacement' then
     raise exception 'The timer was not switched to the replacement assignment';
   end if;
   insert into public.crossings (

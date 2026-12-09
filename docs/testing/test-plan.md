@@ -80,7 +80,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 
 The race-confirmation SQL tests also verify that the private freeze query selects the latest input versions for the assigned official and withholds them from timer-only accounts.
 
-The [handoff SQL tests](../../supabase/tests/approve_timing_device_handoff.sql) check official-only approval, the scoring window switch, retries, late reports from the old device, and the freeze boundary.
+The [handoff SQL tests](../../supabase/tests/approve_timing_device_handoff.sql) check official-only approval, the scoring window switch, retries, late reports from the old device, the freeze boundary, and that the switched timer's assignment reports the replacement role. The [open-handoff list tests](../../supabase/tests/list_open_device_handoffs.sql) check that only the assigned official sees the active phone, that a device with no timer binding is omitted, that a bound device on another event stays hidden, that the list follows a handoff, and that a freeze removes the wave.
 
 The [official results SQL tests](../../supabase/tests/official_result_loads.sql) require a pre-import snapshot and check bib matching, duplicate rejection, and removal of fields outside the comparison.
 
