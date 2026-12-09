@@ -157,10 +157,6 @@ input[type='file'] {
   cursor: pointer;
 }
 
-::file-selector-button:hover {
-  background: var(--color-bg);
-}
-
 ul,
 ol {
   margin: 0;
@@ -208,6 +204,10 @@ button:active:not(:disabled) {
 
   button.secondary:hover:not(:disabled) {
     background: var(--color-surface);
+  }
+
+  ::file-selector-button:hover {
+    background: var(--color-bg);
   }
 }
 
