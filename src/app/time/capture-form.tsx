@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { openTimingOutbox, undoWindowMs, type PendingTimingWrite } from '../../client/outbox';
 import styles from './capture-form.module.css';
+import { formatWaveTime } from './wave-clock';
 
 const keypadDigits = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
@@ -12,6 +13,8 @@ type CaptureContext = {
   operatorId: string;
   activeFromMs: number;
   clockOffsetMs: number;
+  /** The wave's saved gun time, so each unknown crossing can show when it happened. */
+  gunTimeMs?: number | null;
 };
 
 async function readCaptureQueue(outbox: Awaited<ReturnType<typeof openTimingOutbox>>, context: CaptureContext) {
@@ -227,19 +230,30 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount }
       {unknowns.length > 0 && (
         <section aria-labelledby="unknown-crossings-heading">
           <h3 id="unknown-crossings-heading">Unknown crossings on this device</h3>
-          <ol reversed>
-            {[...unknowns].reverse().map(({ clientId, sequence, resolved, refused }) => (
-              <li key={clientId} value={sequence}>
-                {refused ? 'Sprint correction refused. Ask the official to review this crossing.'
-                  : resolved ? 'Unresolved sprint'
-                  : <div className={styles.actions}>
-                    <button type="button" disabled={busy} onClick={() => void markSprint(clientId)}
-                      aria-label={`Mark crossing ${sequence} as unresolved sprint`}>
-                      Mark as unresolved sprint
-                    </button>
-                  </div>}
-              </li>
-            ))}
+          <ol reversed className={styles.unknowns}>
+            {[...unknowns].reverse().map(({ clientId, sequence, crossedAtMs, clockOffsetMs, resolved, refused }) => {
+              const elapsedMs = context.gunTimeMs == null ? undefined : crossedAtMs - clockOffsetMs - context.gunTimeMs;
+              // A crossing before the gun keeps its sign, so it never reads as a finish at the gun, and
+              // hundredths tell apart riders in a bunch sprint who cross within the same second.
+              const waveTime = elapsedMs === undefined ? undefined
+                : `${elapsedMs < 0 ? '-' : ''}${formatWaveTime(Math.abs(elapsedMs))}.${
+                  String(Math.floor((Math.abs(elapsedMs) % 1000) / 10)).padStart(2, '0')}`;
+              return (
+                <li key={clientId} value={sequence}>
+                  <p className={styles.crossingTime}>
+                    {waveTime ? <>Wave time <strong>{waveTime}</strong></> : 'Before the gun time was saved'}
+                  </p>
+                  {refused ? <p>Sprint correction refused. Ask the official to review this crossing.</p>
+                    : resolved ? <p>Unresolved sprint</p>
+                    : <div className={styles.actions}>
+                      <button type="button" disabled={busy} onClick={() => void markSprint(clientId)}
+                        aria-label={`Mark crossing ${sequence}${waveTime ? ` at ${waveTime}` : ''} as unresolved sprint`}>
+                        Mark as unresolved sprint
+                      </button>
+                    </div>}
+                </li>
+              );
+            })}
           </ol>
         </section>
       )}

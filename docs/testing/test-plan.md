@@ -115,6 +115,8 @@ The console capture spec checks the elapsed clock with a calibrated offset, whil
 
 On a 375 × 667 phone with a four-digit clock warning and a paused sync, the console capture spec checks that the pinned status stays at most 180 px tall and that Retry sync is still 44 px tall.
 
+The console capture spec also checks that each unknown crossing shows its wave time to the hundredth, adjusted for the clock offset and signed before the gun, and names that time on its sprint button. Before a gun time is saved, the row says so instead.
+
 The [End Wave browser test](../../tests/e2e/timing-end-wave.spec.ts) checks that a short press cancels, holding with a pointer or keyboard saves a report, the display confirms when the report syncs, and a new capture or explicit reopen queues Resume.
 
 ### Automated timing rehearsal
