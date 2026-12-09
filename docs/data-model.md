@@ -70,6 +70,8 @@ The [device evidence migration](../supabase/migrations/20261201180000_device_wav
 
 The [report comparison](../supabase/migrations/20261202140000_compare_device_finish_reports.sql) returns the reported count, stored count and whether they match for one device finish report. It counts original captures for the same device and wave through the report’s [last sequence](#crossing-device-sequence). It returns no row for paper reports, resume events or unknown IDs.
 
+An assigned official can record a paper finish count on Wave review. A report entered after freeze is checked against the captures in the snapshot. A conflicting phone report keeps the comparison unverified.
+
 The [device evidence check](../supabase/migrations/20261203100000_device_finish_evidence_status.sql) returns one status per registered device in the wave. It uses the latest receipt for each report source. A device that resumed needs a new finish report. If the phone has never reported, a paper count can match the sequenced originals currently stored. If the latest phone and paper counts disagree, the check flags a conflict. API roles cannot run either comparison. Frozen snapshot checks are Planned.
 
 The [evidence tests](../supabase/tests/device_wave_events.sql) cover reports from both sources, retry IDs and rejected writes. The [comparison tests](../supabase/tests/compare_device_finish_reports.sql) cover missing captures, late arrivals, zero counts, unrelated crossings and API-role permissions.

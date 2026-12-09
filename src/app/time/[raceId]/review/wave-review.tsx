@@ -7,6 +7,7 @@ import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
 import styles from './wave-review.module.css';
 import { StatusIcon } from '../../../status-icon';
+import { PaperCountForm } from './paper-count-form';
 import { FreezePanel } from './freeze-panel';
 import { BibCorrectionForm } from './bib-correction-form';
 import { EntryRulingsPanel } from './entry-rulings-panel';
@@ -185,6 +186,7 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
           <li key={device_id}>{device_id.slice(0, 8)} · {evidenceLabel[evidence] ?? 'Unknown status'}</li>
         ))}
       </ul>
+      {wave.device_evidence.length > 0 && <PaperCountForm raceId={raceId} devices={wave.device_evidence} onSaved={onPlaced} />}
       <h2>Finish order preview</h2>
       {missingAnchor ? <p>A placement refers to a crossing that no longer has a measured time.</p>
         : finish.length === 0 ? <p>No accepted crossings yet.</p>

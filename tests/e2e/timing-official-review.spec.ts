@@ -1,3 +1,4 @@
+// @covers supabase/migrations/20261209183000_record_paper_finish_count.sql
 // @covers src/app/time/**/review/**
 // @covers src/app/globals.css
 // @covers src/app/status-icon.tsx
@@ -1137,4 +1138,26 @@ test('an official confirms the reviewed lap exceptions and recovers when a rulin
   expect(writes[0]).toMatchObject({ wave_id: 'lap-review-wave', observed_by: 'Fixture observer', reviewed_rulings: { 'lap-entry': 1 } });
   expect(writes[2]).toMatchObject({ reviewed_rulings: { 'lap-entry': 2 } });
   expect(writes[2].write_id).not.toBe(writes[0].write_id);
+});
+
+test('an official records a paper count and live device evidence refreshes @smoke', async ({ page }) => {
+  await signIn(page);
+  const device = '00000000-0000-4000-8000-000000000010';
+  let saved = false;
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    device_evidence: [{ device_id: device, status: saved ? 'matched' : 'missing' }],
+  })));
+  await page.route('**/rest/v1/rpc/record_paper_finish_count', (route) => {
+    const body = route.request().postDataJSON();
+    expect(body).toMatchObject({ wave_id: 'paper-wave', timing_device_id: device, reported_count: 0 });
+    saved = true;
+    return route.fulfill({ json: body.write_id });
+  });
+  await page.goto('/time/paper-wave/review');
+  await page.getByText('Record a paper finish count', { exact: true }).click();
+  await page.getByLabel('Timing phone').selectOption(device);
+  await page.getByLabel('Recorded crossings').fill('0');
+  await page.getByRole('button', { name: 'Save paper count' }).click();
+  await expect(page.getByText('Paper count saved for phone 00000000.')).toBeVisible();
+  await expect(page.getByText('1 of 1 device reports matched')).toBeVisible();
 });
