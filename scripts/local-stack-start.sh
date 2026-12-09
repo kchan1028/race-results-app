@@ -9,14 +9,19 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Every host address any project container publishes must be exactly 127.0.0.1.
-loopback_only() {
-  local containers addresses endpoint
-  # Docker's 127.0.0.1 is this machine's only when Docker runs here (a local socket, not a remote context).
+# Docker's 127.0.0.1 is this machine's only when Docker runs here (a local socket, not a remote context).
+local_docker() {
+  local endpoint
   endpoint=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null)}
   if [[ $endpoint != unix://* ]]; then
     echo "Docker is not running on this machine (${endpoint:-unknown endpoint})." >&2
     return 1
   fi
+}
+
+loopback_only() {
+  local containers addresses
+  local_docker || return 1
   containers=$(docker ps -q --filter 'label=com.supabase.cli.project=race-results-app') || return 1
   [[ -n $containers ]] || { echo "The local stack isn't running." >&2; return 1; }
   # shellcheck disable=SC2086
@@ -37,6 +42,9 @@ if [[ ${1-} == --check ]]; then
   loopback_only
   exit
 fi
+
+# Nothing is created, started or stopped unless Docker runs on this machine.
+local_docker || exit 1
 
 network=race-results-local
 binding='com.docker.network.bridge.host_binding_ipv4'
