@@ -87,7 +87,8 @@ function asAccount(userId: string) {
 }
 
 test.describe('open device handoffs', () => {
-  test.describe.configure({ mode: 'serial', timeout: 120_000 });
+  // Default mode runs these in order on one worker, sharing the container, without skipping later tests after a failure.
+  test.describe.configure({ timeout: 120_000 });
 
   test.beforeAll(() => {
     const started = docker([
@@ -295,7 +296,7 @@ test.describe('open device handoffs', () => {
         insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
         values
           ('${earlyWave}', 1, 1100, 'radio', '${official}'),
-          ('${earlyWave}', 2, 1300, 'radio', '${official}');
+          ('${earlyWave}', 2, 900, 'radio', '${official}');
         select exists (
           select from public.race_device_timers
           where race_id = '${earlyWave}' and device_id = '${prior}'
@@ -359,7 +360,7 @@ test.describe('open device handoffs', () => {
       event_name: 'Fixture crit',
       wave_name: 'Early wave',
       active_from_ms: observed.handoffMs,
-      gun_time_ms: 1300,
+      gun_time_ms: 900, // the latest version, though its time is earlier
       role: 'replacement',
     }]);
     expect(observed.otherAfter).toEqual([laterAssignment]);
