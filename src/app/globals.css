@@ -16,6 +16,7 @@
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.25rem;
+  --text-xl: clamp(1.75rem, 5vw, 2.5rem);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -30,6 +31,13 @@
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-body);
+  accent-color: var(--color-accent);
+  caret-color: var(--color-accent);
+}
+
+::selection {
+  background: #cfe5dd;
+  color: var(--color-text);
 }
 
 body {
@@ -39,18 +47,43 @@ body {
 main {
   max-width: 44rem;
   margin-inline: auto;
-  padding: clamp(2rem, 8vw, 6rem) var(--space-4);
+  padding: clamp(1.5rem, 5vw, 3.5rem) var(--space-4) var(--space-5);
 }
 
+/* Staff screens are tools: the title names the page without pushing the work below the fold. */
 h1 {
-  margin: 0;
-  font-size: clamp(2rem, 6vw, 3.75rem);
-  letter-spacing: -0.035em;
-  line-height: 1.05;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xl);
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* More space above a section heading than below it, so each section reads as one group. */
+h2,
+h3 {
+  margin: var(--space-5) 0 var(--space-2);
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+h3 {
+  margin-top: var(--space-4);
+  font-size: var(--text-base);
+}
+
+/* A section that follows other content starts a new group, even when its heading is its first child. */
+section:not(:first-child) {
+  margin-top: var(--space-5);
+}
+
+:is(h1, h2, h3):first-child {
+  margin-top: 0;
 }
 
 p {
-  max-width: 40ch;
+  max-width: 65ch;
   line-height: 1.6;
   /* Long email addresses must wrap on a 320 px phone. */
   overflow-wrap: anywhere;
@@ -76,10 +109,16 @@ a {
 
 label {
   font-weight: 600;
+}
+
+/* Pull a label close to its field inside a stack; grid forms set their own gap. */
+.stack > label {
   margin-bottom: calc(-1 * var(--space-2));
 }
 
-input {
+input,
+select,
+textarea {
   min-height: var(--target-min);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
@@ -89,6 +128,48 @@ input {
   /* 16px or larger stops phones zooming into the field. */
   font: inherit;
   font-size: var(--text-base);
+}
+
+textarea {
+  min-height: 6rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+input[type='file'] {
+  min-height: auto;
+  padding: var(--space-1);
+}
+
+/* The browser's own file button matches the outline button instead of the system default. */
+::file-selector-button {
+  /* With the field's padding and border, the whole control is 44 px tall. */
+  min-height: calc(var(--target-min) - 2 * var(--space-1) - 2px);
+  margin-right: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+::file-selector-button:hover {
+  background: var(--color-bg);
+}
+
+ul,
+ol {
+  margin: 0;
+  padding-left: var(--space-4);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+li + li {
+  margin-top: var(--space-1);
 }
 
 .numeric {
@@ -155,9 +236,7 @@ main.wide,
 }
 
 h2 {
-  margin: 0;
   font-size: var(--text-lg);
-  overflow-wrap: anywhere;
 }
 
 .problems {
@@ -180,6 +259,7 @@ table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 caption {
