@@ -23,6 +23,7 @@ function approvalFailure(code: string | undefined): string {
   if (code === '22023') return 'Enter the id from the replacement phone, not the phone that is timing now.';
   if (code === '23505') return 'That phone is already registered for this wave.';
   if (code === '55000') return 'This wave can’t switch phones. It may be frozen, or the current phone changed. The wave list is reloading.';
+  if (code !== undefined) return 'The approval was refused. Check the wave and the phone id, then try again.';
   return 'Couldn’t confirm the approval. Retry to send the same phones.';
 }
 
@@ -114,15 +115,17 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
     const approval = new AbortController();
     const timeout = window.setTimeout(() => approval.abort(), approvalRequestTimeoutMs);
     try {
-      const { error } = await client.rpc('approve_timing_device_handoff', {
+      const { error, status: httpStatus } = await client.rpc('approve_timing_device_handoff', {
         wave_id: request.raceId,
         expected_device_id: request.expected,
         replacement_device_id: request.replacement,
       }).abortSignal(approval.signal);
       if (error) {
-        if (error.code === '42501' || error.code === '22023' || error.code === '23505' || error.code === '55000') {
+        // A 4xx is the server's definite answer, so the form unlocks. No answer (status 0)
+        // or a 5xx leaves the outcome unknown: keep the same phones for Retry.
+        if (httpStatus >= 400 && httpStatus < 500) {
           setPending(undefined);
-          setStatus(approvalFailure(error.code));
+          setStatus(approvalFailure(error.code ?? ''));
           if (error.code === '55000') {
             // The listed current phone (or the wave itself) is out of date: reload before another approval.
             setListCurrent(false);

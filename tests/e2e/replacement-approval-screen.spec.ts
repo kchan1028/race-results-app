@@ -226,3 +226,21 @@ test('changing the wave clears the replacement phone id', async ({ page }) => {
   await page.getByLabel('Wave').selectOption('wave-b');
   await expect(page.getByLabel('Replacement phone id')).toHaveValue('');
 });
+
+test('a refused approval unlocks the form instead of offering the same request again', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.route('**/rest/v1/rpc/list_my_open_device_handoffs', (route) => route.fulfill({ json: [{
+    race_id: 'wave-a', event_name: 'Fixture Omnium', event_date: '2030-04-07', wave_name: 'Wave A', device_id: currentPhone,
+  }] }));
+  await page.route('**/rest/v1/rpc/approve_timing_device_handoff', (route) => route.fulfill({
+    status: 403, json: { code: 'PGRST301', message: 'forbidden' },
+  }));
+  await page.goto('/review/handoff');
+  await page.getByLabel('Wave').selectOption('wave-a');
+  await page.getByLabel('Replacement phone id').fill('20000000-0000-4000-8000-000000000002');
+  await page.getByRole('button', { name: 'Approve replacement' }).click();
+  await expect(page.getByRole('status')).toHaveText('The approval was refused. Check the wave and the phone id, then try again.');
+  await expect(page.getByRole('button', { name: 'Retry approval' })).toHaveCount(0);
+  await expect(page.getByLabel('Wave')).toBeEnabled();
+  await expect(page.getByLabel('Replacement phone id')).toBeEnabled();
+});
