@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { openTimingOutbox } from '../../client/outbox';
 import { startSignedInTimingSync, type SignedInSyncStatus } from '../../client/outbox/signed-in';
 import { createSupabaseTimingSender } from '../../client/outbox/supabase';
+import { savedPhoneDeviceId } from '../../client/phone-device';
 import { browserSupabase } from '../../client/supabase';
 import { CaptureForm } from './capture-form';
 import { EndWaveControl } from './end-wave-control';
@@ -20,9 +21,19 @@ type TimingAssignment = {
   wave_name: string;
   active_from_ms: number;
   gun_time_ms?: number | null;
+  role?: string;
 };
 
 type TimingContext = { waves: TimingAssignment[]; offsetMs: number };
+
+// The original phone records for a primary assignment. After an official approves
+// a replacement, only the browser holding that replacement's phone id records.
+// A saved assignment without a role (cached before roles existed) records nothing
+// until a fresh list confirms which phone it belongs to.
+function canRecordAssignment(role: string | undefined, deviceId: string, phoneId: string | null) {
+  if (role === 'primary') return true;
+  return role === 'replacement' && phoneId === deviceId;
+}
 
 const assignmentRefreshMs = 5_000;
 const assignmentRequestTimeoutMs = 8_000;
@@ -37,6 +48,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
   const [syncStatus, setSyncStatus] = useState<SignedInSyncStatus>();
   const [queueRevision, setQueueRevision] = useState(0);
   const [waiting, setWaiting] = useState<number>();
+  const [phoneId, setPhoneId] = useState<string | null>();
   const sync = useRef<ReturnType<typeof startSignedInTimingSync> | undefined>(undefined);
   const pinStatus = usePinnedStatusPadding();
 
@@ -180,8 +192,28 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     };
   }, [operatorId, raceId]);
 
+  useEffect(() => {
+    const readPhone = () => setPhoneId(savedPhoneDeviceId());
+    readPhone();
+    // Storage events arrive from other tabs (and this tab's own writes), including a full site-data clear.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === 'race-results-device-id') readPhone();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   const timing = loaded?.owner === operatorId ? loaded?.timing : undefined;
   const assignment = timing?.waves.find((wave) => wave.race_id === raceId);
+  // Read the saved id again at the moment of recording: it can change before the screen does.
+  function phoneMayRecord(role: string | undefined, deviceId: string) {
+    const saved = savedPhoneDeviceId();
+    setPhoneId((current) => current === saved ? current : saved);
+    return canRecordAssignment(role, deviceId, saved);
+  }
+  const phoneReady = phoneId !== undefined;
+  const roleKnown = assignment?.role === 'primary' || assignment?.role === 'replacement';
+  const replacementElsewhere = phoneReady && assignment?.role === 'replacement' && phoneId !== assignment.device_id;
 
   useEffect(() => {
     if (assignment && navigator.onLine) void primeTimingShell().catch(() => {});
@@ -227,34 +259,50 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
                 </p>
               )}
             </header>
-            <EndWaveControl
-              key={`end:${operatorId}:${assignment.race_id}:${assignment.device_id}`}
-              scope={{ raceId: assignment.race_id, deviceId: assignment.device_id, operatorId }}
-              queueRevision={queueRevision}
-              onQueued={() => { void sync.current?.flush(); }}
-            />
-            <CaptureForm
-              key={`${operatorId}:${assignment.race_id}:${assignment.device_id}`}
-              queueRevision={queueRevision}
-              onRecorded={() => { void sync.current?.flush(); }}
-              onQueueCount={setWaiting}
-              context={{
-                raceId: assignment.race_id,
-                deviceId: assignment.device_id,
-                operatorId,
-                activeFromMs: assignment.active_from_ms,
-                clockOffsetMs: timing.offsetMs,
-                gunTimeMs: assignment.gun_time_ms,
-              }}
-            />
+            {replacementElsewhere ? (
+              <p>This replacement is approved for a different phone. Crossings already queued here can still sync.</p>
+            ) : phoneReady && roleKnown ? (
+              <>
+                {assignment.role === 'replacement' && <p>This phone is the approved timer for this wave.</p>}
+                <EndWaveControl
+                  key={`end:${operatorId}:${assignment.race_id}:${assignment.device_id}`}
+                  scope={{ raceId: assignment.race_id, deviceId: assignment.device_id, operatorId }}
+                  queueRevision={queueRevision}
+                  onQueued={() => { void sync.current?.flush(); }}
+                  allowRecord={() => phoneMayRecord(assignment.role, assignment.device_id)}
+                />
+                <CaptureForm
+                  key={`${operatorId}:${assignment.race_id}:${assignment.device_id}`}
+                  queueRevision={queueRevision}
+                  onRecorded={() => { void sync.current?.flush(); }}
+                  onQueueCount={setWaiting}
+                  allowRecord={() => phoneMayRecord(assignment.role, assignment.device_id)}
+                  context={{
+                    raceId: assignment.race_id,
+                    deviceId: assignment.device_id,
+                    operatorId,
+                    activeFromMs: assignment.active_from_ms,
+                    clockOffsetMs: timing.offsetMs,
+                    gunTimeMs: assignment.gun_time_ms,
+                  }}
+                />
+              </>
+            ) : phoneReady ? (
+              <p role="status">Reconnect to confirm which phone may record.</p>
+            ) : null}
           </>
-        ) : timing.waves.length === 0 ? <p>You have no open timing assignments.</p>
+        ) : timing.waves.length === 0 ? (
+          <>
+            <p>You have no open timing assignments.</p>
+            <p><Link href="/time/pair">Show this phone’s id</Link> so an official can approve it as a replacement.</p>
+          </>
+        )
         : (
           <ul>
             {timing.waves.map((wave) => (
               <li key={wave.race_id}>
                 {/* A full navigation starts the page within the offline worker’s scope. */}
-                <a href={`/time/${wave.race_id}`}>{wave.event_name} · {wave.wave_name}</a>
+                <a href={`/time/${wave.race_id}`}>{wave.event_name} · {wave.wave_name}{wave.role === 'replacement' && phoneId === wave.device_id ? ' · This phone' : ''}</a>
               </li>
             ))}
           </ul>
