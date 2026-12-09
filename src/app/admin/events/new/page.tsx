@@ -132,7 +132,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
           event.currentTarget.value = '';
           if (file) void loadFields(file);
         }} />
-        <p id="csv-format">CSV headings, in order {headings.join(', ')}. Loading a CSV replaces the fields below.</p>
+        <p id="csv-format">Use these CSV headings in order. {headings.join(', ')}. Loading a CSV replaces the fields below.</p>
         {fields.map((field, index) => (
           <div key={index} className="stack" role="group" aria-label={`Field ${index + 1}`} aria-describedby="field-format">
             {([['name', 'Wave name'], ['start', 'Start time'], ['laps', 'Laps'], ['distance', 'Distance in metres'],

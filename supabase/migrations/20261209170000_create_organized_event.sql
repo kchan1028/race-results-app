@@ -6,7 +6,6 @@ create table public.organization_organizers (
 
 alter table public.organization_organizers enable row level security;
 revoke all on public.organization_organizers from public, anon, authenticated, service_role;
-
 create function public.list_my_event_setup_organizations()
 returns table (id uuid, name text)
 language sql stable security definer
@@ -18,7 +17,6 @@ as $$
   where membership.user_id = (select auth.uid())
   order by org.name, org.id;
 $$;
-
 create function public.create_organized_event(
   target_organization uuid, new_event_id uuid, event_name text, event_day date,
   event_venue text, event_timezone text, event_discipline text, waves jsonb
@@ -40,7 +38,6 @@ begin
   if not found then
     raise exception 'You must be assigned to organize events for this club.' using errcode = '42501';
   end if;
-
   if new_event_id is null then
     raise exception 'The event request is missing its identifier.' using errcode = '22023';
   end if;
@@ -56,7 +53,6 @@ begin
     end if;
     raise exception 'This event identifier is already in use.' using errcode = '23505';
   end if;
-
   if nullif(btrim(event_name), '') is null or event_day is null
     or nullif(btrim(event_venue), '') is null or coalesce(event_discipline, '') not in ('road', 'criterium')
     or not exists (select from pg_timezone_names where name = event_timezone) then
@@ -65,7 +61,6 @@ begin
   if jsonb_typeof(waves) is distinct from 'array' or waves = '[]'::jsonb then
     raise exception 'Add at least one start wave.' using errcode = '22023';
   end if;
-
   insert into public.events (id, organization_id, name, event_date, venue, timezone, discipline)
   values (new_event_id, target_organization, btrim(event_name), event_day, btrim(event_venue), event_timezone, event_discipline);
 
@@ -92,22 +87,18 @@ begin
     ) then
       raise exception 'Each category must have a unique name within this event.' using errcode = '22023';
     end if;
-
     local_start := event_day + (wave->>'start')::time;
     scheduled_start := local_start at time zone event_timezone;
     if scheduled_start at time zone event_timezone <> local_start then
       raise exception 'A wave starts at a time skipped by the local clock. Choose another time.' using errcode = '22023';
     end if;
-
     insert into public.races (event_id, name, scheduled_start_ms, lap_count, distance_meters)
     values (new_event_id, btrim(wave->>'name'), (extract(epoch from scheduled_start) * 1000)::bigint,
       (wave->>'laps')::integer, (wave->>'distance')::integer)
     returning id into wave_id;
-
     insert into public.categories (race_id, name)
     select wave_id, btrim(item.name) from jsonb_array_elements_text(wave->'categories') as item(name);
   end loop;
-
   insert into public.event_staff_assignments (event_id, user_id, role)
   values (new_event_id, organizer, 'organizer');
   return new_event_id;
