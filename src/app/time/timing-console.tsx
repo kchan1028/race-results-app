@@ -36,6 +36,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
   const [syncStatus, setSyncStatus] = useState<SignedInSyncStatus>();
   const [queueRevision, setQueueRevision] = useState(0);
   const sync = useRef<ReturnType<typeof startSignedInTimingSync> | undefined>(undefined);
+  const pinStatus = usePinnedStatusPadding();
 
   useEffect(() => {
     const client = browserSupabase();
@@ -199,7 +200,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
         : assignment && operatorId ? (
           <>
             {/* The wave's status stays pinned to the top while the timer scrolls the crossing list. */}
-            <header className={styles.status}>
+            <header className={styles.status} ref={pinStatus}>
               <h1>{assignment.wave_name}</h1>
               <div className={styles.facts}>
                 <p className={styles.event}>{assignment.event_name}</p>
@@ -264,4 +265,25 @@ function WarningIcon() {
       <path d="M10 8.5v3.5M10 14.3v.2" />
     </svg>
   );
+}
+
+/**
+ * The pinned status covers the top of the page, so the page's scroll padding matches its height.
+ * Browsers then keep a focused or scrolled-to control below it instead of hidden underneath.
+ */
+function usePinnedStatusPadding() {
+  const [header, setHeader] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!header) return;
+    const root = document.documentElement;
+    const apply = () => { root.style.scrollPaddingTop = `${header.offsetHeight}px`; };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      root.style.scrollPaddingTop = '';
+    };
+  }, [header]);
+  return setHeader;
 }

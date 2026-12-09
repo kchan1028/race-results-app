@@ -406,6 +406,26 @@ test('the wave list keeps the page title and does not pin a status bar', async (
   await expect(page.getByText(/^Wave time/)).toHaveCount(0);
 });
 
+test('a control focused after scrolling is never hidden under the pinned status', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], 0);
+  await page.goto('/time/fixture-wave');
+  const title = page.getByRole('heading', { level: 1, name: 'Junior wave' });
+  await expect(page.getByText(/Clock offset \d+ ms\. Check the device clock\./)).toBeVisible();
+  const end = page.getByRole('button', { name: 'Hold to end wave' });
+  const undo = page.getByRole('button', { name: 'Undo last crossing' });
+  await undo.scrollIntoViewIfNeeded();
+  // Put the end-wave control just under the pinned strip, where it would be covered.
+  await end.evaluate((button) => {
+    const header = document.querySelector('header')!;
+    window.scrollBy(0, button.getBoundingClientRect().top - header.getBoundingClientRect().bottom + 20);
+  });
+  await end.focus();
+  const statusBottom = await title.evaluate((h) => h.closest('header')!.getBoundingClientRect().bottom);
+  expect((await end.boundingBox())!.y).toBeGreaterThanOrEqual(statusBottom - 1);
+});
+
 test('a capture before the device window starts stays out of the queue', async ({ page }) => {
   await signInTimer(page);
   await stubTiming(page, [{ ...juniorWave, active_from_ms: 9_000_000_000_000 }], Date.now());
