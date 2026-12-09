@@ -32,7 +32,9 @@ Approved by the project owner on 2026-11-30 in the design review of the [club MV
 
 ## Typography
 
-System font stack (`--font-body`), weights 400 and 600 only. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem with tabular numerals for codes and numbers (`.numeric`).
+System font stack (`--font-body`), weights 400 and 600 only. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem for section headings and, with tabular numerals, for codes and numbers (`.numeric`), `--text-xl` (1.75 to 2.5rem) for the page title. Staff screens are tools, so the title stays small enough to keep the work above the fold on a phone. Lists and tables use tabular numerals throughout.
+
+Rhythm: a section heading (`h2`, `h3`) has more space above it (`--space-5`) than below (`--space-2`), and a `section` that follows other content starts with `--space-5`. Body text runs up to 65 characters wide.
 
 ## Spacing and size
 
@@ -41,5 +43,6 @@ Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). Radius 0.5rem. Touch ta
 ## Components
 
 - **Button:** filled accent for the main action, `.secondary` outline for the rest. Disabled while a request runs, with the label saying what is happening ("Sending…"). A press shows at once as a 10% darker fill (`filter: brightness(0.9)`, which works on any button colour) with an inset shadow (`--shadow-pressed`), so every tap, including keypad keys, visibly registers. It changes no size or position, so the hit area never moves. Hover tints apply only on devices with a real pointer, so they never stick to the last key tapped on a phone. Keyboard entry and status text never animate.
-- **Field:** visible label above, hint below linked with `aria-describedby`.
+- **Field:** visible label above, hint below linked with `aria-describedby`. Inputs, selects and text areas share one style. The browser's file button is restyled as an outline button inside a 44 px field.
 - **Status line:** one `role="status"` line under a form for progress and errors.
+- **Browser surfaces:** text selection, the text caret and native checkboxes and radios take the accent colour.
