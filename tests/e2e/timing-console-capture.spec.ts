@@ -1,5 +1,6 @@
 // @covers src/app/time/**
 // @covers src/client/outbox/**
+// @covers src/app/status-icon.tsx
 import { expect, test, type Page } from '@playwright/test';
 
 const operatorId = '00000000-0000-4000-8000-000000000001';
@@ -308,8 +309,10 @@ test('the wave name and a clock warning stay in view while the timer scrolls the
   const status = title.locator('xpath=ancestor::header');
   const warning = status.getByText(/Clock offset \d+ ms\. Check the device clock\./);
   await expect(warning).toBeVisible();
-  // The warning carries a drawn icon and a word, not colour alone.
+  // The warning carries the shared exclamation mark and a word, not colour alone.
   await expect(warning.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(warning.locator('svg[aria-hidden="true"] path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
+  await expect(warning.locator('svg[aria-hidden="true"]')).toHaveCSS('stroke-width', '2px');
   await expect(warning).toHaveAttribute('data-tone', 'attention');
   await expect(warning).toHaveCSS('color', 'rgb(122, 65, 0)');
   await expect(warning).toHaveCSS('font-weight', '600');
@@ -356,6 +359,8 @@ test('a clock within 200 ms stays in the status bar without a warning @smoke', a
   await expect(drift).toBeVisible();
   await expect(drift).toHaveAttribute('data-tone', 'attention');
   await expect(drift.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(drift.locator('svg[aria-hidden="true"] path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
+  await expect(drift.locator('svg[aria-hidden="true"]')).toHaveCSS('stroke-width', '2px');
   await expect(drift).toHaveCSS('color', 'rgb(122, 65, 0)');
   await expect(status.getByText('Fixture Criterium', { exact: true })).toBeVisible();
   await expect(status.getByText('Wave time 0:00:05')).toBeVisible();
@@ -377,6 +382,8 @@ test('offline and a paused sync warn inside the pinned status with an icon', asy
   const offline = status.getByRole('status');
   await expect(offline).toHaveText('Offline. Captures stay on this device.');
   await expect(offline.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(offline.locator('svg[aria-hidden="true"] path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
+  await expect(offline.locator('svg[aria-hidden="true"]')).toHaveCSS('stroke-width', '2px');
   await expect(offline).toHaveCSS('color', 'rgb(122, 65, 0)');
 
   const undo = page.getByRole('button', { name: 'Undo last crossing' });
@@ -389,6 +396,8 @@ test('offline and a paused sync warn inside the pinned status with an icon', asy
   const paused = status.getByText(/Timing sync paused/);
   await expect(paused).toBeVisible();
   await expect(paused.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(paused.locator('svg[aria-hidden="true"] path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
+  await expect(paused.locator('svg[aria-hidden="true"]')).toHaveCSS('stroke-width', '2px');
   await expect(paused).toHaveCSS('color', 'rgb(122, 65, 0)');
   await expect(paused.getByRole('button', { name: 'Retry sync' })).toBeVisible();
   await expect(status.getByRole('status')).toHaveCount(0);

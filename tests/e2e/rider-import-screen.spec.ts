@@ -1,5 +1,6 @@
 // @covers src/app/admin/import/**
 // @covers src/app/globals.css
+// @covers src/app/status-icon.tsx
 import { expect, test, type Page } from '@playwright/test';
 
 // All riders, licences and contact details below are fictional.
