@@ -6,6 +6,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 email=${1:?Usage: scripts/local-staff.sh EMAIL}
+# Supabase Auth stores emails in lower case, so look the account up the same way.
+email=$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')
 if [[ ! $email =~ ^[^@[:space:]\']+@[^@[:space:]\']+$ ]]; then
   echo "Not an email address: $email" >&2
   exit 2
