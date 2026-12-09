@@ -167,7 +167,7 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
   return (
     <>
       <h2 id="wrap-up-heading">Wrap-up checks</h2>
-      <ul className={styles.checks} aria-labelledby="wrap-up-heading">
+      <ul className={styles.checks} role="list" aria-labelledby="wrap-up-heading">
         <WrapUpCheck done={wave.gun_time_ms !== null}>
           Gun time: {wave.gun_time_ms === null ? 'Missing' : 'Recorded'}
         </WrapUpCheck>
