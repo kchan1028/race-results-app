@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gives one email every staff role on the local stack's events, so the whole app can be used locally.
-# Usage: scripts/local-staff.sh you@example.test   (after `supabase start`)
+# Usage: scripts/local-staff.sh you@example.test   (after scripts/local-stack-start.sh)
 # Local only: it reads the running local stack's keys and never touches a hosted project.
 set -euo pipefail
 
@@ -13,7 +13,7 @@ if [[ ! $email =~ ^[^@[:space:]\']+@[^@[:space:]\']+$ ]]; then
   exit 2
 fi
 
-status=$(supabase status -o env 2>/dev/null) || { echo "The local stack isn't running. Run: supabase start" >&2; exit 1; }
+status=$(supabase status -o env 2>/dev/null) || { echo "The local stack isn’t running. Run: scripts/local-stack-start.sh" >&2; exit 1; }
 value() { printf '%s\n' "$status" | sed -n "s/^$1=\"\(.*\)\"$/\1/p"; }
 api=$(value API_URL)
 service_key=$(value SERVICE_ROLE_KEY)
@@ -28,6 +28,10 @@ curl -sS -o /dev/null -X POST "$api/auth/v1/admin/users" \
   -d "$(python3 -c 'import json, sys; print(json.dumps({"email": sys.argv[1], "email_confirm": True}))' "$email")"
 
 db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_race-results-app$') || { echo "Local database container not found." >&2; exit 1; }
+if docker ps --format '{{.Names}} {{.Ports}}' | grep '^supabase_[a-z_]*_race-results-app ' | grep -qE '(0\.0\.0\.0|\[::\]):'; then
+  echo "The local stack is reachable from the network. Restart it with: supabase stop && scripts/local-stack-start.sh" >&2
+  exit 1
+fi
 docker exec -i "$db" psql -v ON_ERROR_STOP=1 --single-transaction -f - -q -U postgres -d postgres -v email="$email" <<'SQL' \
   || { echo "Couldn't set up $email: Supabase did not create the account, or a database step failed." >&2; exit 1; }
 -- One transaction, one run at a time: concurrent runs queue here, and a failure applies nothing.
