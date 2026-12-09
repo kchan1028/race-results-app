@@ -323,3 +323,16 @@ test('a stored value that is not a phone id is replaced before it is shown', asy
   await expect(shown).toHaveText(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
   expect(await page.evaluate(() => localStorage.getItem('race-results-device-id'))).toBe(await shown.innerText());
 });
+
+test('a new stored phone id clears the earlier copy message', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/time/pair');
+  await expect(page.locator('#phone-id')).toHaveText(/[0-9a-f-]{36}/i);
+  await page.getByRole('button', { name: 'Copy phone id' }).click();
+  await expect(page.getByRole('status')).toHaveText('Phone id copied. Give it to the official.');
+  const replacement = '20000000-0000-4000-8000-000000000042';
+  await page.evaluate((id) => localStorage.setItem('race-results-device-id', id), replacement);
+  await expect(page.locator('#phone-id')).toHaveText(replacement);
+  await expect(page.getByRole('status')).toHaveText('');
+});

@@ -56,7 +56,8 @@ export default function PairPage() {
       if (!claimed) return;
       if (event.key !== null && event.key !== 'race-results-device-id') return;
       const saved = savedPhoneDeviceId();
-      setClaim((current) => ({ owner, deviceId: saved ?? '', status: saved ? current?.status ?? '' : '' }));
+      // A different id makes any earlier copy message wrong: the clipboard holds the old one.
+      setClaim((current) => ({ owner, deviceId: saved ?? '', status: saved && saved === current?.deviceId ? current.status : '' }));
     };
     window.addEventListener('storage', onStorage);
     return () => {
