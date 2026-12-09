@@ -25,6 +25,7 @@
   --space-5: 2rem;
 
   --radius: 0.5rem;
+  --shadow-pressed: inset 0 2px 4px rgb(0 0 0 / 0.25);
   --target-min: 44px;
   --target-console: 56px;
 
@@ -156,10 +157,6 @@ input[type='file'] {
   cursor: pointer;
 }
 
-::file-selector-button:hover {
-  background: var(--color-bg);
-}
-
 ul,
 ol {
   margin: 0;
@@ -191,17 +188,32 @@ button {
   touch-action: manipulation;
 }
 
-button:hover:not(:disabled) {
-  background: var(--color-accent-strong);
+/* Press feedback confirms a tap registered, which matters on the keypad. It changes no
+   geometry, so the hit area stays put and a press near the edge still activates. */
+button:active:not(:disabled) {
+  /* Darkens whatever fill the button has, so text contrast holds on every variant. */
+  filter: brightness(0.9);
+  box-shadow: var(--shadow-pressed);
+}
+
+/* Hover tints only where there is a real pointer; on phones they stick to the last key tapped. */
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled) {
+    background: var(--color-accent-strong);
+  }
+
+  button.secondary:hover:not(:disabled) {
+    background: var(--color-surface);
+  }
+
+  ::file-selector-button:hover {
+    background: var(--color-bg);
+  }
 }
 
 button.secondary {
   background: transparent;
   color: var(--color-accent);
-}
-
-button.secondary:hover:not(:disabled) {
-  background: var(--color-surface);
 }
 
 button:disabled {

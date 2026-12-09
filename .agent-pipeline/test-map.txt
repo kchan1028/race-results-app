@@ -13,6 +13,7 @@ src/app/**=tests/e2e/home.spec.ts
 src/app/admin/import/**=tests/e2e/rider-import-screen.spec.ts
 src/app/api/waves/**/freeze/route.ts=tests/e2e/freeze-endpoint.spec.ts
 src/app/api/waves/**/official-results/route.ts=tests/e2e/freeze-endpoint.spec.ts
+src/app/globals.css=tests/e2e/button-press-feedback.spec.ts
 src/app/globals.css=tests/e2e/rider-import-screen.spec.ts
 src/app/globals.css=tests/e2e/staff-page-layout.spec.ts
 src/app/globals.css=tests/e2e/staff-sign-in.spec.ts
