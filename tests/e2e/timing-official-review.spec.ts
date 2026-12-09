@@ -39,7 +39,18 @@ test('an official checks wave evidence and places a rider without a time @smoke'
   const order = page.getByRole('list', { name: 'Finish order' });
   await expect(order.getByRole('listitem')).toHaveText(['Bib 101', 'Bib 103']);
   await expect(page.getByText('0 of 1 device reports matched')).toBeVisible();
+  const deviceCheck = page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem').filter({ hasText: 'device reports matched' });
+  await expect(deviceCheck).toHaveText('0 of 1 device reports matched Check');
+  await expect(deviceCheck).toHaveAttribute('data-state', 'check');
+  await expect(deviceCheck.locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
+  await expect(deviceCheck.locator('span').last()).toHaveCSS('color', 'rgb(70, 84, 79)');
+  await expect(deviceCheck.locator('span').last()).toHaveCSS('background-color', 'rgb(233, 236, 234)');
   await expect(page.getByText('Lap confirmation: missing')).toBeVisible();
+  const lapCheck = page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem').filter({ hasText: 'Lap confirmation' });
+  await expect(lapCheck).toHaveText('Lap confirmation: missing To do');
+  await expect(lapCheck).toHaveAttribute('data-state', 'todo');
+  await expect(lapCheck.locator('span').last()).toHaveCSS('color', 'rgb(122, 65, 0)');
+  await expect(lapCheck.locator('span').last()).toHaveCSS('background-color', 'rgb(251, 239, 217)');
   const bibField = page.getByLabel('Rider bib');
   const save = page.getByRole('button', { name: 'Save placement' });
   expect((await bibField.boundingBox())?.height).toBeGreaterThanOrEqual(56);
@@ -287,11 +298,20 @@ test('a road wave shows device evidence, fix counts and ignores crossings that d
   })));
 
   await page.goto(`/time/${waveId}/review`);
-  await expect(page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem')).toHaveText([
+  const wrapUp = page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem');
+  await expect(wrapUp).toHaveText([
     'Gun time: Missing To do',
     '2 crossings to fix To do',
-    '1 of 6 device reports matched To do',
+    '1 of 6 device reports matched Check',
   ]);
+  await expect(wrapUp.nth(0)).toHaveAttribute('data-state', 'todo');
+  await expect(wrapUp.nth(1)).toHaveAttribute('data-state', 'todo');
+  await expect(wrapUp.nth(2)).toHaveAttribute('data-state', 'check');
+  await expect(wrapUp.nth(2).locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
+  await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('color', 'rgb(70, 84, 79)');
+  await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('background-color', 'rgb(233, 236, 234)');
+  await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('color', 'rgb(122, 65, 0)');
+  await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('background-color', 'rgb(251, 239, 217)');
   await expect(page.getByText('Lap confirmation')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Finish evidence by device' }).getByRole('listitem')).toHaveText([
     'matched1 · Matched',
@@ -805,12 +825,16 @@ test('a close pair counts as crossings to fix and the choices show time after th
   })));
 
   await page.goto(`/time/${waveId}/review`);
-  await expect(page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem')).toHaveText([
+  const wrapUp = page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem');
+  await expect(wrapUp).toHaveText([
     'Gun time: Recorded Done',
     '2 crossings to fix To do',
     'Lap confirmation: stale To do',
-    '0 of 0 device reports matched To do',
+    '0 of 0 device reports matched Check',
   ]);
+  await expect(wrapUp.nth(1)).toHaveAttribute('data-state', 'todo');
+  await expect(wrapUp.nth(2)).toHaveAttribute('data-state', 'todo');
+  await expect(wrapUp.nth(3)).toHaveAttribute('data-state', 'check');
   await expect(page.getByRole('list', { name: 'Finish evidence by device' }).getByRole('listitem')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText(['Bib 101']);
   await expect(page.getByLabel('Place before').getByRole('option')).toHaveText([

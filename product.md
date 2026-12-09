@@ -241,6 +241,7 @@ Unanswered questions that affect requirements. Each entry records:
 - **Decision (2026-12-01):** The project owner named Carlos as the chief judge design partner.
 - **Can proceed / blocked:** The observation can inform the design when Carlos is available. The synthetic rehearsal provides the evidence to start console development.
 - **Revisit when:** When Carlos has a race available to observe.
+- **To confirm with Carlos (raised 2026-12-09):** On Wave review, missing or mismatched device reports show "Check" rather than "To do", because they do not block freezing. Confirm that officials read "Check" as "look at this" and not as a blocker. Provisional assumption: "Check" (project owner, 2026-12-09).
 
 ### Console development rehearsal
 

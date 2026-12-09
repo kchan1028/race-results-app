@@ -32,17 +32,21 @@ const evidenceLabel: Record<string, string> = {
   report_conflict: 'Reports disagree',
 };
 
-/** One wrap-up check: the status is a word and an icon, with colour only supporting them. */
-function WrapUpCheck({ done, children }: { done: boolean; children: ReactNode }) {
+/**
+ * One wrap-up check: the status is a word and an icon, with colour only supporting them.
+ * An advisory check does not block freezing, so when it is not met it says "Check", not "To do".
+ */
+function WrapUpCheck({ done, advisory = false, children }: { done: boolean; advisory?: boolean; children: ReactNode }) {
+  const state = done ? 'done' : advisory ? 'check' : 'todo';
   return (
-    <li className={styles.check} data-state={done ? 'done' : 'todo'}>
+    <li className={styles.check} data-state={state}>
       <svg className={styles.checkIcon} viewBox="0 0 20 20" aria-hidden="true">
         {done
           ? <path d="M5 10.5l3.2 3.2L15 6.8" />
           : <path d="M10 5.5v5.5M10 14.2v.3" />}
       </svg>
       <span>{children}</span>{' '}
-      <span className={styles.checkState}>{done ? 'Done' : 'To do'}</span>
+      <span className={styles.checkState}>{{ done: 'Done', check: 'Check', todo: 'To do' }[state]}</span>
     </li>
   );
 }
@@ -175,7 +179,7 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
         {wave.discipline === 'criterium' && (
           <WrapUpCheck done={wave.lap_confirmation === 'current'}>Lap confirmation: {wave.lap_confirmation}</WrapUpCheck>
         )}
-        <WrapUpCheck done={matchedDevices > 0 && matchedDevices === wave.device_evidence.length}>
+        <WrapUpCheck advisory done={matchedDevices > 0 && matchedDevices === wave.device_evidence.length}>
           {matchedDevices} of {wave.device_evidence.length} device reports matched
         </WrapUpCheck>
       </ul>
