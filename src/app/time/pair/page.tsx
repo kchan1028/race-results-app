@@ -20,6 +20,10 @@ export default function PairPage() {
   }, [client]);
 
   useEffect(() => {
+    // A different account, or a sign-out, starts over: the screen never shows an
+    // id from before this account's claim finished.
+    setDeviceId('');
+    setStatus('');
     if (!operator) return;
     let active = true;
     let claimed = false;

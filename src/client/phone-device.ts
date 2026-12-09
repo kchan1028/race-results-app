@@ -11,17 +11,23 @@ export function isDeviceId(value: string): boolean {
 function notifySameTabDeviceWrites() {
   if (sameTabWrites || typeof window === 'undefined') return;
   sameTabWrites = true;
+  let local: Storage | undefined;
+  try {
+    local = window.localStorage;
+  } catch {
+    return; // No local storage: nothing to follow, and other storage writes stay untouched.
+  }
   const prototype = Storage.prototype as unknown as Record<'setItem' | 'removeItem' | 'clear', (...args: string[]) => unknown>;
   const methods = ['setItem', 'removeItem', 'clear'] as const;
   for (const method of methods) {
     const original = prototype[method];
     prototype[method] = function (this: Storage, ...args: string[]) {
       const wrote = original.apply(this, args);
-      if (this === window.localStorage && (method === 'clear' || args[0] === storageKey)) {
+      if (this === local && (method === 'clear' || args[0] === storageKey)) {
         window.dispatchEvent(new StorageEvent('storage', {
           key: method === 'clear' ? null : storageKey,
           newValue: method === 'setItem' ? args[1] : null,
-          storageArea: window.localStorage,
+          storageArea: local,
         }));
       }
       return wrote;

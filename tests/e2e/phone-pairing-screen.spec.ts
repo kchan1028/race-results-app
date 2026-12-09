@@ -14,18 +14,34 @@ function signIn(page: import('@playwright/test').Page, id: string) {
 test('copy reads the saved phone id again before writing it', async ({ page }) => {
   await signIn(page, 'fixture-official');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Keep the browser's own Storage methods: writes through them reach no listener
+  // in this tab, so the screen keeps the old id and only Copy's own read can find a change.
+  await page.addInitScript(() => {
+    const raw = window as Window & { rawStorage?: { set: Storage['setItem']; remove: Storage['removeItem'] } };
+    raw.rawStorage = { set: Storage.prototype.setItem, remove: Storage.prototype.removeItem };
+  });
   await page.goto('/time/pair');
   const shown = page.locator('#phone-id');
   await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
   const copy = page.getByRole('button', { name: 'Copy phone id' });
   const stored = '20000000-0000-4000-8000-000000000099';
-  await page.evaluate((id) => localStorage.setItem('race-results-device-id', id), stored);
+  const before = await shown.innerText();
+  await page.evaluate((id) => {
+    const { rawStorage } = window as Window & { rawStorage?: { set: Storage['setItem'] } };
+    rawStorage!.set.call(localStorage, 'race-results-device-id', id);
+  }, stored);
+  await expect(shown).toHaveText(before);
   await copy.click();
   await expect(shown).toHaveText(stored);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(stored);
 
   await page.evaluate(async () => { await navigator.clipboard.writeText('sentinel'); });
-  await page.evaluate(() => localStorage.removeItem('race-results-device-id'));
+  await page.evaluate(() => {
+    const { rawStorage } = window as Window & { rawStorage?: { remove: Storage['removeItem'] } };
+    rawStorage!.remove.call(localStorage, 'race-results-device-id');
+  });
+  await expect(shown).toHaveText(stored);
+  await copy.click();
   await expect(shown).toHaveText('');
   await expect(copy).toBeDisabled();
   await expect(page.getByRole('status')).toHaveText('');
