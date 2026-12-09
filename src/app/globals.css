@@ -24,6 +24,8 @@
   --space-5: 2rem;
 
   --radius: 0.5rem;
+  /* Strong ease-out: movement starts at once, so a press feels heard. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --target-min: 44px;
   --target-console: 56px;
 
@@ -108,19 +110,38 @@ button {
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
+  transition: transform 120ms var(--ease-out);
 }
 
-button:hover:not(:disabled) {
-  background: var(--color-accent-strong);
+/* Press feedback: a slight shrink confirms the tap registered, which matters on the keypad. */
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Hover tints only where there is a real pointer; on phones they stick to the last key tapped. */
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled) {
+    background: var(--color-accent-strong);
+  }
+
+  button.secondary:hover:not(:disabled) {
+    background: var(--color-surface);
+  }
 }
 
 button.secondary {
   background: transparent;
   color: var(--color-accent);
-}
-
-button.secondary:hover:not(:disabled) {
-  background: var(--color-surface);
 }
 
 button:disabled {
