@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { claimPhoneDeviceId, isDeviceId, PhoneIdUnsupportedError, savedPhoneDeviceId } from '../../../client/phone-device';
 import { browserSupabase } from '../../../client/supabase';
 import styles from './pair.module.css';
@@ -15,9 +15,15 @@ export default function PairPage() {
   const deviceId = claim && claim.owner === operator ? claim.deviceId : '';
   const status = claim && claim.owner === operator ? claim.status : '';
 
+  // The claim in progress, so the auth callback can cancel it at once rather than
+  // waiting for React to run the effect cleanup.
+  const activeClaim = useRef<{ owner: string; abort: AbortController }>(undefined);
+
   useEffect(() => {
     const subscription = client?.auth.onAuthStateChange((_event, session) => {
-      setOperator(session?.user.id ?? null);
+      const next = session?.user.id ?? null;
+      if (activeClaim.current && activeClaim.current.owner !== next) activeClaim.current.abort.abort();
+      setOperator(next);
     }).data.subscription;
     return () => subscription?.unsubscribe();
   }, [client]);
@@ -28,6 +34,7 @@ export default function PairPage() {
     // A sign-out or account switch cancels a claim still waiting for the lock,
     // so it cannot save an id for an account that is no longer here.
     const pending = new AbortController();
+    activeClaim.current = { owner, abort: pending };
     let claimed = false;
     void claimPhoneDeviceId(pending.signal).then(() => {
       if (pending.signal.aborted) return;
@@ -54,6 +61,7 @@ export default function PairPage() {
     window.addEventListener('storage', onStorage);
     return () => {
       pending.abort();
+      if (activeClaim.current?.abort === pending) activeClaim.current = undefined;
       window.removeEventListener('storage', onStorage);
       // Sign-out or an account switch: the next claim starts from nothing, even for the same account.
       setClaim(undefined);
