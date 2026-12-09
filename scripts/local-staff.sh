@@ -22,16 +22,16 @@ case $api in
   *) echo "Refusing to run against a non-local API: $api" >&2; exit 1 ;;
 esac
 
+# Refuse before creating anything if the stack is reachable from the network.
+scripts/local-stack-start.sh --check \
+  || { echo "Restart it with: supabase stop && scripts/local-stack-start.sh" >&2; exit 1; }
+
 # The sign-in page never creates accounts, so make this one confirmed. An existing account is reused.
 curl -sS -o /dev/null -X POST "$api/auth/v1/admin/users" \
   -H "apikey: $service_key" -H "Authorization: Bearer $service_key" -H 'Content-Type: application/json' \
   -d "$(python3 -c 'import json, sys; print(json.dumps({"email": sys.argv[1], "email_confirm": True}))' "$email")"
 
 db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_race-results-app$') || { echo "Local database container not found." >&2; exit 1; }
-if docker ps --format '{{.Names}} {{.Ports}}' | grep '^supabase_[a-z_]*_race-results-app ' | grep -qE '(0\.0\.0\.0|\[::\]):'; then
-  echo "The local stack is reachable from the network. Restart it with: supabase stop && scripts/local-stack-start.sh" >&2
-  exit 1
-fi
 docker exec -i "$db" psql -v ON_ERROR_STOP=1 --single-transaction -f - -q -U postgres -d postgres -v email="$email" <<'SQL' \
   || { echo "Couldn't set up $email: Supabase did not create the account, or a database step failed." >&2; exit 1; }
 -- One transaction, one run at a time: concurrent runs queue here, and a failure applies nothing.

@@ -2,9 +2,30 @@
 # Starts the local Supabase stack with every published port on 127.0.0.1 only.
 # Docker otherwise publishes on all interfaces, which would let anyone on the same network
 # read sign-in codes from the local inbox or reach the database.
+# Usage: scripts/local-stack-start.sh            start (or confirm) the stack
+#        scripts/local-stack-start.sh --check    only confirm the running stack is loopback-only
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+# Every host address any project container publishes must be exactly 127.0.0.1.
+loopback_only() {
+  local containers addresses
+  containers=$(docker ps -q --filter 'label=com.supabase.cli.project=race-results-app') || return 1
+  [[ -n $containers ]] || { echo "The local stack isn't running." >&2; return 1; }
+  # shellcheck disable=SC2086
+  addresses=$(docker inspect -f '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{.HostIp}}{{"\n"}}{{end}}{{end}}' $containers) || return 1
+  if printf '%s\n' "$addresses" | grep -v '^$' | grep -qv '^127\.0\.0\.1$'; then
+    echo "The local stack publishes ports beyond 127.0.0.1." >&2
+    return 1
+  fi
+}
+
+if [[ ${1-} == --check ]]; then
+  loopback_only
+  exit
+fi
+
 network=race-results-local
 binding='com.docker.network.bridge.host_binding_ipv4'
 if ! docker network inspect "$network" >/dev/null 2>&1; then
@@ -17,8 +38,8 @@ fi
 supabase start --network-id "$network" "$@"
 
 # A stack that was already running keeps its old bindings: check what is actually published.
-if docker ps --format '{{.Names}} {{.Ports}}' | grep '^supabase_[a-z_]*_race-results-app ' | grep -qE '(0\.0\.0\.0|\[::\]):'; then
+if ! loopback_only; then
   supabase stop >/dev/null
-  echo "The stack was published beyond 127.0.0.1, so it was stopped. Run this script again." >&2
+  echo "The stack was stopped. Run this script again." >&2
   exit 1
 fi
