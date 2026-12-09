@@ -11,6 +11,10 @@
   --color-on-accent: #ffffff;
   --color-error: #a4161a;
   --color-focus: #1d4ed8;
+  --color-rule: #d5dbd8;
+  --color-done-wash: #e3f1ec;
+  --color-attention: #7a4100;
+  --color-attention-wash: #fbefd9;
 
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --text-sm: 0.875rem;

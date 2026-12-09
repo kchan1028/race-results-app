@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
 import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
@@ -31,6 +31,21 @@ const evidenceLabel: Record<string, string> = {
   count_mismatch: 'Count differs',
   report_conflict: 'Reports disagree',
 };
+
+/** One wrap-up check: the status is a word and an icon, with colour only supporting them. */
+function WrapUpCheck({ done, children }: { done: boolean; children: ReactNode }) {
+  return (
+    <li className={styles.check} data-state={done ? 'done' : 'todo'}>
+      <svg className={styles.checkIcon} viewBox="0 0 20 20" aria-hidden="true">
+        {done
+          ? <path d="M5 10.5l3.2 3.2L15 6.8" />
+          : <path d="M10 5.5v5.5M10 14.2v.3" />}
+      </svg>
+      <span>{children}</span>{' '}
+      <span className={styles.checkState}>{done ? 'Done' : 'To do'}</span>
+    </li>
+  );
+}
 
 export function WaveReview({ raceId }: { raceId: string }) {
   const [operator, setOperator] = useState<string | null>();
@@ -96,6 +111,7 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
   const [status, setStatus] = useState('');
   const [retry, setRetry] = useState<{ id: string; input: string }>();
   const toFix = selectCrossingsToFix(raceId, new Set(wave.wave_bibs), wave.crossings);
+  const matchedDevices = wave.device_evidence.filter((item) => item.status === 'matched').length;
   const scoring = selectScoringCrossings(raceId, wave.crossings);
   const anchors = orderCrossings(scoring.filter((row) => row.crossed_at_ms !== null));
   const anchorIds = new Set(anchors.map((row) => row.crossing_id));
@@ -150,11 +166,18 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
 
   return (
     <>
-      <ul aria-label="Wrap-up checks">
-        <li>Gun time: {wave.gun_time_ms === null ? 'Missing' : 'Recorded'}</li>
-        <li>{toFix.length} crossings to fix</li>
-        {wave.discipline === 'criterium' && <li>Lap confirmation: {wave.lap_confirmation}</li>}
-        <li>{wave.device_evidence.filter((item) => item.status === 'matched').length} of {wave.device_evidence.length} device reports matched</li>
+      <h2 id="wrap-up-heading">Wrap-up checks</h2>
+      <ul className={styles.checks} aria-labelledby="wrap-up-heading">
+        <WrapUpCheck done={wave.gun_time_ms !== null}>
+          Gun time: {wave.gun_time_ms === null ? 'Missing' : 'Recorded'}
+        </WrapUpCheck>
+        <WrapUpCheck done={toFix.length === 0}>{toFix.length} crossings to fix</WrapUpCheck>
+        {wave.discipline === 'criterium' && (
+          <WrapUpCheck done={wave.lap_confirmation === 'current'}>Lap confirmation: {wave.lap_confirmation}</WrapUpCheck>
+        )}
+        <WrapUpCheck done={matchedDevices > 0 && matchedDevices === wave.device_evidence.length}>
+          {matchedDevices} of {wave.device_evidence.length} device reports matched
+        </WrapUpCheck>
       </ul>
       <ul aria-label="Finish evidence by device">
         {wave.device_evidence.map(({ device_id, status: evidence }) => (

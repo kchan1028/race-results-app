@@ -36,3 +36,58 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Wrap-up checks: a ruled list, not cards. Each row pairs an icon, the fact and a status word. */
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--color-rule, #d5dbd8);
+  font-variant-numeric: tabular-nums;
+}
+
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-block-size: var(--target-min, 44px);
+  padding-block: 0.5rem;
+}
+
+.check + .check {
+  margin-top: 0;
+  border-top: 1px solid var(--color-rule, #d5dbd8);
+}
+
+.checkIcon {
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.checkState {
+  margin-inline-start: auto;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 600;
+}
+
+.check[data-state='done'] .checkIcon,
+.check[data-state='done'] .checkState {
+  background: var(--color-done-wash, #e3f1ec);
+  color: var(--color-accent, #0b5d4b);
+}
+
+.check[data-state='todo'] .checkIcon,
+.check[data-state='todo'] .checkState {
+  background: var(--color-attention-wash, #fbefd9);
+  color: var(--color-attention, #7a4100);
+}
