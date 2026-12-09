@@ -13,8 +13,8 @@ const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8'
  * - a fence closes on the same character repeated at least as often, at the fence's own > depth and
  *   indented at most three spaces past its container, or when its container ends:
  *   the blockquote it opened in, or the list item (a line indented less than the item's content);
- * - a fence may follow > markers and list markers, as in "> ```" or "- ```text";
- * - outside a list, a marker indented four or more spaces is indented code, not a fence.
+ * - a fence may follow > markers and list markers, as in "> ```", "- ```text" or "- > ```";
+ * - a marker indented four or more spaces past its container's content is indented code, not a fence.
  * Dropped lines become blank lines, so text either side of a block cannot join into a Setext heading.
  */
 function withoutFences(text) {
@@ -49,11 +49,15 @@ function withoutFences(text) {
       const item = body.match(/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/)?.[0];
       if (item) [itemColumn, itemDepth] = [width(item), depth];
       else if (body.trim() && (depth !== itemDepth || lead < itemColumn)) itemColumn = -1;
-      const open = body.slice(item?.length ?? 0).match(/^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/);
+      // A blockquote can open inside a list item, as in "- > ```"; such a fence ends only with its blockquote.
+      const [inner, rest] = item ? unquote(body.slice(item.length)) : [0, body];
+      const open = rest.match(/^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/);
       if (!open || (open[2][0] === '`' && open[3].includes('`'))) return line;
-      const column = width((item ?? '') + open[1]);
-      if (itemColumn < 0 && column > 3) return line;
-      fence = { marker: open[2], depth, minIndent: itemColumn < 0 ? 0 : Math.min(itemColumn, column) };
+      const column = inner ? width(open[1]) : width((item ?? '') + open[1]);
+      // Four or more spaces past the container's content column is indented code, not a fence.
+      const base = !inner && itemColumn >= 0 && column >= itemColumn ? itemColumn : 0;
+      if (column - base > 3) return line;
+      fence = { marker: open[2], depth: depth + inner, minIndent: base };
       return '';
     })
     .join('\n');

@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-const script = new URL('../../scripts/check-doc-links.mjs', import.meta.url).pathname;
+const script = fileURLToPath(new URL('../../scripts/check-doc-links.mjs', import.meta.url));
 
 /** Runs the link check in a throwaway git repository holding `files`; returns the links it reports as broken. */
 function brokenLinks(files) {
@@ -39,6 +40,7 @@ test('links inside code fences are skipped, and links after them are checked', (
     '>    ```', '> [x](quoted-three-spaces.md)', '>    ```',
     '1. Item', '    - Nested', '        ```', '        [x](nested-list.md)', '        ```',
     '- ```text', '  [x](same-line.md)', '  ```',
+    '- > ```', '  > [x](quote-in-item.md)', '  > ```',
     '- Item', '  ```', '  > [x](quoted-code-in-list.md)', '  ```', '  [y](after-list-fence.md)',
     '',
     '~~~', '> ~~~', '    ~~~', '[x](literal-closers.md)', '~~~',
@@ -55,8 +57,9 @@ test('a fence ends with the blockquote or list item it opened in', () => {
   assert.deepEqual(brokenLinks({ 'a.md': doc }), ['after-quote.md', 'after-item.md']);
 });
 
-test('a marker indented four spaces outside a list is indented code, not a fence', () => {
+test('a marker indented four spaces past its container is indented code, not a fence', () => {
   assert.deepEqual(brokenLinks({ 'a.md': 'Text.\n\n    ~~~\n\n[y](after.md)\n' }), ['after.md']);
+  assert.deepEqual(brokenLinks({ 'a.md': '- Item\n\n      ~~~\n\n  [y](after-in-item.md)\n' }), ['after-in-item.md']);
 });
 
 test('text around a fenced block does not join into a Setext heading', () => {
