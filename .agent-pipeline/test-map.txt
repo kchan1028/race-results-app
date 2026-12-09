@@ -31,6 +31,7 @@ src/app/time/**/review/official-results-panel.tsx=tests/e2e/official-comparison-
 src/app/time/**=tests/e2e/timing-console-capture.spec.ts
 src/app/time/**=tests/rehearsal/timing-offline-reload.spec.ts
 src/app/time/capture-form.tsx=tests/e2e/timing-end-wave.spec.ts
+src/app/time/end-wave-control.module.css=tests/e2e/button-press-feedback.spec.ts
 src/app/time/end-wave-control.module.css=tests/e2e/timing-end-wave.spec.ts
 src/app/time/end-wave-control.tsx=tests/e2e/timing-end-wave.spec.ts
 src/app/time/timing-console.tsx=tests/e2e/timing-end-wave.spec.ts
