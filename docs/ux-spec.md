@@ -42,6 +42,7 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 ### Layout (portrait phone)
 
 - **Status bar** (top, always visible): race name · wave clock (time since gun) · connection pill (Online / Offline · 12 waiting) · clock offset (e.g. +40 ms, amber above 200 ms).
+  - Implemented (2026-12-09): a strip pinned to the top with wave name, event, wave time and clock offset (amber with an icon above 200 ms). Offline and a paused sync appear as alert lines in it. Planned: move the "N waiting to sync" count from the capture area into the bar as the connection pill.
 - **Wave tabs** under the status bar when more than one wave is on course (Phase 1.5; the club MVP times one wave at a time).
 - **Recent crossings list** (middle): last 8, newest on top. Each row: bib, rider name, category, lap, time. Tap a row to edit, insert before or delete.
 - **Bib display:** the digits being typed, 48px or larger.

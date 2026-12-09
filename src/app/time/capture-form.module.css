@@ -35,11 +35,6 @@
   font-weight: 600;
 }
 
-.actions button + button {
-  background: #fff;
-  color: var(--color-text, #172522);
-}
-
 .actions button:disabled {
   background: #e5e9e5;
   color: var(--color-muted, #46544f);

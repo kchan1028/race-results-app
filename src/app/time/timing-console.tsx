@@ -9,6 +9,7 @@ import { browserSupabase } from '../../client/supabase';
 import { CaptureForm } from './capture-form';
 import { EndWaveControl } from './end-wave-control';
 import { WaveClock } from './wave-clock';
+import styles from './timing-console.module.css';
 import { clearTimingContext, primeTimingShell, readTimingContext, writeTimingContext } from './timing-offline';
 
 type TimingAssignment = {
@@ -183,26 +184,45 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
     if (assignment && navigator.onLine) void primeTimingShell().catch(() => {});
   }, [assignment]);
 
+  // The spec flags a device clock more than 200 ms away from the server's.
+  const offsetDrift = timing ? Math.abs(timing.offsetMs) > 200 : false;
+  // The console view puts the title in its pinned status bar; every other view titles the page here.
+  const consoleOpen = !unconfigured && Boolean(operatorId) && Boolean(timing) && Boolean(assignment);
+
   return (
     <main>
-      <h1>{assignment?.wave_name ?? 'Timing console'}</h1>
+      {!consoleOpen && <h1>{assignment?.wave_name ?? 'Timing console'}</h1>}
       {unconfigured ? <p>Timing isn’t set up for this installation.</p>
         : operatorId === null ? <p><Link href="/sign-in">Sign in to time a wave</Link></p>
         : timing === null ? <p>Couldn’t load timing assignments. Reconnect and reload.</p>
         : !timing ? <p role="status">Loading timing assignments…</p>
         : assignment && operatorId ? (
           <>
-            <p>{assignment.event_name}</p>
-            <WaveClock
-              key={`${assignment.race_id}:${assignment.gun_time_ms}`}
-              gunTimeMs={assignment.gun_time_ms}
-              offsetMs={timing.offsetMs}
-            />
-            <p>Clock offset {timing.offsetMs} ms{Math.abs(timing.offsetMs) > 200 ? '. Check the device clock.' : ''}</p>
-            {syncStatus?.status === 'offline' && <p role="status">Offline. Captures stay on this device.</p>}
-            {(syncStatus?.status === 'blocked' || syncStatus?.status === 'failed') && (
-              <p>Timing sync paused. <button type="button" onClick={() => void sync.current?.flush()}>Retry sync</button></p>
-            )}
+            {/* The wave's status stays pinned to the top while the timer scrolls the crossing list. */}
+            <header className={styles.status}>
+              <h1>{assignment.wave_name}</h1>
+              <div className={styles.facts}>
+                <p className={styles.event}>{assignment.event_name}</p>
+                <WaveClock
+                  key={`${assignment.race_id}:${assignment.gun_time_ms}`}
+                  gunTimeMs={assignment.gun_time_ms}
+                  offsetMs={timing.offsetMs}
+                />
+                <p data-tone={offsetDrift ? 'attention' : undefined}>
+                  {offsetDrift && <WarningIcon />}
+                  Clock offset {timing.offsetMs} ms{offsetDrift ? '. Check the device clock.' : ''}
+                </p>
+              </div>
+              {syncStatus?.status === 'offline' && (
+                <p className={styles.alert} role="status"><WarningIcon />Offline. Captures stay on this device.</p>
+              )}
+              {(syncStatus?.status === 'blocked' || syncStatus?.status === 'failed') && (
+                <p className={styles.alert}>
+                  <WarningIcon />Timing sync paused.{' '}
+                  <button type="button" onClick={() => void sync.current?.flush()}>Retry sync</button>
+                </p>
+              )}
+            </header>
             <EndWaveControl
               key={`end:${operatorId}:${assignment.race_id}:${assignment.device_id}`}
               scope={{ raceId: assignment.race_id, deviceId: assignment.device_id, operatorId }}
@@ -234,5 +254,14 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
           </ul>
         )}
     </main>
+  );
+}
+
+function WarningIcon() {
+  return (
+    <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M10 3.5 2.8 16h14.4L10 3.5Z" />
+      <path d="M10 8.5v3.5M10 14.3v.2" />
+    </svg>
   );
 }

@@ -299,6 +299,28 @@ test('a clock more than 200 ms off warns the timer and is stored with the crossi
   expect(payload.crossingId).toEqual(expect.any(String));
 });
 
+test('the wave name and a clock warning stay in view while the timer scrolls the console', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], 0);
+  await page.goto('/time/fixture-wave');
+  const title = page.getByRole('heading', { level: 1, name: 'Junior wave' });
+  const warning = page.getByText(/Clock offset \d+ ms\. Check the device clock\./);
+  await expect(warning).toBeVisible();
+  // The warning carries a drawn icon and a word, not colour alone.
+  await expect(warning.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+
+  const undo = page.getByRole('button', { name: 'Undo last crossing' });
+  await undo.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(title).toBeInViewport();
+  await expect(warning).toBeInViewport();
+  // The pinned status never covers the control the timer scrolled to.
+  const statusBottom = await title.evaluate((h) => h.closest('header')!.getBoundingClientRect().bottom);
+  const undoTop = (await undo.boundingBox())!.y;
+  expect(undoTop).toBeGreaterThanOrEqual(statusBottom);
+});
+
 test('a capture before the device window starts stays out of the queue', async ({ page }) => {
   await signInTimer(page);
   await stubTiming(page, [{ ...juniorWave, active_from_ms: 9_000_000_000_000 }], Date.now());
