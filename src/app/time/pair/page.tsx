@@ -88,8 +88,14 @@ export default function PairPage() {
     if (!saved) return;
     // The id or the session can change while the clipboard write is pending.
     // Its result only updates the message, and only for the same session and id.
-    const report = (message: string) => setClaim((previous) => (
-      previous?.generation === started && previous.deviceId === saved ? { ...previous, status: message } : previous));
+    const report = (message: string) => {
+      // Storage may have changed before its event arrived: confirm only the id still saved.
+      const still = savedPhoneDeviceId();
+      setClaim((previous) => {
+        if (previous?.generation !== started || previous.deviceId !== saved) return previous;
+        return still === saved ? { ...previous, status: message } : { ...previous, deviceId: still ?? '', status: '' };
+      });
+    };
     try {
       await navigator.clipboard.writeText(saved);
       report('Phone id copied. Give it to the official.');

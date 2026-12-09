@@ -342,3 +342,21 @@ test('a new stored phone id clears the earlier copy message', async ({ page }) =
   await expect(page.locator('#phone-id')).toHaveText(replacement);
   await expect(page.getByRole('status')).toHaveText('');
 });
+
+test('a copy that finishes after the stored id changed does not confirm it', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  const replacement = '20000000-0000-4000-8000-000000000077';
+  // The clipboard write finishes only after storage has changed, with no storage event in between.
+  await page.addInitScript((id) => {
+    const rawSet = Storage.prototype.setItem;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => { rawSet.call(localStorage, 'race-results-device-id', id); } },
+    });
+  }, replacement);
+  await page.goto('/time/pair');
+  await expect(page.locator('#phone-id')).toHaveText(/[0-9a-f-]{36}/i);
+  await page.getByRole('button', { name: 'Copy phone id' }).click();
+  await expect(page.locator('#phone-id')).toHaveText(replacement);
+  await expect(page.getByRole('status')).toHaveText('');
+});
