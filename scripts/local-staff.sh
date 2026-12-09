@@ -45,6 +45,7 @@ cross join (values ('timer'), ('official'), ('organizer'), ('starter')) as roles
 on conflict do nothing;
 
 -- Each wave needs an active timing device bound to a timer before the console offers it.
+-- A wave can hold only one primary device, ever, so only a wave with no device gets one here.
 insert into public.race_devices (race_id, device_id, role, active_from_ms)
 select wave.id, gen_random_uuid(), 'primary', 0
 from public.races as wave
@@ -69,6 +70,24 @@ end $$;
 
 select count(*) as events from public.event_staff_assignments where user_id = :'staff' and role = 'timer' \gset
 \echo :email 'is timer, official, organizer and starter on' :events 'local events.'
+
+-- One active device per wave and one timer per device: say which waves this account cannot time.
+select count(*) filter (where bound.timer_id = :'staff') as timed,
+       count(*) as waves
+from public.races as wave
+left join public.race_devices as device on device.race_id = wave.id and device.active_to_ms is null
+left join public.race_device_timers as bound on bound.race_id = device.race_id and bound.device_id = device.device_id \gset
+\echo 'Timer on' :timed 'of' :waves 'waves.'
+select string_agg(format('  %s: %s', wave.name, case
+         when device.device_id is null then 'no active timing device (supabase db reset starts again)'
+         else 'its device is bound to another account' end), E'\n' order by wave.name) as skipped
+from public.races as wave
+left join public.race_devices as device on device.race_id = wave.id and device.active_to_ms is null
+left join public.race_device_timers as bound on bound.race_id = device.race_id and bound.device_id = device.device_id
+where bound.timer_id is distinct from :'staff' \gset
+\if :{?skipped}
+\echo :skipped
+\endif
 SQL
 
 db_port=$(value DB_URL | sed -n 's/.*@127\.0\.0\.1:\([0-9]*\)\/.*/\1/p')
