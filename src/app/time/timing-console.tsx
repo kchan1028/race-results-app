@@ -244,6 +244,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
                 operatorId,
                 activeFromMs: assignment.active_from_ms,
                 clockOffsetMs: timing.offsetMs,
+                gunTimeMs: assignment.gun_time_ms,
               }}
             />
           </>

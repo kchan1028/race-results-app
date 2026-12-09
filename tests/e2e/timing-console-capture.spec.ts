@@ -755,6 +755,35 @@ test('a refused sprint correction stays visible and later corrections can sync @
   expect(writes).toHaveLength(4);
 });
 
+test('each unknown crossing shows its wave time so the timer can tell them apart', async ({ page }) => {
+  const now = Date.UTC(2026, 11, 5, 12);
+  await page.clock.setFixedTime(now);
+  await signInTimer(page);
+  // The device clock runs 2 s ahead of the server, and the gun went 62 s ago by the device clock.
+  await stubTiming(page, [{ ...juniorWave, gun_time_ms: now - 62_000 }], now - 2000);
+  await page.route('**/rest/v1/crossings?*', (route) => route.fulfill({ status: 201 }));
+  await page.goto('/time/fixture-wave');
+  await page.getByRole('button', { name: 'Unknown rider' }).click();
+  await page.clock.setFixedTime(now + 5000);
+  await page.getByRole('button', { name: 'Unknown rider' }).click();
+
+  const unknowns = page.getByRole('region', { name: 'Unknown crossings on this device' });
+  await expect(unknowns.getByRole('listitem')).toHaveText([/Wave time 0:01:05/, /Wave time 0:01:00/]);
+  await expect(unknowns.getByRole('button', { name: 'Mark crossing 1 at 0:01:00 as unresolved sprint' })).toBeVisible();
+  await expect(unknowns.getByRole('button', { name: 'Mark crossing 2 at 0:01:05 as unresolved sprint' })).toBeVisible();
+});
+
+test('an unknown crossing before the gun time is saved says so instead of a wave time', async ({ page }) => {
+  await signInTimer(page);
+  await stubTiming(page, [{ ...juniorWave, gun_time_ms: null }], Date.now());
+  await page.route('**/rest/v1/crossings?*', (route) => route.fulfill({ status: 201 }));
+  await page.goto('/time/fixture-wave');
+  await page.getByRole('button', { name: 'Unknown rider' }).click();
+  const unknowns = page.getByRole('region', { name: 'Unknown crossings on this device' });
+  await expect(unknowns.getByText('Before the gun time was saved')).toBeVisible();
+  await expect(unknowns.getByRole('button', { name: 'Mark crossing 1 as unresolved sprint' })).toBeVisible();
+});
+
 test('a sprint correction the server did not refuse stays queued for retry', async ({ page, context }) => {
   await signInTimer(page);
   await stubTiming(page, [juniorWave], Date.now());
