@@ -246,6 +246,42 @@ button:disabled {
   margin: 0;
 }
 
+/* A status line with a tone pairs a drawn icon and its words with a colour; colour is never alone. */
+.status[data-tone] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.status[data-tone='done'] {
+  color: var(--color-accent);
+}
+
+.status[data-tone='attention'] {
+  color: var(--color-attention);
+}
+
+.status-icon {
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.status[data-tone='done'] .status-icon {
+  background: var(--color-done-wash);
+}
+
+.status[data-tone='attention'] .status-icon {
+  background: var(--color-attention-wash);
+}
+
 /* Wider pages for tables, such as the rider import preview. */
 main.wide,
 .stack.wide {

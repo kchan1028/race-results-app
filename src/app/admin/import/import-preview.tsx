@@ -5,6 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import { browserSupabase } from '../../../client/supabase';
 import { previewRegistrations, type ImportedEntry, type ImportProblem } from '../../../shared/import/registrations';
 import { SaveImport } from './save-import';
+import { StatusIcon } from './status-icon';
 
 type Preview = { fileName: string; entries: ImportedEntry[]; problems: ImportProblem[] };
 
@@ -69,7 +70,8 @@ export function ImportPreview() {
       {preview && (
         <section className="stack wide" aria-labelledby="preview-heading">
           <h2 id="preview-heading">{preview.fileName}</h2>
-          <p className="status" role="status">
+          <p className="status" role="status" data-tone={preview.problems.length === 0 ? 'done' : 'attention'}>
+            <StatusIcon done={preview.problems.length === 0} />
             {preview.entries.length} {preview.entries.length === 1 ? 'rider' : 'riders'} ·{' '}
             {preview.problems.length === 0
               ? 'no problems found'
@@ -84,9 +86,10 @@ export function ImportPreview() {
             </ul>
           )}
 
+          {/* Outside the scrolling box, so the hint stays readable on a phone while the table scrolls. */}
+          <p className="hint" id="preview-rows-hint">Rows match the spreadsheet; row 1 is the header.</p>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Start list preview (scrolls sideways on small screens)">
-            <table>
-              <caption className="hint">Rows match the spreadsheet; row 1 is the header.</caption>
+            <table aria-label="Start list" aria-describedby="preview-rows-hint">
               <thead>
                 <tr>
                   <th scope="col">Row</th>
@@ -135,3 +138,4 @@ export function ImportPreview() {
     </div>
   );
 }
+

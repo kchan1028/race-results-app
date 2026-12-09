@@ -95,7 +95,11 @@ test('a slow earlier file never replaces the preview of a later one', async ({ p
 test('choosing the same file again after fixing it refreshes the preview', async ({ page }) => {
   await page.goto('/admin/import');
   await choose(page, 'riders.csv', 'Name,Category\nAna,\n');
-  await expect(page.getByRole('status')).toHaveText('1 rider · 1 problem to fix');
+  const oneProblem = page.getByRole('status');
+  await expect(oneProblem).toHaveText('1 rider · 1 problem to fix');
+  // One problem is still attention: the mark is the exclamation, not the check.
+  await expect(oneProblem).toHaveAttribute('data-tone', 'attention');
+  await expect(oneProblem.locator('svg.status-icon path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
   await expect(page.getByLabel('Registration CSV')).toHaveValue('');
   await choose(page, 'riders.csv', 'Name,Category\nAna,W\n');
   await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
@@ -344,7 +348,15 @@ test('an organizer saves a clean preview to the chosen event and sees the counts
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await save.click();
 
-  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toHaveText('Saved. 1 added, 0 updated, 0 unchanged.');
+  const savedStatus = page.getByRole('status').filter({ hasText: 'Saved.' });
+  await expect(savedStatus).toHaveText('Saved. 1 added, 0 updated, 0 unchanged.');
+  await expect(savedStatus).toHaveAttribute('data-tone', 'done');
+  await expect(savedStatus.locator('svg.status-icon')).toHaveAttribute('aria-hidden', 'true');
+  await expect(savedStatus.locator('svg.status-icon path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
+  await expect(savedStatus).toHaveCSS('color', 'rgb(11, 93, 75)');
+  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 241, 236)');
+  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 93, 75)');
+  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('fill', 'none');
   await expect(save).toBeDisabled();
   expect(savedRequests).toEqual([{
     target_event: target,
@@ -464,4 +476,54 @@ test('a save still in flight cannot mark the next file as saved', async ({ page 
     target_event: target,
     rows: [{ row: 2, name: 'Ana Rider', category: 'Women 1/2/3', bib: 102, team: null, licence: null, birthYear: null }],
   });
+});
+
+test('the preview summary pairs an icon and words with its tone, and the row hint stays readable on a phone @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/admin/import');
+  await choose(page, 'fixture-export.csv', bikeRegExport);
+  // Only the preview summary: a sign-in check can show its own status line at the same time.
+  const summary = page.getByRole('status').filter({ hasText: /riders? · / });
+  await expect(summary).toHaveText('3 riders · 3 problems to fix');
+  await expect(summary).toHaveAttribute('data-tone', 'attention');
+  await expect(summary.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  await expect(summary.locator('svg.status-icon path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
+  await expect(summary).toHaveCSS('color', 'rgb(122, 65, 0)');
+  await expect(summary).toHaveCSS('font-weight', '600');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(251, 239, 217)');
+  // The mark is stroked in the same colour as the words. A wash with no stroke would still pass the checks above.
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(122, 65, 0)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('fill', 'none');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('width', '24px');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('height', '24px');
+
+  // The hint sits outside the sideways-scrolling table, so scrolling the table cannot cut it off.
+  const hint = page.getByText('Rows match the spreadsheet; row 1 is the header.');
+  const scroller = page.getByRole('region', { name: /Start list preview/ });
+  await expect(scroller.locator('#preview-rows-hint')).toHaveCount(0);
+  await expect(hint).toHaveAttribute('id', 'preview-rows-hint');
+  // Bring it into view vertically first; a sideways cut would still fail the full-ratio check.
+  await hint.scrollIntoViewIfNeeded();
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  const hintBeforeScroll = await hint.boundingBox();
+  await scroller.focus();
+  for (let press = 0; press < 12; press += 1) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => scroller.evaluate((box) => box.scrollLeft)).toBeGreaterThan(0);
+  // Bring it into view vertically first; a sideways cut would still fail the full-ratio check.
+  await hint.scrollIntoViewIfNeeded();
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  const hintAfterScroll = await hint.boundingBox();
+  expect(hintAfterScroll?.x).toBeCloseTo(hintBeforeScroll?.x ?? NaN, 0);
+  await expect(page.getByRole('table', { name: 'Start list' })).toHaveAccessibleDescription('Rows match the spreadsheet; row 1 is the header.');
+
+  await choose(page, 'clean.csv', [
+    'First Name,Last Name,Category Entered,Bib',
+    'Ana,Rider,Women,101',
+  ].join('\n'));
+  await expect(summary).toHaveText('1 rider · no problems found');
+  await expect(summary).toHaveAttribute('data-tone', 'done');
+  await expect(summary.locator('svg.status-icon path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
+  await expect(summary).toHaveCSS('color', 'rgb(11, 93, 75)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 241, 236)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 93, 75)');
 });
