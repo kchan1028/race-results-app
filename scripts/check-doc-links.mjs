@@ -8,19 +8,24 @@ import { dirname, join, normalize } from 'node:path';
 const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 // -z: unquoted paths, so names with non-ASCII or special characters are read as written.
 
-/** Drops fenced code blocks, including those in blockquotes and list items: ``` or ~~~, closed by the same character repeated at least as often (or the end of the file). */
+/**
+ * Drops fenced code blocks: ``` or ~~~, closed by the same character repeated at least as often,
+ * by the end of the blockquote the fence opened in, or by the end of the file.
+ * Fences may sit in blockquotes (> ```) and nested list items, so any indent or > prefix is allowed.
+ */
 function withoutFences(text) {
-  let fence = null;
+  let fence = null; // { marker, depth }: the opening fence and how many > it sits inside
   return text
     .split('\n')
     .filter((line) => {
-      // Fences may sit in blockquotes (> ```) and nested list items, so any indent or > prefix is allowed.
-      const marker = line.match(/^(?:\s*>)*\s*(`{3,}|~{3,})/)?.[1];
+      const [, quotes, marker, rest] = line.match(/^((?:\s*>)*)\s*(`{3,}|~{3,})?(.*)$/);
+      const depth = quotes.split('>').length - 1;
+      if (fence && depth < fence.depth) fence = null;
       if (!fence) {
-        if (marker && !(marker[0] === '`' && line.slice(line.indexOf(marker) + marker.length).includes('`'))) fence = marker;
+        if (marker && !(marker[0] === '`' && rest.includes('`'))) fence = { marker, depth };
         return !fence;
       }
-      if (marker && marker[0] === fence[0] && marker.length >= fence.length && !line.slice(line.indexOf(marker) + marker.length).trim()) fence = null;
+      if (marker && marker[0] === fence.marker[0] && marker.length >= fence.marker.length && !rest.trim()) fence = null;
       return false;
     })
     .join('\n');
