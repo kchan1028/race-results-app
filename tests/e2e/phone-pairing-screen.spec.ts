@@ -196,6 +196,12 @@ test('signing out while the claim waits for the lock saves no phone id', async (
   await signIn(page, 'fixture-official');
   await page.goto('/time/pair');
   await expect(page.getByRole('button', { name: 'Copy phone id' })).toBeDisabled();
+  // Sign out only once the holder has the lock and this page's claim is queued behind it.
+  await expect.poll(() => page.evaluate(async () => {
+    const { held = [], pending = [] } = await navigator.locks.query();
+    const mine = (list: LockInfo[]) => list.filter((lock) => lock.name === 'race-results-device-id').length;
+    return `${mine(held)}:${mine(pending)}`;
+  })).toBe('1:1');
   await holder.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('link', { name: 'Sign in to show this phone’s id' })).toBeVisible();
 

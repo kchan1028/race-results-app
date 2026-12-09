@@ -6,33 +6,40 @@ import { claimPhoneDeviceId, isDeviceId, PhoneIdUnsupportedError, savedPhoneDevi
 import { browserSupabase } from '../../../client/supabase';
 import styles from './pair.module.css';
 
+type Session = { owner: string | null; generation: number };
+
 export default function PairPage() {
   const client = browserSupabase();
-  const [operator, setOperator] = useState<string | null>();
-  // The id and message belong to the account whose claim produced them, so a
-  // switch to another account never shows (or copies) the previous one's id.
-  const [claim, setClaim] = useState<{ owner: string; deviceId: string; status: string }>();
-  const deviceId = claim && claim.owner === operator ? claim.deviceId : '';
-  const status = claim && claim.owner === operator ? claim.status : '';
+  // Every change of signed-in account, sign-out included, starts a new generation.
+  // Signing out and back in as the same account is a new generation too, so
+  // nothing from the earlier session (a claim, an id, a copy message) carries over.
+  const [session, setSession] = useState<Session>();
+  const operator = session?.owner;
+  const [claim, setClaim] = useState<{ generation: number; deviceId: string; status: string }>();
+  const current = claim && claim.generation === session?.generation ? claim : undefined;
+  const deviceId = current?.deviceId ?? '';
+  const status = current?.status ?? '';
 
   // The claim in progress, so the auth callback can cancel it at once rather than
   // waiting for React to run the effect cleanup.
   const activeClaim = useRef<{ owner: string; abort: AbortController }>(undefined);
 
   useEffect(() => {
-    const subscription = client?.auth.onAuthStateChange((_event, session) => {
-      const next = session?.user.id ?? null;
+    const subscription = client?.auth.onAuthStateChange((_event, authSession) => {
+      const next = authSession?.user.id ?? null;
       if (activeClaim.current && activeClaim.current.owner !== next) activeClaim.current.abort.abort();
-      setOperator(next);
+      setSession((previous) => previous?.owner === next ? previous
+        : { owner: next, generation: (previous?.generation ?? 0) + 1 });
     }).data.subscription;
     return () => subscription?.unsubscribe();
   }, [client]);
 
+  const generation = session?.generation;
   useEffect(() => {
-    if (!operator) return;
+    if (!operator || generation === undefined) return;
     const owner = operator;
     // A sign-out or account switch cancels a claim still waiting for the lock,
-    // so it cannot save an id for an account that is no longer here.
+    // so it cannot save an id for a session that has ended.
     const pending = new AbortController();
     activeClaim.current = { owner, abort: pending };
     let claimed = false;
@@ -40,11 +47,11 @@ export default function PairPage() {
       if (pending.signal.aborted) return;
       claimed = true;
       // Show what this browser actually stored, read back after the claim.
-      setClaim({ owner, deviceId: savedPhoneDeviceId() ?? '', status: '' });
+      setClaim({ generation, deviceId: savedPhoneDeviceId() ?? '', status: '' });
     }).catch((error: unknown) => {
       if (pending.signal.aborted) return;
       setClaim({
-        owner,
+        generation,
         deviceId: '',
         status: error instanceof PhoneIdUnsupportedError
           ? 'This browser can’t keep a phone id. Update it, or use another phone.'
@@ -57,33 +64,32 @@ export default function PairPage() {
       if (event.key !== null && event.key !== 'race-results-device-id') return;
       const saved = savedPhoneDeviceId();
       // A different id makes any earlier copy message wrong: the clipboard holds the old one.
-      setClaim((current) => ({ owner, deviceId: saved ?? '', status: saved && saved === current?.deviceId ? current.status : '' }));
+      setClaim((previous) => ({
+        generation,
+        deviceId: saved ?? '',
+        status: saved && previous?.generation === generation && saved === previous.deviceId ? previous.status : '',
+      }));
     };
     window.addEventListener('storage', onStorage);
     return () => {
       pending.abort();
       if (activeClaim.current?.abort === pending) activeClaim.current = undefined;
       window.removeEventListener('storage', onStorage);
-      // Sign-out or an account switch: the next claim starts from nothing, even for the same account.
-      setClaim(undefined);
     };
-  }, [operator]);
+  }, [operator, generation]);
 
   async function copyId() {
+    if (!operator || generation === undefined) return;
+    const started = generation;
     // Same-tab removal does not emit a storage event, so the text on screen can
     // still show an id this browser no longer has.
-    if (!operator) return;
-    const owner = operator;
     const saved = savedPhoneDeviceId();
-    if (!saved) {
-      setClaim({ owner, deviceId: '', status: '' });
-      return;
-    }
-    setClaim({ owner, deviceId: saved, status: '' });
+    setClaim({ generation: started, deviceId: saved ?? '', status: '' });
+    if (!saved) return;
     // The id or the session can change while the clipboard write is pending.
-    // Its result only updates the message, and only for the same account and id.
-    const report = (status: string) => setClaim((current) => (
-      current?.owner === owner && current.deviceId === saved ? { ...current, status } : current));
+    // Its result only updates the message, and only for the same session and id.
+    const report = (message: string) => setClaim((previous) => (
+      previous?.generation === started && previous.deviceId === saved ? { ...previous, status: message } : previous));
     try {
       await navigator.clipboard.writeText(saved);
       report('Phone id copied. Give it to the official.');
