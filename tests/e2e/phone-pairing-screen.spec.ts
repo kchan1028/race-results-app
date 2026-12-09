@@ -360,3 +360,80 @@ test('a copy that finishes after the stored id changed does not confirm it', asy
   await expect(page.locator('#phone-id')).toHaveText(replacement);
   await expect(page.getByRole('status')).toHaveText('');
 });
+
+test('a copy that finishes after the phone id was removed does not confirm it', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  // Removal during the write publishes no storage event, so only the copy result can clear the screen.
+  await page.addInitScript(() => {
+    const rawRemove = Storage.prototype.removeItem;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => { rawRemove.call(localStorage, 'race-results-device-id'); } },
+    });
+  });
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
+  const copy = page.getByRole('button', { name: 'Copy phone id' });
+  await copy.click();
+  await expect(shown).toHaveText('');
+  await expect(copy).toBeDisabled();
+  await expect(page.getByRole('status')).toHaveText('');
+  expect(await page.evaluate(() => localStorage.getItem('race-results-device-id'))).toBeNull();
+});
+
+test('a copy that finishes after the same person signs in again does not confirm the new session', async ({ page, context }) => {
+  await context.route('**/auth/v1/**', (route) => route.fulfill({ status: 204, json: {} }));
+  await signIn(page, 'fixture-official');
+  await page.addInitScript(() => {
+    const pending: Array<() => void> = [];
+    const raw = window as Window & { finishCopy?: () => void; copying?: string };
+    raw.finishCopy = () => pending.splice(0).forEach((finish) => finish());
+    navigator.clipboard.writeText = (text: string) => new Promise<void>((resolve) => {
+      raw.copying = text;
+      pending.push(resolve);
+    });
+  });
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
+  const deviceId = await shown.innerText();
+  await page.getByRole('button', { name: 'Copy phone id' }).click();
+  await expect.poll(() => page.evaluate(() => (window as Window & { copying?: string }).copying ?? '')).toBe(deviceId);
+
+  await broadcastAccount(page, null);
+  await expect(page.getByRole('link', { name: 'Sign in to show this phone’s id' })).toBeVisible();
+  await broadcastAccount(page, 'fixture-official');
+  await expect(shown).toHaveText(deviceId);
+  await expect(page.getByRole('status')).toHaveText('');
+
+  await page.evaluate(() => (window as Window & { finishCopy?: () => void }).finishCopy?.());
+  await expect(shown).toHaveText(deviceId);
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(page.getByRole('button', { name: 'Copy phone id' })).toBeEnabled();
+});
+
+test('the same stored phone id keeps the copy message, and removing it clears that message', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
+  const deviceId = await shown.innerText();
+  await page.getByRole('button', { name: 'Copy phone id' }).click();
+  await expect(page.getByRole('status')).toHaveText('Phone id copied. Give it to the official.');
+
+  await page.evaluate((id) => localStorage.setItem('race-results-device-id', id), deviceId);
+  // The storage listener runs before the next paint. Wait for that paint so a cleared message cannot pass early.
+  await expect.poll(() => page.evaluate(() => new Promise<string>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      resolve(document.querySelector('[role="status"]')?.textContent ?? '');
+    }));
+  }))).toBe('Phone id copied. Give it to the official.');
+  await expect(shown).toHaveText(deviceId);
+
+  await page.evaluate(() => localStorage.removeItem('race-results-device-id'));
+  await expect(shown).toHaveText('');
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(page.getByRole('button', { name: 'Copy phone id' })).toBeDisabled();
+});
