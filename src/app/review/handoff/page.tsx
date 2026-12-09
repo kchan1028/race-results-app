@@ -22,7 +22,7 @@ function approvalFailure(code: string | undefined): string {
   if (code === '42501') return 'You aren’t assigned to approve a phone for this wave.';
   if (code === '22023') return 'Enter the id from the replacement phone, not the phone that is timing now.';
   if (code === '23505') return 'That phone is already registered for this wave.';
-  if (code === '55000') return 'This wave can’t switch phones. It may be frozen, or the current phone changed. Reload and try again.';
+  if (code === '55000') return 'This wave can’t switch phones. It may be frozen, or the current phone changed. The wave list is reloading.';
   return 'Couldn’t confirm the approval. Retry to send the same phones.';
 }
 
@@ -119,6 +119,11 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
         if (error.code === '42501' || error.code === '22023' || error.code === '23505' || error.code === '55000') {
           setPending(undefined);
           setStatus(approvalFailure(error.code));
+          if (error.code === '55000') {
+            // The listed current phone (or the wave itself) is out of date: reload before another approval.
+            setListCurrent(false);
+            setAttempt((value) => value + 1);
+          }
           return;
         }
         throw error;

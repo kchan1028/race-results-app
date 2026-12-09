@@ -190,3 +190,26 @@ test('a refreshed list that drops the selected wave clears the selection', async
   await page.getByLabel('Replacement phone id').fill('20000000-0000-4000-8000-000000000003');
   await expect(page.getByRole('button', { name: 'Approve replacement' })).toBeEnabled();
 });
+
+test('a wave that can no longer switch reloads the list before another approval', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  const switched = '40000000-0000-4000-8000-000000000004';
+  let lists = 0;
+  await page.route('**/rest/v1/rpc/list_my_open_device_handoffs', (route) => {
+    lists += 1;
+    return route.fulfill({ json: [{
+      race_id: 'wave-a', event_name: 'Fixture Omnium', event_date: '2030-04-07',
+      wave_name: 'Wave A', device_id: lists === 1 ? currentPhone : switched,
+    }] });
+  });
+  await page.route('**/rest/v1/rpc/approve_timing_device_handoff', (route) => route.fulfill({
+    status: 400, json: { code: '55000', message: 'stale' },
+  }));
+  await page.goto('/review/handoff');
+  await page.getByLabel('Wave').selectOption('wave-a');
+  await page.getByLabel('Replacement phone id').fill('20000000-0000-4000-8000-000000000002');
+  await page.getByRole('button', { name: 'Approve replacement' }).click();
+  await expect(page.getByRole('status')).toContainText('This wave can’t switch phones.');
+  await expect(page.getByText(`Current phone ${switched}`)).toBeVisible();
+  expect(lists).toBe(2);
+});
