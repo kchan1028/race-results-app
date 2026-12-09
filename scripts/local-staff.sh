@@ -30,7 +30,7 @@ if [[ -z $gateway || $api != "http://$gateway" ]]; then
 fi
 
 # The sign-in page never creates accounts, so make this one confirmed. An existing account is reused.
-curl -sS -o /dev/null -X POST "$api/auth/v1/admin/users" \
+curl -sS --noproxy '*' -o /dev/null -X POST "$api/auth/v1/admin/users" \
   -H "apikey: $service_key" -H "Authorization: Bearer $service_key" -H 'Content-Type: application/json' \
   -d "$(python3 -c 'import json, sys; print(json.dumps({"email": sys.argv[1], "email_confirm": True}))' "$email")"
 
@@ -106,7 +106,7 @@ db_port=$(value DB_URL | sed -n 's/.*@[^:/@]*:\([0-9][0-9]*\)\/.*/\1/p')
 [[ -n $db_port ]] || { echo "Couldn't read the local database port from supabase status." >&2; exit 1; }
 cat <<EOF
 
-Put these lines in .env.local (local stack only), then run: npm run build && npm start
+Put these lines in .env.local (local stack only), then run: npm run build && npm start -- -H 127.0.0.1
 NEXT_PUBLIC_SUPABASE_URL=$api
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(value PUBLISHABLE_KEY)
 RACE_FREEZE_DATABASE_URL=postgresql://race_freeze_local:race-freeze-local@127.0.0.1:$db_port/postgres
