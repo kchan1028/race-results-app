@@ -465,3 +465,25 @@ test('a save still in flight cannot mark the next file as saved', async ({ page 
     rows: [{ row: 2, name: 'Ana Rider', category: 'Women 1/2/3', bib: 102, team: null, licence: null, birthYear: null }],
   });
 });
+
+test('the preview summary pairs an icon and words with its tone, and the row hint stays readable on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/admin/import');
+  await choose(page, 'fixture-export.csv', bikeRegExport);
+  const summary = page.getByRole('status');
+  await expect(summary).toHaveText('3 riders · 3 problems to fix');
+  await expect(summary).toHaveAttribute('data-tone', 'attention');
+  await expect(summary.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+
+  // The hint sits outside the sideways-scrolling table, so it is never cut off.
+  const hint = page.getByText('Rows match the spreadsheet; row 1 is the header.');
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('table')).toHaveAccessibleDescription('Rows match the spreadsheet; row 1 is the header.');
+
+  await choose(page, 'clean.csv', [
+    'First Name,Last Name,Category Entered,Bib',
+    'Ana,Rider,Women,101',
+  ].join('\n'));
+  await expect(summary).toHaveText('1 rider · no problems found');
+  await expect(summary).toHaveAttribute('data-tone', 'done');
+});

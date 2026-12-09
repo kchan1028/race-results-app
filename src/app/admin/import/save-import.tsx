@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { ImportedEntry } from '../../../shared/import/registrations';
 import styles from './save-import.module.css';
+import { StatusIcon } from './status-icon';
 
 type ImportEvent = { event_id: string; event_name: string; event_date: string };
 type ImportCounts = { added: number; updated: number; unchanged: number };
@@ -90,7 +91,11 @@ export function SaveImport({ client, session, entries, onSaving }: {
       </select>
       <button type="submit" disabled={!eventId || saving || Boolean(saved)}>{saving ? 'Saving riders…' : 'Save riders'}</button>
       {failure && <p className="error" role="alert"><strong>Error:</strong> {failure}</p>}
-      {saved && <p className="status" role="status">Saved. {saved.added} added, {saved.updated} updated, {saved.unchanged} unchanged.</p>}
+      {saved && (
+        <p className="status" role="status" data-tone="done">
+          <StatusIcon done />Saved. {saved.added} added, {saved.updated} updated, {saved.unchanged} unchanged.
+        </p>
+      )}
     </form>
   );
 }
