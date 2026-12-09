@@ -80,6 +80,8 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 
 The race-confirmation SQL tests also verify that the private freeze query selects the latest input versions for the assigned official and withholds them from timer-only accounts.
 
+The [replacement approval tests](../../tests/e2e/replacement-approval-screen.spec.ts) check that approval needs sign-in, that an official approves the id shown on the replacement phone at phone width, that an id in the wrong format is refused before any request, that a failed or stalled approval is retried with the same phones, that a stalled wave list can be retried, and that an approval stays on screen when the list refresh fails.
+
 The [phone pairing tests](../../tests/e2e/phone-pairing-screen.spec.ts) check that the phone id needs sign-in, appears only after this browser reads it back, is shared by two tabs, that a browser without Web Locks gets no id and is told why, that Copy reads the saved id again and copies nothing once it is removed, that removing or clearing site data clears the screen, that a blocked store explains the failure, and that signing out while the claim waits for the lock saves no id.
 
 The [handoff SQL tests](../../supabase/tests/approve_timing_device_handoff.sql) check official-only approval, the scoring window switch, retries, late reports from the old device, the freeze boundary, and that the switched timer's assignment reports the replacement role. The [open-handoff list tests](../../supabase/tests/list_open_device_handoffs.sql) check that only the assigned official sees the active phone, that a device with no timer binding is omitted, that a bound device on another event stays hidden, that the list follows a handoff, and that a freeze removes the wave.

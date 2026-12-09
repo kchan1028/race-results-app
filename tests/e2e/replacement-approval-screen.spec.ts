@@ -1,0 +1,162 @@
+// @covers src/app/review/handoff/**
+// @covers src/app/review/page.tsx
+import { expect, test } from '@playwright/test';
+
+const currentPhone = '10000000-0000-4000-8000-000000000001';
+
+function signIn(page: import('@playwright/test').Page, id: string) {
+  return page.addInitScript((userId) => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: userId, aud: 'authenticated', email: 'official@example.test' },
+  })), id);
+}
+
+test('an official approves the id shown on the replacement phone @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await signIn(page, 'fixture-official');
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
+  const deviceId = await shown.innerText();
+  await page.reload();
+  await expect(shown).toHaveText(deviceId);
+  const copy = page.getByRole('button', { name: 'Copy phone id' });
+  expect((await copy.boundingBox())?.height).toBeGreaterThanOrEqual(56);
+  await copy.click();
+  await expect(page.getByRole('status')).toHaveText(/Phone id copied|Select the phone id/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  const waves = [{
+    race_id: 'wave-a', event_name: 'Fixture Omnium', event_date: '2030-04-07',
+    wave_name: 'Wave A', device_id: currentPhone,
+  }];
+  await page.route('**/rest/v1/rpc/list_my_open_device_handoffs', (route) => route.fulfill({ json: waves }));
+  const writes: unknown[] = [];
+  await page.route('**/rest/v1/rpc/approve_timing_device_handoff', (route) => {
+    writes.push(route.request().postDataJSON());
+    return writes.length === 1 ? route.abort('connectionreset') : route.fulfill({ json: 1_700_000_000_000 });
+  });
+
+  await page.goto('/review/handoff');
+  const approve = page.getByRole('button', { name: 'Approve replacement' });
+  await expect(approve).toBeDisabled();
+  await page.getByLabel('Wave').selectOption('wave-a');
+  await expect(page.getByText(currentPhone)).toBeVisible();
+  await page.getByLabel('Replacement phone id').fill('not-a-phone');
+  await approve.click();
+  await expect(page.getByRole('status')).toHaveText('Enter the id shown on the replacement phone.');
+  expect(writes).toEqual([]);
+
+  await page.getByLabel('Replacement phone id').fill(`  ${deviceId}  `);
+  await approve.click();
+  await expect(page.getByRole('status')).toHaveText(/Couldn’t confirm the approval/);
+  await expect(page.getByLabel('Wave')).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry approval' }).click();
+  await expect(page.getByRole('status')).toHaveText(/Replacement phone approved/);
+  const expected = {
+    wave_id: 'wave-a',
+    expected_device_id: currentPhone,
+    replacement_device_id: deviceId,
+  };
+  expect(writes).toEqual([expected, expected]);
+});
+
+test('an approval stays visible when the wave list fails to refresh', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.goto('/time/pair');
+  const shown = page.locator('#phone-id');
+  await expect(shown).toHaveText(/[0-9a-f-]{36}/i);
+  const deviceId = (await shown.innerText()).trim();
+  let approved = false;
+  await page.route('**/rest/v1/rpc/list_my_open_device_handoffs', (route) => {
+    if (approved) return route.fulfill({ status: 500, json: { message: 'unavailable' } });
+    return route.fulfill({ json: [{
+      race_id: 'wave-a', event_name: 'Fixture Omnium', event_date: '2030-04-07',
+      wave_name: 'Wave A', device_id: currentPhone,
+    }] });
+  });
+  await page.route('**/rest/v1/rpc/approve_timing_device_handoff', (route) => {
+    approved = true;
+    return route.fulfill({ json: 1_700_000_000_000 });
+  });
+  await page.goto('/review/handoff');
+  await page.getByLabel('Wave').selectOption('wave-a');
+  await page.getByLabel('Replacement phone id').fill(deviceId);
+  await page.getByRole('button', { name: 'Approve replacement' }).click();
+  await expect(page.getByRole('status')).toHaveText(/Replacement phone approved/);
+  await expect(page.getByRole('status')).toContainText('Couldn’t refresh the wave list.');
+});
+
+test('a stalled wave list can be retried', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  let attempts = 0;
+  let hung: import('@playwright/test').Route | undefined;
+  await page.route('**/rest/v1/rpc/list_my_open_device_handoffs', async (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      hung = route;
+      return;
+    }
+    await route.fulfill({
+      json: [{
+        race_id: 'wave-a', event_name: 'Fixture Omnium', event_date: '2030-04-07',
+        wave_name: 'Wave A', device_id: currentPhone,
+      }],
+    });
+  });
+  await page.goto('/review/handoff');
+  await expect(page.getByText('Loading waves you can switch…')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 12_000 });
+  await hung?.abort('timedout').catch(() => {});
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByLabel('Wave')).toBeVisible();
+});
+
+test('a stalled approval can be retried with the same phones', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  await page.route('**/rest/v1/rpc/list_my_open_device_handoffs', (route) => route.fulfill({
+    json: [{
+      race_id: 'wave-a', event_name: 'Fixture Omnium', event_date: '2030-04-07',
+      wave_name: 'Wave A', device_id: currentPhone,
+    }],
+  }));
+  const writes: unknown[] = [];
+  const replacement = '20000000-0000-4000-8000-000000000002';
+  let hung: import('@playwright/test').Route | undefined;
+  await page.route('**/rest/v1/rpc/approve_timing_device_handoff', async (route) => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) {
+      hung = route;
+      return;
+    }
+    await route.fulfill({ json: 1_700_000_000_000 });
+  });
+  await page.goto('/review/handoff');
+  await page.clock.install();
+  await page.getByLabel('Wave').selectOption('wave-a');
+  await page.getByLabel('Replacement phone id').fill(replacement);
+  await page.getByRole('button', { name: 'Approve replacement' }).click();
+  await expect(page.getByRole('button', { name: 'Approving…' })).toBeDisabled();
+  await page.clock.fastForward(8_000);
+  await expect(page.getByRole('button', { name: 'Retry approval' })).toBeEnabled();
+  await hung?.abort('timedout').catch(() => {});
+  await page.getByRole('button', { name: 'Retry approval' }).click();
+  await expect(page.getByRole('status')).toHaveText(/Replacement phone approved/);
+  const expected = {
+    wave_id: 'wave-a',
+    expected_device_id: currentPhone,
+    replacement_device_id: replacement,
+  };
+  expect(writes).toEqual([expected, expected]);
+});
+
+
+test('replacement approval requires staff sign-in', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/rest/v1/rpc/list_my_open_device_handoffs', () => { requests += 1; });
+  await page.goto('/review/handoff');
+  await expect(page.getByRole('link', { name: 'Sign in to approve a replacement phone' })).toHaveAttribute('href', '/sign-in');
+  expect(requests).toBe(0);
+});
