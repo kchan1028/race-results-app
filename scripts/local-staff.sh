@@ -17,14 +17,17 @@ status=$(supabase status -o env 2>/dev/null) || { echo "The local stack isn’t 
 value() { printf '%s\n' "$status" | sed -n "s/^$1=\"\(.*\)\"$/\1/p"; }
 api=$(value API_URL)
 service_key=$(value SERVICE_ROLE_KEY)
-case $api in
-  http://127.0.0.1:*|http://localhost:*) ;;
-  *) echo "Refusing to run against a non-local API: $api" >&2; exit 1 ;;
-esac
 
 # Refuse before creating anything if the stack is reachable from the network.
 scripts/local-stack-start.sh --check \
   || { echo "Restart it with: supabase stop && scripts/local-stack-start.sh" >&2; exit 1; }
+
+# Send the service key only to this project's own API gateway, at the address it actually publishes.
+gateway=$(docker port supabase_kong_race-results-app 8000/tcp 2>/dev/null | head -1)
+if [[ -z $gateway || $api != "http://$gateway" ]]; then
+  echo "Refusing: $api is not this project's local API gateway (${gateway:-not running})." >&2
+  exit 1
+fi
 
 # The sign-in page never creates accounts, so make this one confirmed. An existing account is reused.
 curl -sS -o /dev/null -X POST "$api/auth/v1/admin/users" \
