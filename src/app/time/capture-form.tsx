@@ -22,10 +22,12 @@ async function readCaptureQueue(outbox: Awaited<ReturnType<typeof openTimingOutb
   return { ...details, crossings };
 }
 
-export function CaptureForm({ context, queueRevision, onRecorded }: {
+export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount }: {
   context: CaptureContext;
   queueRevision: number;
   onRecorded: () => void;
+  /** Reports how many crossings wait to sync (undefined while the queue opens), for the console's status strip. */
+  onQueueCount: (count: number | undefined) => void;
 }) {
   const [bib, setBib] = useState('');
   const [queue, setQueue] = useState<Awaited<ReturnType<typeof readCaptureQueue>>>();
@@ -38,6 +40,12 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
   const [message, setMessage] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
+
+  const waiting = crossings?.length;
+  useEffect(() => {
+    onQueueCount(waiting);
+  }, [waiting, onQueueCount]);
+  useEffect(() => () => onQueueCount(undefined), [onQueueCount]);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,7 +187,6 @@ export function CaptureForm({ context, queueRevision, onRecorded }: {
   return (
     <section className={styles.capture} aria-labelledby="capture-heading">
       <h2 id="capture-heading">Record a crossing</h2>
-      <p>{crossings === undefined ? 'Opening timing queue…' : `${crossings.length} waiting to sync`}</p>
       <form onSubmit={(event) => {
         event.preventDefault();
         if (validBib) void capture(riderBib);

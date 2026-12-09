@@ -36,6 +36,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
   const [unconfigured, setUnconfigured] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SignedInSyncStatus>();
   const [queueRevision, setQueueRevision] = useState(0);
+  const [waiting, setWaiting] = useState<number>();
   const sync = useRef<ReturnType<typeof startSignedInTimingSync> | undefined>(undefined);
   const pinStatus = usePinnedStatusPadding();
 
@@ -210,6 +211,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
                   gunTimeMs={assignment.gun_time_ms}
                   offsetMs={timing.offsetMs}
                 />
+                <p>{waiting === undefined ? 'Opening timing queue…' : `${waiting} waiting to sync`}</p>
                 <p data-tone={offsetDrift ? 'attention' : undefined}>
                   {offsetDrift && <StatusIcon done={false} className={styles.icon} />}
                   Clock offset {timing.offsetMs} ms{offsetDrift ? '. Check the device clock.' : ''}
@@ -235,6 +237,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
               key={`${operatorId}:${assignment.race_id}:${assignment.device_id}`}
               queueRevision={queueRevision}
               onRecorded={() => { void sync.current?.flush(); }}
+              onQueueCount={setWaiting}
               context={{
                 raceId: assignment.race_id,
                 deviceId: assignment.device_id,

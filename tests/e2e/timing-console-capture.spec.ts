@@ -447,6 +447,24 @@ test('on a short screen the status scrolls with the page instead of covering the
   expect(await page.evaluate(() => document.documentElement.style.scrollPaddingTop)).toBe('');
 });
 
+test('the waiting count sits in the pinned status and stays in view after a capture', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  const status = page.getByRole('heading', { level: 1, name: 'Junior wave' }).locator('xpath=ancestor::header');
+  await expect(status.getByText('0 waiting to sync')).toBeVisible();
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await expect(capture.getByText(/waiting to sync/)).toHaveCount(0);
+
+  await capture.getByRole('textbox', { name: 'Bib number' }).fill('15');
+  await capture.getByRole('button', { name: 'Record bib' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Bib 15 saved on this device.');
+  await expect(status.getByText('1 waiting to sync')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo last crossing' }).scrollIntoViewIfNeeded();
+  await expect(status.getByText('1 waiting to sync')).toBeInViewport();
+});
+
 test('a capture before the device window starts stays out of the queue', async ({ page }) => {
   await signInTimer(page);
   await stubTiming(page, [{ ...juniorWave, active_from_ms: 9_000_000_000_000 }], Date.now());
