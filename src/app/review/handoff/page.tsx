@@ -94,6 +94,10 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
     };
   }, [attempt, client]);
 
+  // An id typed for one wave must never be approved for another, so a change of
+  // selected wave (by the official, or a refresh that drops it) clears it.
+  useEffect(() => { setReplacementId(''); }, [selected]);
+
   const wave = waves?.find((item) => item.race_id === selected);
 
   async function approve() {

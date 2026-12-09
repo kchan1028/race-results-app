@@ -213,3 +213,16 @@ test('a wave that can no longer switch reloads the list before another approval'
   await expect(page.getByText(`Current phone ${switched}`)).toBeVisible();
   expect(lists).toBe(2);
 });
+
+test('changing the wave clears the replacement phone id', async ({ page }) => {
+  await signIn(page, 'fixture-official');
+  const waveA = { race_id: 'wave-a', event_name: 'Fixture Omnium', event_date: '2030-04-07', wave_name: 'Wave A', device_id: currentPhone };
+  await page.route('**/rest/v1/rpc/list_my_open_device_handoffs', (route) => route.fulfill({
+    json: [waveA, { ...waveA, race_id: 'wave-b', wave_name: 'Wave B' }],
+  }));
+  await page.goto('/review/handoff');
+  await page.getByLabel('Wave').selectOption('wave-a');
+  await page.getByLabel('Replacement phone id').fill('20000000-0000-4000-8000-000000000002');
+  await page.getByLabel('Wave').selectOption('wave-b');
+  await expect(page.getByLabel('Replacement phone id')).toHaveValue('');
+});
