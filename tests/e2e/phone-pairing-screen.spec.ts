@@ -158,3 +158,28 @@ test('the phone id requires staff sign-in', async ({ page }) => {
   await expect(page.locator('#phone-id')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('race-results-device-id'))).toBeNull();
 });
+
+test('signing out while the claim waits for the lock saves no phone id', async ({ page, context }) => {
+  await context.route('**/auth/v1/**', (route) => route.fulfill({ status: 204, json: {} }));
+  const holder = await context.newPage();
+  await signIn(holder, 'fixture-official');
+  await holder.goto('/sign-in');
+  // Hold the id lock in another tab so this tab's claim stays queued.
+  await holder.evaluate(() => {
+    void navigator.locks.request('race-results-device-id', () => new Promise<void>((resolve) => {
+      (window as Window & { releaseLock?: () => void }).releaseLock = resolve;
+    }));
+  });
+
+  await signIn(page, 'fixture-official');
+  await page.goto('/time/pair');
+  await expect(page.getByRole('button', { name: 'Copy phone id' })).toBeDisabled();
+  await holder.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in to show this phone’s id' })).toBeVisible();
+
+  await holder.evaluate(() => (window as Window & { releaseLock?: () => void }).releaseLock?.());
+  // Any claim still queued would run before this one gets the lock.
+  const saved = await page.evaluate(() => navigator.locks.request('race-results-device-id',
+    () => localStorage.getItem('race-results-device-id')));
+  expect(saved).toBeNull();
+});

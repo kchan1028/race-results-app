@@ -9,8 +9,11 @@ import styles from './pair.module.css';
 export default function PairPage() {
   const client = browserSupabase();
   const [operator, setOperator] = useState<string | null>();
-  const [deviceId, setDeviceId] = useState('');
-  const [status, setStatus] = useState('');
+  // The id and message belong to the account whose claim produced them, so a
+  // switch to another account never shows (or copies) the previous one's id.
+  const [claim, setClaim] = useState<{ owner: string; deviceId: string; status: string }>();
+  const deviceId = claim && claim.owner === operator ? claim.deviceId : '';
+  const status = claim && claim.owner === operator ? claim.status : '';
 
   useEffect(() => {
     const subscription = client?.auth.onAuthStateChange((_event, session) => {
@@ -20,35 +23,37 @@ export default function PairPage() {
   }, [client]);
 
   useEffect(() => {
-    // A different account, or a sign-out, starts over: the screen never shows an
-    // id from before this account's claim finished.
-    setDeviceId('');
-    setStatus('');
     if (!operator) return;
-    let active = true;
+    const owner = operator;
+    // A sign-out or account switch cancels a claim still waiting for the lock,
+    // so it cannot save an id for an account that is no longer here.
+    const pending = new AbortController();
     let claimed = false;
-    void claimPhoneDeviceId().then(() => {
-      if (!active) return;
+    void claimPhoneDeviceId(pending.signal).then(() => {
+      if (pending.signal.aborted) return;
       claimed = true;
       // Show what this browser actually stored, read back after the claim.
-      setDeviceId(savedPhoneDeviceId() ?? '');
+      setClaim({ owner, deviceId: savedPhoneDeviceId() ?? '', status: '' });
     }).catch((error: unknown) => {
-      if (!active) return;
-      setStatus(error instanceof PhoneIdUnsupportedError
-        ? 'This browser can’t keep a phone id. Update it, or use another phone.'
-        : 'This browser couldn’t save a phone id. Allow site data and reload.');
+      if (pending.signal.aborted) return;
+      setClaim({
+        owner,
+        deviceId: '',
+        status: error instanceof PhoneIdUnsupportedError
+          ? 'This browser can’t keep a phone id. Update it, or use another phone.'
+          : 'This browser couldn’t save a phone id. Allow site data and reload.',
+      });
     });
     const onStorage = (event: StorageEvent) => {
-      // The claim's own write publishes a storage event before the tabs agree.
+      // The claim's own write publishes a storage event before the claim finishes.
       if (!claimed) return;
       if (event.key !== null && event.key !== 'race-results-device-id') return;
       const saved = savedPhoneDeviceId();
-      setDeviceId(saved ?? '');
-      if (!saved) setStatus('');
+      setClaim((current) => ({ owner, deviceId: saved ?? '', status: saved ? current?.status ?? '' : '' }));
     };
     window.addEventListener('storage', onStorage);
     return () => {
-      active = false;
+      pending.abort();
       window.removeEventListener('storage', onStorage);
     };
   }, [operator]);
@@ -56,17 +61,19 @@ export default function PairPage() {
   async function copyId() {
     // Same-tab removal does not emit a storage event, so the text on screen can
     // still show an id this browser no longer has.
+    if (!operator) return;
+    const owner = operator;
     const saved = savedPhoneDeviceId();
-    if (saved !== deviceId) setDeviceId(saved ?? '');
     if (!saved) {
-      setStatus('');
+      setClaim({ owner, deviceId: '', status: '' });
       return;
     }
+    setClaim({ owner, deviceId: saved, status: '' });
     try {
       await navigator.clipboard.writeText(saved);
-      setStatus('Phone id copied. Give it to the official.');
+      setClaim({ owner, deviceId: saved, status: 'Phone id copied. Give it to the official.' });
     } catch {
-      setStatus('Select the phone id and copy it for the official.');
+      setClaim({ owner, deviceId: saved, status: 'Select the phone id and copy it for the official.' });
     }
   }
 

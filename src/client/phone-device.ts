@@ -66,7 +66,12 @@ export class PhoneIdUnsupportedError extends Error {}
 // first open. Local storage alone cannot check-and-write atomically, so a browser
 // without Web Locks (all current browsers have them) gets no id rather than one
 // another tab could later overwrite after an official approved it.
-export async function claimPhoneDeviceId(): Promise<string> {
+// An aborted signal drops a request still queued for the lock, and a callback
+// that already holds it writes nothing.
+export async function claimPhoneDeviceId(signal?: AbortSignal): Promise<string> {
   if (typeof navigator === 'undefined' || !navigator.locks) throw new PhoneIdUnsupportedError();
-  return navigator.locks.request('race-results-device-id', createPhoneDeviceId);
+  return navigator.locks.request('race-results-device-id', { signal }, () => {
+    signal?.throwIfAborted();
+    return createPhoneDeviceId();
+  });
 }
