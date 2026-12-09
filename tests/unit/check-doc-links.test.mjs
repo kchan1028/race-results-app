@@ -59,6 +59,16 @@ test('backticks inside an HTML comment open no fence', () => {
   assert.deepEqual(brokenLinks({ 'a.md': '<!--\n```\n-->\n\n[y](after-comment.md)\n' }), ['after-comment.md']);
 });
 
+test('a ``` or ~~~ inside a raw HTML block opens no fence', () => {
+  const doc = [
+    '<pre>', '~~~', '</pre>', '',
+    '<div>', '```', '</div>', '',
+    '<details>', '<summary>More</summary>', '', '[y](after-details.md)', '',
+    '<pre>~~~</pre>', '[y](after-pre.md)',
+  ].join('\n');
+  assert.deepEqual(brokenLinks({ 'a.md': doc }), ['after-details.md', 'after-pre.md']);
+});
+
 test('a fence ends with the blockquote or list item it opened in', () => {
   const doc = [
     '> ```', '> [x](in-quote.md)', '', '[y](after-quote.md)',

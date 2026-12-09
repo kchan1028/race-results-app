@@ -15,9 +15,31 @@ const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8'
  *   the blockquote it opened in, or the list item (a line indented less than the item's content);
  * - a fence may follow > markers and list markers, as in "> ```", "- ```text" or "- > ```";
  * - a marker indented four or more spaces past its container's content is indented code, not a fence.
- * An HTML comment block (<!-- to -->) is plain text, so a ``` inside it opens nothing.
+ * A raw HTML block (<pre>, <!-- -->, <div> and the like) is plain text, so a ``` inside it opens nothing.
  * Dropped lines become blank lines, so text either side of a block cannot join into a Setext heading.
  */
+// CommonMark's HTML block tag names: a block opened by one of these runs to the next blank line.
+const HTML_BLOCK_TAGS =
+  'address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|' +
+  'fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|' +
+  'menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul';
+
+/** If `rest` opens a CommonMark HTML block, returns what ends it: a pattern for its closing line, or 'blank'. */
+function htmlBlockEnd(rest, afterBlank) {
+  const html = rest.match(/^[ \t]{0,3}(<[\s\S]*)$/)?.[1];
+  if (!html) return null;
+  const raw = html.match(/^<(pre|script|style|textarea)(?=[\s>]|$)/i)?.[1];
+  if (raw) return new RegExp(`</${raw}>`, 'i');
+  if (html.startsWith('<!--')) return /-->/;
+  if (html.startsWith('<?')) return /\?>/;
+  if (html.startsWith('<![CDATA[')) return /\]\]>/;
+  if (/^<![A-Za-z]/.test(html)) return />/;
+  if (new RegExp(`^</?(?:${HTML_BLOCK_TAGS})(?=[\\s/>]|$)`, 'i').test(html)) return 'blank';
+  // Any other complete tag alone on its line, except where it would continue a paragraph.
+  if (afterBlank && /^<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/.test(html)) return 'blank';
+  return null;
+}
+
 function withoutFences(text) {
   const width = (s) => s.replace(/\t/g, '    ').length;
   const leadOf = (s) => width(s.match(/^[ \t]*/)[0]);
@@ -31,7 +53,8 @@ function withoutFences(text) {
   // The open fence: { marker, outer: > count before any list marker, inner: > count after it,
   // itemIndent: content column of the list item holding those inner >, minIndent: indent a line needs to stay inside }
   let fence = null;
-  let inComment = false; // inside an HTML comment block, where ``` is plain text
+  let html = null; // what ends the open HTML block: a pattern for its closing line, or 'blank'
+  let afterBlank = true; // no paragraph is open: the previous line was blank, a fence, or the start of the file
   const items = []; // open list items, outermost first: { column: content column, depth: > count }
   return text
     .split(/\r\n|\r|\n|\u2028|\u2029/)
@@ -50,12 +73,14 @@ function withoutFences(text) {
         if (inside && !(body.trim() && lead < fence.minIndent)) {
           const close = body.match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/)?.[1];
           if (close && lead - fence.minIndent <= 3 && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = null;
+          afterBlank = true;
           return '';
         }
         fence = null; // its blockquote or list item ended; read this line afresh
       }
-      if (inComment) {
-        inComment = !line.includes('-->');
+      if (html) {
+        if (html === 'blank' ? !line.trim() : html.test(line)) html = null;
+        afterBlank = !line.trim();
         return line;
       }
       const [depth, body] = unquote(line);
@@ -71,9 +96,11 @@ function withoutFences(text) {
       const itemColumn = items.at(-1)?.column ?? -1;
       // A blockquote can open inside a list item, as in "- > ```"; such a fence ends only with its blockquote.
       const [inner, rest] = item ? unquote(body.slice(item.length)) : [0, body];
-      const comment = rest.match(/^[ \t]{0,3}<!--([\s\S]*)$/);
-      if (comment) {
-        inComment = !comment[1].includes('-->');
+      const blockEnd = htmlBlockEnd(rest, afterBlank);
+      afterBlank = !body.trim();
+      if (blockEnd) {
+        // The opening line can also close it, as in <pre>~~~</pre> or <!-- note -->.
+        html = blockEnd === 'blank' || !blockEnd.test(rest.trimStart().slice(2)) ? blockEnd : null;
         return line;
       }
       const open = rest.match(/^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/);
