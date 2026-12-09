@@ -1,4 +1,5 @@
 // @covers src/app/time/**/review/**
+// @covers src/app/globals.css
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 test('an official checks wave evidence and places a rider without a time @smoke', async ({ page }) => {
@@ -315,6 +316,57 @@ test('a road wave shows device evidence, fix counts and ignores crossings that d
     'Bib 101',
     'Bib 104',
   ]);
+});
+
+test('wrap-up checks stay a named list and mark each fact Done or To do @smoke', async ({ page }) => {
+  await signIn(page);
+  const waveId = 'wave-wrap-up-checks';
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    lap_confirmation: 'missing',
+    device_evidence: [
+      { device_id: 'matched-a-device', status: 'matched' },
+      { device_id: 'matched-b-device', status: 'matched' },
+    ],
+    crossings: [crossing(waveId, 101, 'cross-101', 1_000)],
+  })));
+
+  await page.goto(`/time/${waveId}/review`);
+  const heading = page.getByRole('heading', { name: 'Wrap-up checks', level: 2 });
+  const checks = page.getByRole('list', { name: 'Wrap-up checks' });
+  await expect(heading).toBeVisible();
+  await expect(checks).toHaveAttribute('role', 'list');
+  await expect(checks).toHaveCSS('list-style-type', 'none');
+  await expect(checks).toHaveAttribute('aria-labelledby', await heading.getAttribute('id') ?? '');
+  const items = checks.getByRole('listitem');
+  await expect(items).toHaveText([
+    'Gun time: Recorded Done',
+    '0 crossings to fix Done',
+    'Lap confirmation: missing To do',
+    '2 of 2 device reports matched Done',
+  ]);
+  const rows = await items.evaluateAll((nodes) => nodes.map((node) => ({
+    state: node.getAttribute('data-state'),
+    fact: node.querySelector('span')?.textContent ?? '',
+    status: node.querySelector('span:last-of-type')?.textContent ?? '',
+  })));
+  expect(rows).toEqual([
+    { state: 'done', fact: 'Gun time: Recorded', status: 'Done' },
+    { state: 'done', fact: '0 crossings to fix', status: 'Done' },
+    { state: 'todo', fact: 'Lap confirmation: missing', status: 'To do' },
+    { state: 'done', fact: '2 of 2 device reports matched', status: 'Done' },
+  ]);
+  const icons = checks.locator('svg');
+  await expect(icons).toHaveCount(4);
+  expect(await icons.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-hidden')))).toEqual([
+    'true', 'true', 'true', 'true',
+  ]);
+  const doneStatus = items.nth(0).locator('span').last();
+  const todoStatus = items.nth(2).locator('span').last();
+  await expect(doneStatus).toHaveCSS('color', 'rgb(11, 93, 75)');
+  await expect(doneStatus).toHaveCSS('background-color', 'rgb(227, 241, 236)');
+  await expect(todoStatus).toHaveCSS('color', 'rgb(122, 65, 0)');
+  await expect(todoStatus).toHaveCSS('background-color', 'rgb(251, 239, 217)');
+  expect((await items.nth(2).boundingBox())?.height).toBeGreaterThanOrEqual(44);
 });
 
 test('a placement whose measured anchor is gone blocks the finish preview', async ({ page }) => {
