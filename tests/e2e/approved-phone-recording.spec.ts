@@ -14,6 +14,15 @@ function signIn(page: Page, id: string) {
 
 /** Device ids of the writes waiting in this browser's timing outbox. */
 function queuedDevices(page: Page) {
+  return queuedWrites(page).then((rows) => rows.map((row) => row.deviceId));
+}
+
+/** Kinds of device reports waiting in this browser's timing outbox. */
+function queuedReportKinds(page: Page) {
+  return queuedWrites(page).then((rows) => rows.map((row) => row.reportKind));
+}
+
+function queuedWrites(page: Page) {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('race-results-timing-outbox');
@@ -21,12 +30,15 @@ function queuedDevices(page: Page) {
       request.onsuccess = () => resolve(request.result);
     });
     try {
-      const rows = await new Promise<Array<{ payload: { deviceId?: string } }>>((resolve, reject) => {
+      const rows = await new Promise<Array<{ kind: string; payload: { deviceId?: string; kind?: string } }>>((resolve, reject) => {
         const request = database.transaction('writes', 'readonly').objectStore('writes').getAll();
         request.onerror = () => reject(request.error);
         request.onsuccess = () => resolve(request.result);
       });
-      return rows.map((row) => row.payload.deviceId);
+      return rows.map((row) => ({
+        deviceId: row.payload.deviceId,
+        reportKind: row.kind === 'device_wave_event' ? row.payload.kind : row.kind,
+      }));
     } finally {
       database.close();
     }
@@ -120,7 +132,10 @@ test('a different phone does not record on the replacement and still syncs its q
   });
   await page.goto('/time/wave-a');
   await expect(page.getByText('This replacement is approved for a different phone.')).toBeVisible();
+  await expect(page.getByText('Crossings already queued here can still sync.')).toBeVisible();
+  await expect(page.getByText(/waiting to sync/)).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Record a crossing' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hold to end wave' })).toHaveCount(0);
   await page.evaluate(async (deviceId) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('race-results-timing-outbox');
@@ -229,5 +244,102 @@ test('a blocked phone id store still opens an existing timing assignment', async
   await page.route('**/rest/v1/crossings?*', (route) => route.abort('connectionreset'));
   await page.goto('/time/wave-a');
   await expect(page.getByRole('region', { name: 'Record a crossing' })).toBeVisible();
+  await expect(page.getByText('This phone is the approved timer for this wave.')).toHaveCount(0);
+  await expect(page.getByText('This replacement is approved for a different phone.')).toHaveCount(0);
+});
+
+test('the wave list marks only the replacement approved for this phone', async ({ page }) => {
+  const phone = '20000000-0000-4000-8000-000000000002';
+  const other = '10000000-0000-4000-8000-000000000001';
+  await signIn(page, 'fixture-official');
+  await page.addInitScript((id) => localStorage.setItem('race-results-device-id', id), phone);
+  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({
+    json: [
+      {
+        race_id: 'wave-a', device_id: phone, event_name: 'Fixture Omnium',
+        wave_name: 'Wave A', active_from_ms: 0, role: 'replacement',
+      },
+      {
+        race_id: 'wave-b', device_id: other, event_name: 'Fixture Omnium',
+        wave_name: 'Wave B', active_from_ms: 0, role: 'replacement',
+      },
+      {
+        race_id: 'wave-c', device_id: phone, event_name: 'Fixture Omnium',
+        wave_name: 'Wave C', active_from_ms: 0, role: 'primary',
+      },
+    ],
+  }));
+  await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: Date.now() }));
+  await page.goto('/time');
+  const thisPhone = page.getByRole('link', { name: 'Fixture Omnium · Wave A · This phone', exact: true });
+  await expect(thisPhone).toHaveAttribute('href', '/time/wave-a');
+  await expect(page.getByRole('link', { name: /This phone/ })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Fixture Omnium · Wave B', exact: true })).toHaveAttribute('href', '/time/wave-b');
+  await expect(page.getByRole('link', { name: 'Fixture Omnium · Wave C', exact: true })).toHaveAttribute('href', '/time/wave-c');
+  await page.evaluate(() => localStorage.removeItem('race-results-device-id'));
+  await expect(page.getByRole('link', { name: 'Fixture Omnium · Wave A', exact: true })).toHaveAttribute('href', '/time/wave-a');
+  await expect(page.getByRole('link', { name: /This phone/ })).toHaveCount(0);
+});
+
+test('the approved replacement can end and reopen its wave @smoke', async ({ page }) => {
+  const phone = '20000000-0000-4000-8000-000000000002';
+  await signIn(page, 'fixture-official');
+  await page.addInitScript((id) => localStorage.setItem('race-results-device-id', id), phone);
+  await stubReplacement(page, phone);
+  await page.route('**/rest/v1/device_wave_events?*', (route) => route.abort('connectionreset'));
+  await page.goto('/time/wave-a');
+  const end = page.getByRole('button', { name: 'Hold to end wave' });
+  await expect(end).toBeEnabled();
+  // A click with no pointer detail ends the wave without the one-second hold.
+  await end.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(page.getByText('Wave ended. Recorded 0 crossings.')).toBeVisible();
+  await expect(page.getByText('Device report waiting to sync.')).toBeVisible();
+  expect(await queuedReportKinds(page)).toEqual(['end']);
+  expect(await queuedDevices(page)).toEqual([phone]);
+  await page.getByRole('button', { name: 'Reopen wave' }).click();
+  await expect(end).toBeEnabled();
+  await expect(page.getByText(/Wave ended/)).toHaveCount(0);
+  expect(await queuedReportKinds(page)).toEqual(['end', 'resume']);
+});
+
+test('an id removed in this tab refuses ending and reopening before the screen updates', async ({ page }) => {
+  const phone = '20000000-0000-4000-8000-000000000002';
+  await signIn(page, 'fixture-official');
+  await page.addInitScript((id) => {
+    localStorage.setItem('race-results-device-id', id);
+    // The browser's own method: a removal through it reaches no listener in this tab.
+    (window as Window & { rawRemove?: Storage['removeItem'] }).rawRemove = Storage.prototype.removeItem;
+  }, phone);
+  await stubReplacement(page, phone);
+  await page.route('**/rest/v1/device_wave_events?*', (route) => route.abort('connectionreset'));
+  await page.goto('/time/wave-a');
+  const end = page.getByRole('button', { name: 'Hold to end wave' });
+  await expect(end).toBeEnabled();
+  await end.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(page.getByRole('button', { name: 'Reopen wave' })).toBeEnabled();
+  await page.evaluate(() => {
+    (window as Window & { rawRemove?: Storage['removeItem'] }).rawRemove!.call(localStorage, 'race-results-device-id');
+  });
+  const reopen = page.getByRole('button', { name: 'Reopen wave' });
+  await expect(reopen).toBeEnabled();
+  await reopen.click();
+  await expect(page.getByText('This replacement is approved for a different phone.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reopen wave' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hold to end wave' })).toHaveCount(0);
+  expect(await queuedReportKinds(page)).toEqual(['end']);
+
+  // The refused reopen left the wave ended, so this phone can reopen it once the id returns.
+  await page.evaluate((id) => localStorage.setItem('race-results-device-id', id), phone);
+  await expect(page.getByRole('button', { name: 'Reopen wave' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Reopen wave' }).click();
+  await expect(end).toBeEnabled();
+  await page.evaluate(() => {
+    (window as Window & { rawRemove?: Storage['removeItem'] }).rawRemove!.call(localStorage, 'race-results-device-id');
+  });
+  await expect(end).toBeEnabled();
+  await end.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(page.getByText('This replacement is approved for a different phone.')).toBeVisible();
+  await expect(page.getByText(/Wave ended/)).toHaveCount(0);
+  expect(await queuedReportKinds(page)).toEqual(['end', 'resume']);
 });
 
