@@ -11,18 +11,24 @@ const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8'
 /**
  * Drops fenced code blocks: ``` or ~~~, closed by the same character repeated at least as often,
  * by the end of the blockquote the fence opened in, or by the end of the file.
- * Fences may sit in blockquotes (> ```) and nested list items, so any indent or > prefix is allowed.
+ * Fences may sit in blockquotes (> ```). Outside a list a fence is indented at most three spaces
+ * (four or more is indented code); inside a list item it may be indented further.
  */
 function withoutFences(text) {
   let fence = null; // { marker, depth }: the opening fence and how many > it sits inside
+  let inList = false;
   return text
-    .split('\n')
+    .split(/\r\n|\r|\n|\u2028|\u2029/)
     .filter((line) => {
-      const [, quotes, marker, rest] = line.match(/^((?:\s*>)*)\s*(`{3,}|~{3,})?(.*)$/);
+      const [, quotes, indent, marker, rest] = line.match(/^((?:[ \t]*>)*)([ \t]*)(`{3,}|~{3,})?([\s\S]*)$/);
       const depth = quotes.split('>').length - 1;
       if (fence && depth < fence.depth) fence = null;
       if (!fence) {
-        if (marker && !(marker[0] === '`' && rest.includes('`'))) fence = { marker, depth };
+        const content = indent + (marker ?? '') + rest;
+        if (/^[ \t]*([-*+]|\d+[.)])([ \t]|$)/.test(content)) inList = true;
+        else if (content.trim() && !indent) inList = false;
+        const fenceIndentOk = inList || indent.replace(/\t/g, '    ').length <= 3;
+        if (marker && fenceIndentOk && !(marker[0] === '`' && rest.includes('`'))) fence = { marker, depth };
         return !fence;
       }
       if (marker && marker[0] === fence.marker[0] && marker.length >= fence.marker.length && !rest.trim()) fence = null;
