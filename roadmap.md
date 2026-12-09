@@ -16,6 +16,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
 | Event staff assignment storage | Implemented | [Assignment migration and tests](docs/data-model.md#event-staff-assignments) |
 | Append-only crossing history | Implemented | [Crossing migration and test](docs/data-model.md#crossing-history) |
+| Basic promoter event and field setup | Implemented | [Setup browser test](tests/e2e/promoter-event-setup.spec.ts) |
 | Timing MVP (Phase 1) | Planned | |
 | Device finish evidence | Implemented | [Evidence migration and tests](docs/data-model.md#device-finish-evidence) |
 | Device finish report queuing | Implemented | [Browser outbox tests](tests/e2e/timing-outbox.spec.ts) |
@@ -79,7 +80,7 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 ## Phase 1: Timing MVP
 
 - **Goal:** privately time selected Berkeley Omnium waves alongside OnTheDay. [First-release scope](product.md#scope-of-the-first-release).
-- **Work (P0):** scaffold the app and CI, build the race data model and results engine, then follow the console gate. Build offline timing, sign-in and privacy controls, rider import, manual rulings and the frozen-results comparison. Rehearse before the Omnium.
+- **Work (P0):** scaffold the app and CI, build the race data model and results engine, then follow the console gate. Build basic promoter event setup, offline timing, sign-in and privacy controls, rider import, manual rulings and the frozen-results comparison. Rehearse before the Omnium.
 - **Exit gate:** verify the Omnium shadow run against the [approved comparison criteria](docs/designs/club-mvp-shadow-mode.md#success-criteria). OnTheDay remains official.
 
 ## Phase 1.5: Series and federation exports

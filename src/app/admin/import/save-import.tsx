@@ -31,6 +31,10 @@ export function SaveImport({ client, session, entries, onSaving }: {
       if (request.signal.aborted) return;
       setListFailed(Boolean(error));
       setEvents(data ?? null);
+      const requested = new URLSearchParams(window.location.search).get('event');
+      if (requested && data?.some((event: ImportEvent) => event.event_id === requested)) {
+        setEventId((selected) => selected || requested);
+      }
     })();
     return () => request.abort();
   }, [client, token, attempt]);

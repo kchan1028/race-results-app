@@ -21,7 +21,7 @@ Design for the worst moment first: a bunch sprint of 10+ riders in about 3 secon
 | Event and series index | `/`, `/events/[year]`, `/series/[id]` | Everyone | Any | 1.5 |
 | Public live results | `/e/[eventSlug]/[raceSlug]?cat=` | Riders, spectators | Phone | 1.5 (MVP: no results view; staff compare in the diff report on the race wrap-up page) |
 | Start lists (screen + print) | `/e/[eventSlug]/start-list` | Promoter, riders | Any + paper | 1.5 |
-| Event setup wizard | `/admin/events/new`, `/admin/events/[id]` | Promoter | Laptop | 1.5 (MVP: events come from a SQL seed file; no form) |
+| Event setup wizard | `/admin/events/new`, `/admin/events/[id]` | Promoter | Laptop | 1 (basic event and field setup); 1.5 (full wizard) |
 | Rider import | `/admin/events/[id]/import` | Promoter | Laptop | MVP |
 | Timing console | `/time/[raceId]` | Timer | Phone/tablet | MVP |
 | Lap counter (crits) | `/time/[raceId]/laps` | Timer, official | Tablet | 1.5 (MVP: manual result entry after finish) |
@@ -103,6 +103,8 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 - After sign-off: status becomes Official, results lock; edits require "Reopen" with a reason (audited).
 
 ## Event setup wizard (promoter, target under 30 minutes)
+
+The Phase 1 [event setup screen](../src/app/admin/events/new/page.tsx) covers event details and start waves with categories. Promoters can enter fields by hand or load a field CSV, then save and open rider import. The full wizard below is Planned for Phase 1.5.
 
 1. Event: name, date, venue, timezone, discipline.
 2. Races and categories: start from a template (e.g. "Standard crit day"), then edit waves, start times, laps, categories per wave.

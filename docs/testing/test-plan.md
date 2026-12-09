@@ -84,6 +84,8 @@ The [phone pairing tests](../../tests/e2e/phone-pairing-screen.spec.ts) check th
 
 The [handoff SQL tests](../../supabase/tests/approve_timing_device_handoff.sql) check official-only approval, the scoring window switch, retries, late reports from the old device, and the freeze boundary.
 
+The [event creation tests](../../supabase/tests/create_organized_event.sql) check organization access, rollback on an invalid field, timezone conversion, retry, and availability in rider import.
+
 The [official results SQL tests](../../supabase/tests/official_result_loads.sql) require a pre-import snapshot and check bib matching, duplicate rejection, and removal of fields outside the comparison.
 
 The schema tests start a disposable Postgres 17 container without network access or a host database connection. A [local fixture](../../supabase/tests/fixtures/schema-bootstrap.sql) supplies the API roles, Auth account primary key and synthetic signed-in account lookup before the migrations run. The tests check bib rules, database references, append-only history, retry IDs and API-role grants.
