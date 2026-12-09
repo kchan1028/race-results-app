@@ -8,8 +8,25 @@ import { dirname, join, normalize } from 'node:path';
 const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 // -z: unquoted paths, so names with non-ASCII or special characters are read as written.
 
+/** Drops fenced code blocks: ``` or ~~~, closed by the same character repeated at least as often (or the end of the file). */
+function withoutFences(text) {
+  let fence = null;
+  return text
+    .split('\n')
+    .filter((line) => {
+      const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+      if (!fence) {
+        if (marker && !(marker[0] === '`' && line.slice(line.indexOf(marker) + marker.length).includes('`'))) fence = marker;
+        return !fence;
+      }
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length && !line.slice(line.indexOf(marker) + marker.length).trim()) fence = null;
+      return false;
+    })
+    .join('\n');
+}
+
 /** Code blocks and inline code can hold link-like text that is not a link. */
-const withoutCode = (text) => text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
+const withoutCode = (text) => withoutFences(text).replace(/`[^`\n]*`/g, '');
 
 /** GitHub's heading anchor: lower case, links reduced to their text, punctuation dropped (underscores and hyphens kept), spaces to hyphens. */
 function slug(heading) {
@@ -27,8 +44,7 @@ const anchorCache = new Map();
 function anchorsOf(path) {
   if (!anchorCache.has(path)) {
     const anchors = new Set();
-    const seen = new Map();
-    const text = readFileSync(path, 'utf8').replace(/```[\s\S]*?```/g, '');
+    const text = withoutFences(readFileSync(path, 'utf8'));
     // ATX headings (# Title) and Setext headings (Title underlined with === or ---), in document order.
     const headings = [];
     const lines = text.split('\n');
@@ -40,11 +56,18 @@ function anchorsOf(path) {
         headings.push(prev.trim());
       }
     });
+    // Repeated headings get -1, -2 and so on, skipping any anchor already taken (as GitHub does):
+    // Overview, Overview-1, Overview gives overview, overview-1, overview-2.
+    const counts = new Map();
     for (const heading of headings) {
-      const s = slug(heading);
-      const n = seen.get(s) ?? 0;
-      seen.set(s, n + 1);
-      anchors.add(n === 0 ? s : `${s}-${n}`);
+      const base = slug(heading);
+      let anchor = base;
+      while (anchors.has(anchor)) {
+        const n = (counts.get(base) ?? 0) + 1;
+        counts.set(base, n);
+        anchor = `${base}-${n}`;
+      }
+      anchors.add(anchor);
     }
     for (const [, id] of text.matchAll(/<a\s+(?:name|id)="([^"]+)"/g)) anchors.add(id);
     anchorCache.set(path, anchors);
@@ -67,7 +90,8 @@ for (const file of files) {
   for (const link of targets) {
     if (/^(https?:|mailto:|tel:)/.test(link)) continue;
     const hash = link.indexOf('#');
-    const path = hash === -1 ? link : link.slice(0, hash);
+    // A query string (file.md?plain=1) is not part of the file name.
+    const path = (hash === -1 ? link : link.slice(0, hash)).replace(/\?.*$/, '');
     const rawFragment = hash === -1 ? '' : link.slice(hash + 1);
     // Compare the decoded fragment with heading slugs, so #caf%C3%A9 matches a heading named Café.
     let fragment = rawFragment;
