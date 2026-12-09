@@ -53,6 +53,8 @@ test('an official approves the id shown on the replacement phone @smoke', async 
   await approve.click();
   await expect(page.getByRole('status')).toHaveText(/Couldn’t confirm the approval/);
   await expect(page.getByLabel('Wave')).toBeDisabled();
+  // The approval may have gone through, so the old phone is not shown as current.
+  await expect(page.getByText(`Current phone ${currentPhone}`)).toHaveCount(0);
   await page.getByRole('button', { name: 'Retry approval' }).click();
   await expect(page.getByRole('status')).toHaveText(/Replacement phone approved/);
   const expected = {

@@ -167,7 +167,7 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
     <div className={`stack ${styles.controls}`}>
       <label htmlFor="handoff-wave">Wave</label>
       <select id="handoff-wave" value={selected} disabled={!!pending}
-        aria-describedby={wave && listCurrent ? 'current-phone' : undefined}
+        aria-describedby={wave && listCurrent && !pending ? 'current-phone' : undefined}
         onChange={(event) => { setSelected(event.target.value); setStatus(''); }}
       >
         <option value="" disabled>Select a wave</option>
@@ -177,8 +177,8 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
           </option>
         ))}
       </select>
-      {/* Until the list reloads after an approval, the listed phone is no longer current. */}
-      {wave && listCurrent && (
+      {/* After an approval, or while one has no answer, the listed phone may no longer be current. */}
+      {wave && listCurrent && !pending && (
         <p id="current-phone" className="hint">
           Current phone {wave.device_id}. The old phone can still sync crossings it already queued.
         </p>
