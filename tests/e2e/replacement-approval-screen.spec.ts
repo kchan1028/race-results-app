@@ -150,6 +150,8 @@ test('a stalled approval can be retried with the same phones', async ({ page }) 
   await page.getByLabel('Replacement phone id').fill(replacement);
   await page.getByRole('button', { name: 'Approve replacement' }).click();
   await expect(page.getByRole('button', { name: 'Approving…' })).toBeDisabled();
+  // Advance the clock only once the stub holds the first request, so the timeout aborts that one.
+  await expect.poll(() => Boolean(hung)).toBe(true);
   await page.clock.fastForward(8_000);
   await expect(page.getByRole('button', { name: 'Retry approval' })).toBeEnabled();
   await hung?.abort('timedout').catch(() => {});
