@@ -80,7 +80,7 @@ Reserve full local suite runs for phase completion, predeployment, or an explici
 
 The race-confirmation SQL tests also verify that the private freeze query selects the latest input versions for the assigned official and withholds them from timer-only accounts.
 
-The [phone pairing tests](../../tests/e2e/phone-pairing-screen.spec.ts) check that the phone id needs sign-in, appears only after this browser reads it back, is shared by two tabs (with and without Web Locks) and stays hidden until both claims finish, that Copy reads the saved id again and copies nothing once it is removed, that removing or clearing site data clears the screen, and that a blocked store explains the failure.
+The [phone pairing tests](../../tests/e2e/phone-pairing-screen.spec.ts) check that the phone id needs sign-in, appears only after this browser reads it back, is shared by two tabs, that a browser without Web Locks gets no id and is told why, that Copy reads the saved id again and copies nothing once it is removed, that removing or clearing site data clears the screen, and that a blocked store explains the failure.
 
 The [handoff SQL tests](../../supabase/tests/approve_timing_device_handoff.sql) check official-only approval, the scoring window switch, retries, late reports from the old device, and the freeze boundary.
 

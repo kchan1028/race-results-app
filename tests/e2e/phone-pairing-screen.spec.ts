@@ -51,10 +51,6 @@ test('copy stays disabled until a phone id is saved', async ({ page }) => {
 test('a phone id that cannot be read back is not shown for approval', async ({ page }) => {
   await signIn(page, 'fixture-official');
   await page.addInitScript(() => {
-    Object.defineProperty(Navigator.prototype, 'locks', {
-      configurable: true,
-      get() { return undefined; },
-    });
     const read = Storage.prototype.getItem;
     Storage.prototype.getItem = function (key) {
       if (key === 'race-results-device-id') return null;
@@ -68,59 +64,19 @@ test('a phone id that cannot be read back is not shown for approval', async ({ p
   await expect(page.getByRole('status')).toHaveText('This browser couldn’t save a phone id. Allow site data and reload.');
 });
 
-test('two tabs share one phone id without web locks', async ({ page }) => {
+test('a browser without Web Locks gets no phone id', async ({ page }) => {
   await signIn(page, 'fixture-official');
-  const other = await page.context().newPage();
-  await signIn(other, 'fixture-official');
-  const hideLocks = () => {
+  await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'locks', {
       configurable: true,
       get() { return undefined; },
     });
-    const timers = window as unknown as {
-      setTimeout: (fn: TimerHandler, ms?: number, ...args: unknown[]) => number;
-    };
-    const original = timers.setTimeout.bind(window);
-    const holder = window as Window & { __heldClaims?: Array<() => void> };
-    timers.setTimeout = (fn, ms, ...args) => {
-      if (ms === 50 && typeof fn === 'function') {
-        const held = holder.__heldClaims ?? [];
-        held.push(() => { original(fn, 0); });
-        holder.__heldClaims = held;
-        return 0;
-      }
-      return original(fn, ms, ...args);
-    };
-  };
-  await page.addInitScript(hideLocks);
-  await other.addInitScript(hideLocks);
-  await Promise.all([page.goto('/time/pair'), other.goto('/time/pair')]);
-  const pending = () => page.evaluate(() => {
-    const holder = window as Window & { __heldClaims?: Array<() => void> };
-    const shown = document.querySelector('#phone-id')?.textContent ?? '';
-    const stored = localStorage.getItem('race-results-device-id') ?? '';
-    return `${navigator.locks === undefined ? 'nolocks' : 'locks'}:${holder.__heldClaims?.length ?? 0}:${stored.length}:${shown}`;
   });
-  await expect.poll(pending).toBe('nolocks:1:36:');
+  await page.goto('/time/pair');
+  await expect(page.getByRole('status')).toHaveText('This browser can’t keep a phone id. Update it, or use another phone.');
   await expect(page.locator('#phone-id')).toHaveText('');
-  await expect(other.locator('#phone-id')).toHaveText('');
   await expect(page.getByRole('button', { name: 'Copy phone id' })).toBeDisabled();
-  await expect(other.getByRole('button', { name: 'Copy phone id' })).toBeDisabled();
-  const releaseClaims = () => {
-    const holder = window as Window & { __heldClaims?: Array<() => void> };
-    (holder.__heldClaims ?? []).splice(0).forEach((release) => release());
-  };
-  await page.evaluate(releaseClaims);
-  await other.evaluate(releaseClaims);
-  const shown = page.locator('#phone-id');
-  await expect.poll(async () => {
-    const first = (await shown.innerText()).trim();
-    const second = (await other.locator('#phone-id').innerText()).trim();
-    return first.length === 36 && first === second ? first : '';
-  }).not.toBe('');
-  const phoneId = (await shown.innerText()).trim();
-  expect(await page.evaluate(() => localStorage.getItem('race-results-device-id'))).toBe(phoneId);
-  expect(await other.evaluate(() => localStorage.getItem('race-results-device-id'))).toBe(phoneId);
+  expect(await page.evaluate(() => localStorage.getItem('race-results-device-id'))).toBeNull();
 });
 
 test('two tabs keep one phone id, and a blocked store explains the failure', async ({ page }) => {
@@ -136,10 +92,6 @@ test('two tabs keep one phone id, and a blocked store explains the failure', asy
   const blocked = await blockedContext.newPage();
   await signIn(blocked, 'fixture-official');
   await blocked.addInitScript(() => {
-    Object.defineProperty(Navigator.prototype, 'locks', {
-      configurable: true,
-      get() { return undefined; },
-    });
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
       if (key === 'race-results-device-id') throw new DOMException('quota', 'QuotaExceededError');

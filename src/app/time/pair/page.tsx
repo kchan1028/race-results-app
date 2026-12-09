@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { claimPhoneDeviceId, isDeviceId, savedPhoneDeviceId } from '../../../client/phone-device';
+import { claimPhoneDeviceId, isDeviceId, PhoneIdUnsupportedError, savedPhoneDeviceId } from '../../../client/phone-device';
 import { browserSupabase } from '../../../client/supabase';
 import styles from './pair.module.css';
 
@@ -26,10 +26,13 @@ export default function PairPage() {
     void claimPhoneDeviceId().then(() => {
       if (!active) return;
       claimed = true;
-      // A second tab may have replaced the id while this claim was settling.
+      // Show what this browser actually stored, read back after the claim.
       setDeviceId(savedPhoneDeviceId() ?? '');
-    }).catch(() => {
-      if (active) setStatus('This browser couldn’t save a phone id. Allow site data and reload.');
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setStatus(error instanceof PhoneIdUnsupportedError
+        ? 'This browser can’t keep a phone id. Update it, or use another phone.'
+        : 'This browser couldn’t save a phone id. Allow site data and reload.');
     });
     const onStorage = (event: StorageEvent) => {
       // The claim's own write publishes a storage event before the tabs agree.

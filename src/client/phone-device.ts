@@ -1,7 +1,5 @@
 const storageKey = 'race-results-device-id';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Long enough for a second tab's write to land before either tab shows an id.
-const claimSettleMs = 50;
 let sameTabWrites = false;
 
 export function isDeviceId(value: string): boolean {
@@ -56,22 +54,13 @@ function createPhoneDeviceId(): string {
   return stored;
 }
 
-// Without a lock, both tabs can write before either reads. Wait, then return the
-// id that is still stored so neither tab shows a value the other tab replaced.
-// A tab that finds an id waits too: another tab's claim may still replace it.
-async function claimWithoutLock(): Promise<string> {
-  if (!savedPhoneDeviceId()) localStorage.setItem(storageKey, crypto.randomUUID());
-  await new Promise((resolve) => window.setTimeout(resolve, claimSettleMs));
-  const stored = savedPhoneDeviceId();
-  if (!stored) throw new Error('Phone id was not stored');
-  return stored;
-}
+export class PhoneIdUnsupportedError extends Error {}
 
-// One id per browser. A lock stops two tabs from saving different ids on the first open.
-// The function is async so a storage failure rejects on browsers without Web Locks too.
+// One id per browser. The lock stops two tabs from saving different ids on the
+// first open. Local storage alone cannot check-and-write atomically, so a browser
+// without Web Locks (all current browsers have them) gets no id rather than one
+// another tab could later overwrite after an official approved it.
 export async function claimPhoneDeviceId(): Promise<string> {
-  if (typeof navigator !== 'undefined' && navigator.locks) {
-    return navigator.locks.request('race-results-device-id', createPhoneDeviceId);
-  }
-  return claimWithoutLock();
+  if (typeof navigator === 'undefined' || !navigator.locks) throw new PhoneIdUnsupportedError();
+  return navigator.locks.request('race-results-device-id', createPhoneDeviceId);
 }
