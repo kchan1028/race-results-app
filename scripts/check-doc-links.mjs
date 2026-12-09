@@ -9,29 +9,36 @@ const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8'
 // -z: unquoted paths, so names with non-ASCII or special characters are read as written.
 
 /**
- * Drops fenced code blocks: ``` or ~~~, closed by the same character repeated at least as often,
- * by the end of the blockquote the fence opened in, or by the end of the file.
- * Fences may sit in blockquotes (> ```). Outside a list a fence is indented at most three spaces
- * (four or more is indented code); inside a list item it may be indented further.
+ * Drops fenced code blocks (``` or ~~~), following CommonMark closely enough for documentation:
+ * - a fence closes on the same character repeated at least as often, or when its container ends:
+ *   the blockquote it opened in, or the list item (a line indented less than the item's content);
+ * - a fence may follow > markers and list markers, as in "> ```" or "- ```text";
+ * - outside a list, a marker indented four or more spaces is indented code, not a fence.
  */
 function withoutFences(text) {
-  let fence = null; // { marker, depth }: the opening fence and how many > it sits inside
-  let inList = false;
+  const width = (s) => s.replace(/\t/g, '    ').length;
+  let fence = null; // { marker, depth: > count, minIndent: indent a line needs to stay inside }
+  let itemColumn = -1; // content column of the latest list item, or -1 outside a list
   return text
     .split(/\r\n|\r|\n|\u2028|\u2029/)
     .filter((line) => {
-      const [, quotes, indent, marker, rest] = line.match(/^((?:[ \t]*>)*)([ \t]*)(`{3,}|~{3,})?([\s\S]*)$/);
+      const [, quotes, body] = line.match(/^((?:[ \t]*>)*)([\s\S]*)$/);
       const depth = quotes.split('>').length - 1;
-      if (fence && depth < fence.depth) fence = null;
-      if (!fence) {
-        const content = indent + (marker ?? '') + rest;
-        if (/^[ \t]*([-*+]|\d+[.)])([ \t]|$)/.test(content)) inList = true;
-        else if (content.trim() && !indent) inList = false;
-        const fenceIndentOk = inList || indent.replace(/\t/g, '    ').length <= 3;
-        if (marker && fenceIndentOk && !(marker[0] === '`' && rest.includes('`'))) fence = { marker, depth };
-        return !fence;
+      const lead = width(body.match(/^[ \t]*/)[0]);
+      if (fence && (depth < fence.depth || (body.trim() && lead < fence.minIndent))) fence = null;
+      if (fence) {
+        const close = body.match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/)?.[1];
+        if (close && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = null;
+        return false;
       }
-      if (marker && marker[0] === fence.marker[0] && marker.length >= fence.marker.length && !rest.trim()) fence = null;
+      const item = body.match(/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/)?.[0];
+      if (item) itemColumn = width(item);
+      else if (body.trim() && lead === 0) itemColumn = -1;
+      const open = body.slice(item?.length ?? 0).match(/^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/);
+      if (!open || (open[2][0] === '`' && open[3].includes('`'))) return true;
+      const column = width((item ?? '') + open[1]);
+      if (itemColumn < 0 && column > 3) return true;
+      fence = { marker: open[2], depth, minIndent: itemColumn < 0 ? 0 : Math.min(itemColumn, column) };
       return false;
     })
     .join('\n');
