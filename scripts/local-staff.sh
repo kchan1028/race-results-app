@@ -99,7 +99,8 @@ where bound.timer_id is distinct from :'staff' \gset
 \endif
 SQL
 
-db_port=$(value DB_URL | sed -n 's/.*@127\.0\.0\.1:\([0-9]*\)\/.*/\1/p')
+db_port=$(value DB_URL | sed -n 's/.*@[^:/@]*:\([0-9][0-9]*\)\/.*/\1/p')
+[[ -n $db_port ]] || { echo "Couldn't read the local database port from supabase status." >&2; exit 1; }
 cat <<EOF
 
 Put these lines in .env.local (local stack only), then run: npm run build && npm start

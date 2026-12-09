@@ -35,11 +35,14 @@ if [[ $(docker network inspect -f "{{index .Options \"$binding\"}}" "$network") 
   echo "Docker network $network does not bind to 127.0.0.1. Remove it (docker network rm $network) and run this again." >&2
   exit 1
 fi
-supabase start --network-id "$network" "$@"
+started=0
+supabase start --network-id "$network" "$@" || started=$?
 
-# A stack that was already running keeps its old bindings: check what is actually published.
-if ! loopback_only; then
+# A stack that was already running keeps its old bindings, and a failed start can leave
+# containers up: check what is actually published either way.
+if docker ps -q --filter 'label=com.supabase.cli.project=race-results-app' | grep -q . && ! loopback_only; then
   supabase stop >/dev/null
   echo "The stack was stopped. Run this script again." >&2
   exit 1
 fi
+exit "$started"
