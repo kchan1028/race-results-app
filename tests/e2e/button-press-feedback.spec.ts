@@ -1,4 +1,5 @@
 // @covers src/app/globals.css
+// @covers src/app/time/end-wave-control.module.css
 // Shared button press feedback, and hover tints only on a real pointer.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -17,6 +18,7 @@ type Paint = {
   boxShadow: string;
   pressedShadow: string;
   background: string;
+  color: string;
   animationName: string;
   transitionDuration: string;
   x: number;
@@ -39,6 +41,7 @@ async function paint(locator: Locator): Promise<Paint> {
       boxShadow: style.boxShadow,
       pressedShadow,
       background: style.backgroundColor,
+      color: style.color,
       animationName: style.animationName,
       transitionDuration: style.transitionDuration,
       x: rect.x,
@@ -232,17 +235,85 @@ test('a keypad key darkens in place, a disabled key does not, and the digit stil
   expect((await paint(other)).background).toBe('rgba(0, 0, 0, 0)');
 });
 
-test('the white end-wave control keeps dark text on a light fill when hovered', async ({ page }) => {
+test('the white end-wave control keeps dark text on a light fill when hovered @smoke', async ({ page }) => {
   await openWave(page);
   const end = page.getByRole('button', { name: 'Hold to end wave' });
   await expect(end).toBeEnabled();
+  const surface = await tokenColor(page, '--color-surface');
+  const pageBg = await tokenColor(page, '--color-bg');
+  const text = await tokenColor(page, '--color-text');
+  const accentStrong = await tokenColor(page, '--color-accent-strong');
+  expect((await paint(end)).background).toBe(surface);
   await end.hover();
   const hovered = await end.evaluate((button) => {
     const style = getComputedStyle(button);
     return { background: style.backgroundColor, color: style.color };
   });
   expect(hovered.background).toBe('rgb(247, 248, 245)');
+  expect(hovered.background).toBe(pageBg);
+  expect(hovered.background).not.toBe(accentStrong);
   expect(hovered.color).toBe('rgb(23, 37, 34)');
+  expect(hovered.color).toBe(text);
+  await page.mouse.move(0, 0);
+  const resting = await paint(end);
+  expect(resting.background).toBe(surface);
+  expect(resting.color).toBe(text);
+});
+
+test('the white reopen control keeps dark text on a light fill when hovered', async ({ page }) => {
+  await openWave(page);
+  const end = page.getByRole('button', { name: 'Hold to end wave' });
+  await expect(end).toBeEnabled();
+  await end.dispatchEvent('click', { detail: 0 });
+  const reopen = page.getByRole('button', { name: 'Reopen wave' });
+  await expect(reopen).toBeEnabled();
+  const surface = await tokenColor(page, '--color-surface');
+  const pageBg = await tokenColor(page, '--color-bg');
+  const text = await tokenColor(page, '--color-text');
+  const accentStrong = await tokenColor(page, '--color-accent-strong');
+  expect((await paint(reopen)).background).toBe(surface);
+  await reopen.hover();
+  const hovered = await paint(reopen);
+  expect(hovered.background).toBe(pageBg);
+  expect(hovered.background).not.toBe(accentStrong);
+  expect(hovered.color).toBe(text);
+  await page.mouse.move(0, 0);
+  const resting = await paint(reopen);
+  expect(resting.background).toBe(surface);
+  expect(resting.color).toBe(text);
+});
+
+test('a disabled end-wave control keeps its white fill when hovered', async ({ page }) => {
+  await page.addInitScript(() => {
+    const nativeOpen = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (name: string, version?: number) => {
+      if (name !== 'race-results-timing-outbox') return nativeOpen(name, version);
+      const request = { error: new DOMException('The timing database is unavailable', 'UnknownError') } as IDBOpenDBRequest;
+      Object.defineProperty(request, 'onerror', {
+        configurable: true,
+        set(handler: ((this: IDBOpenDBRequest, event: Event) => void) | null) {
+          queueMicrotask(() => handler?.call(request, new Event('error')));
+        },
+      });
+      return request;
+    };
+  });
+  await openWave(page);
+  const end = page.getByRole('button', { name: 'Hold to end wave' });
+  await expect(end).toBeDisabled();
+  const surface = await tokenColor(page, '--color-surface');
+  const pageBg = await tokenColor(page, '--color-bg');
+  const text = await tokenColor(page, '--color-text');
+  const accentStrong = await tokenColor(page, '--color-accent-strong');
+  const before = await paint(end);
+  expect(before.background).toBe(surface);
+  expect(before.color).toBe(text);
+  await end.hover();
+  const hovered = await paint(end);
+  expect(hovered.background).toBe(surface);
+  expect(hovered.background).not.toBe(pageBg);
+  expect(hovered.background).not.toBe(accentStrong);
+  expect(hovered.color).toBe(text);
 });
 
 test.describe('touch screen', () => {
@@ -276,5 +347,19 @@ test.describe('touch screen', () => {
     expect(afterTap.background).toBe('rgba(0, 0, 0, 0)');
     expect(afterTap.filter).toBe('none');
     expect(afterTap.boxShadow).toBe('none');
+
+    const end = timing.getByRole('button', { name: 'Hold to end wave' });
+    await expect(end).toBeEnabled();
+    const surface = await tokenColor(timing, '--color-surface');
+    const pageBg = await tokenColor(timing, '--color-bg');
+    const accentStrong = await tokenColor(timing, '--color-accent-strong');
+    const text = await tokenColor(timing, '--color-text');
+    expect((await paint(end)).background).toBe(surface);
+    await end.hover();
+    const hoveredEnd = await paint(end);
+    expect(hoveredEnd.background).toBe(surface);
+    expect(hoveredEnd.background).not.toBe(pageBg);
+    expect(hoveredEnd.background).not.toBe(accentStrong);
+    expect(hoveredEnd.color).toBe(text);
   });
 });
