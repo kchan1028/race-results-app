@@ -33,6 +33,7 @@ test('copy reads the saved phone id again before writing it', async ({ page }) =
   await expect(shown).toHaveText(before);
   await copy.click();
   await expect(shown).toHaveText(stored);
+  await expect(page.getByRole('status')).toHaveText('Phone id copied. Give it to the official.');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(stored);
 
   await page.evaluate(async () => { await navigator.clipboard.writeText('sentinel'); });
@@ -133,19 +134,11 @@ test('removing the saved phone id clears the pairing screen', async ({ page }) =
   const copy = page.getByRole('button', { name: 'Copy phone id' });
   await page.evaluate(() => {
     localStorage.removeItem('race-results-device-id');
-    window.dispatchEvent(new StorageEvent('storage', {
-      key: 'race-results-device-id',
-      newValue: null,
-    }));
   });
   await expect(shown).toHaveText('');
   await expect(copy).toBeDisabled();
   await page.evaluate((id) => {
     localStorage.setItem('race-results-device-id', id);
-    window.dispatchEvent(new StorageEvent('storage', {
-      key: 'race-results-device-id',
-      newValue: id,
-    }));
   }, deviceId);
   await expect(shown).toHaveText(deviceId);
   await page.evaluate(() => {
@@ -153,7 +146,6 @@ test('removing the saved phone id clears the pairing screen', async ({ page }) =
     const auth = localStorage.getItem(authKey);
     localStorage.clear();
     if (auth) localStorage.setItem(authKey, auth);
-    window.dispatchEvent(new StorageEvent('storage', { key: null }));
   });
   await expect(shown).toHaveText('');
   await expect(copy).toBeDisabled();
