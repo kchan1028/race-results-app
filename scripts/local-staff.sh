@@ -23,6 +23,7 @@ scripts/local-stack-start.sh --check \
   || { echo "Restart it with: supabase stop && scripts/local-stack-start.sh" >&2; exit 1; }
 
 # Send the service key only to this project's own API gateway, at the address it actually publishes.
+# The --check above also confirmed Docker runs on this machine, so its 127.0.0.1 is ours.
 gateway=$(docker port supabase_kong_race-results-app 8000/tcp 2>/dev/null | head -1)
 if [[ -z $gateway || $api != "http://$gateway" ]]; then
   echo "Refusing: $api is not this project's local API gateway (${gateway:-not running})." >&2

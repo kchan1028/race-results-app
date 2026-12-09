@@ -10,15 +10,20 @@ cd "$(dirname "$0")/.."
 
 # Every host address any project container publishes must be exactly 127.0.0.1.
 loopback_only() {
-  local containers addresses
+  local containers addresses endpoint
+  # Docker's 127.0.0.1 is this machine's only when Docker runs here (a local socket, not a remote context).
+  endpoint=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null)}
+  if [[ $endpoint != unix://* ]]; then
+    echo "Docker is not running on this machine (${endpoint:-unknown endpoint})." >&2
+    return 1
+  fi
   containers=$(docker ps -q --filter 'label=com.supabase.cli.project=race-results-app') || return 1
   [[ -n $containers ]] || { echo "The local stack isn't running." >&2; return 1; }
   # shellcheck disable=SC2086
   addresses=$(docker inspect -f '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{.HostIp}}{{"\n"}}{{end}}{{end}}' $containers) || return 1
   addresses=$(printf '%s\n' "$addresses" | grep -v '^$' || true)
   # The API gateway must be this stack's and must publish something, or the API port may belong to someone else.
-  if [[ -z $addresses ]] || ! docker ps -q --filter 'label=com.supabase.cli.project=race-results-app' \
-      --filter 'name=supabase_kong_race-results-app' | grep -q .; then
+  if [[ -z $addresses ]] || [[ -z $(docker port supabase_kong_race-results-app 8000/tcp 2>/dev/null) ]]; then
     echo "The local stack's API isn't running." >&2
     return 1
   fi
@@ -43,7 +48,8 @@ if [[ $(docker network inspect -f "{{index .Options \"$binding\"}}" "$network") 
   exit 1
 fi
 started=0
-supabase start --network-id "$network" "$@" || started=$?
+# No extra arguments: nothing may override the loopback network or the project.
+supabase start --network-id "$network" || started=$?
 
 # A stack that was already running keeps its old bindings, and a failed start can leave
 # containers up: check what is actually published either way.
