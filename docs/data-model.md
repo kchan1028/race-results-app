@@ -116,6 +116,8 @@ The [placement migration](../supabase/migrations/20261204132000_official_video_p
 
 The [measured bib correction function](../supabase/migrations/20261205125000_correct_measured_bib.sql) lets an assigned official append a new bib to a measured manual crossing. It keeps the phone’s timestamps and offset. The new version records the official and the video or judge evidence. The device sequence stays on the first capture.
 
+An assigned official can remove a mistaken crossing by appending a deleted version with a reason. A measured crossing that anchors an active placement can be removed after the placement is removed. Original device counts and frozen versions remain available.
+
 ## Entry rulings
 
 The [ruling migration](../supabase/migrations/20261201150000_entry_rulings.sql) stores corrections and lap exceptions in `entry_rulings`. Each ruling belongs to a roster entry, including riders who did not start. Writes are append-only. The results engine will use the latest version per entry.

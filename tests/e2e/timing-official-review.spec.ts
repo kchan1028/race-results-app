@@ -1,3 +1,4 @@
+// @covers supabase/migrations/20261209194000_remove_official_crossing.sql
 // @covers supabase/migrations/20261209183000_record_paper_finish_count.sql
 // @covers src/app/time/**/review/**
 // @covers src/app/globals.css
@@ -1160,4 +1161,36 @@ test('an official records a paper count and live device evidence refreshes @smok
   await page.getByRole('button', { name: 'Save paper count' }).click();
   await expect(page.getByText('Paper count saved for phone 00000000.')).toBeVisible();
   await expect(page.getByText('1 of 1 device reports matched')).toBeVisible();
+});
+
+test('an assigned official removes a crossing from scoring with a reason @smoke', async ({ page }) => {
+  await signIn(page);
+  const wave = 'removal-wave';
+  const unknown = crossing(wave, null, 'unidentified', 2500);
+  let removed = false;
+  let originalRequest: unknown;
+  await page.route('**/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
+    crossings: removed ? [unknown, { ...unknown, version: 2, deleted: true }] : [unknown],
+  })));
+  await page.route('**/rpc/remove_official_crossing', (route) => {
+    const payload = route.request().postDataJSON();
+    expect(payload).toMatchObject({ wave_id: wave, target_crossing: 'unidentified', expected_version: 1, reason: 'Accidental capture' });
+    if (!originalRequest) {
+      originalRequest = payload;
+      return route.abort('connectionreset');
+    }
+    expect(payload).toEqual(originalRequest);
+    removed = true;
+    return route.fulfill({ json: payload.write_id });
+  });
+  await page.goto(`/time/${wave}/review`);
+  await page.getByText('Remove a crossing', { exact: true }).click();
+  await page.getByLabel('Crossing to remove').selectOption('unidentified');
+  await page.getByLabel('Reason for removal').fill('Accidental capture');
+  const submit = page.getByRole('button', { name: 'Remove from scoring' });
+  await submit.click();
+  await expect(page.getByText('Couldn’t confirm removal. Retry with the same details.')).toBeVisible();
+  await submit.click();
+  await expect(page.getByText('Crossing removed from scoring. Its original capture remains in the history.')).toBeVisible();
+  await expect(page.getByText('0 crossings to fix')).toBeVisible();
 });

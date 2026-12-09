@@ -59,6 +59,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Live wave wrap-up evidence query | Implemented | [Database tests](supabase/tests/race_confirmations.sql) |
 | Manual rider rulings on Wave review | Implemented | [Review browser tests](tests/e2e/timing-official-review.spec.ts) and [database policy tests](supabase/tests/record_entry_ruling.sql). |
 | Entry ruling history | Implemented | [Ruling migration and tests](docs/data-model.md#entry-rulings) |
+| Remove a mistaken crossing on Wave review | Implemented | [Removal tests](supabase/tests/remove_official_crossing.sql) |
 | Correct a measured crossing’s bib on Wave review | Implemented | [Browser test](tests/e2e/measured-bib-correction.spec.ts) and [database policy test](supabase/tests/correct_measured_bib.sql) |
 | Official timing review and unmeasured placements | Implemented | [Review browser test](tests/e2e/timing-official-review.spec.ts) |
 | Freeze and reopen criterium and road results | Implemented | [Freeze panel browser test](tests/e2e/official-freeze-panel.spec.ts) |
