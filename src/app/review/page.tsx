@@ -24,7 +24,12 @@ export default function ReviewIndex() {
       {!client ? <p>Wave review isn’t set up on this installation.</p>
         : operator === undefined ? <p role="status">Checking staff sign-in…</p>
         : operator === null ? <p><Link href="/sign-in">Sign in to review a wave</Link></p>
-        : <ReviewWaveList key={operator} client={client} />}
+        : (
+          <>
+            <p><Link href="/review/handoff">Approve a replacement phone</Link></p>
+            <ReviewWaveList key={operator} client={client} />
+          </>
+        )}
     </main>
   );
 }

@@ -36,10 +36,12 @@ test('staff sign-in links to timing and the official can open an assigned review
   await expect(tools.getByRole('link', { name: 'Start a wave' })).toHaveAttribute('href', '/start');
   await expect(tools.getByRole('link', { name: 'Time a wave' })).toHaveAttribute('href', '/time');
   await expect(tools.getByRole('link', { name: 'Show this phone’s id' })).toHaveAttribute('href', '/time/pair');
+  await expect(tools.getByRole('link', { name: 'Approve a replacement phone' })).toHaveAttribute('href', '/review/handoff');
   await tools.getByRole('link', { name: 'Review a wave' }).click();
   await expect(page.getByText('Couldn’t load your review waves.')).toBeVisible();
   available = true;
   await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('link', { name: 'Approve a replacement phone' })).toHaveAttribute('href', '/review/handoff');
   const wave = page.getByRole('link', { name: /Junior criterium.*Fixture Omnium Spring Weekend.*2030-04-07/ });
   await expect(wave).toHaveAttribute('href', `/time/${raceId}/review`);
   expect((await wave.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -57,5 +59,6 @@ test('the official wave index requires staff sign-in before loading any assignme
   });
   await page.goto('/review');
   await expect(page.getByRole('link', { name: 'Sign in to review a wave' })).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByRole('link', { name: 'Approve a replacement phone' })).toHaveCount(0);
   expect(requests).toBe(0);
 });
