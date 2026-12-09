@@ -13,21 +13,29 @@ const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8'
 // blockquotes and list items, and ``` inside raw HTML blocks (hence html: true), which opens no fence.
 const markdown = new MarkdownIt({ html: true });
 
-/** Parses Markdown: the text with fenced and indented code blocks blanked out (line count kept), and the heading texts in order. */
+/**
+ * Parses Markdown into: the text with code blocks and raw HTML blocks blanked out (line count kept),
+ * since GitHub renders no Markdown links inside them; the heading texts in order; and the ids of
+ * <a name="..."> or <a id="..."> anchors written in HTML.
+ */
 function parse(source) {
   const lines = source.split(/\r\n|\r|\n/);
   const tokens = markdown.parse(source, {});
   const headings = [];
+  const htmlIds = [];
+  const readIds = (html) => htmlIds.push(...[...html.matchAll(/<a\s+(?:name|id)="([^"]+)"/g)].map((m) => m[1]));
   tokens.forEach((token, i) => {
-    if ((token.type === 'fence' || token.type === 'code_block') && token.map) {
+    if (['fence', 'code_block', 'html_block'].includes(token.type) && token.map) {
       for (let line = token.map[0]; line < token.map[1]; line++) lines[line] = '';
     }
+    if (token.type === 'html_block') readIds(token.content);
+    if (token.type === 'inline') token.children.filter((c) => c.type === 'html_inline').forEach((c) => readIds(c.content));
     if (token.type === 'heading_open') headings.push(tokens[i + 1].content);
   });
-  return { text: lines.join('\n'), headings };
+  return { text: lines.join('\n'), headings, htmlIds };
 }
 
-/** Code blocks and inline code can hold link-like text that is not a link. */
+/** Code, inline code and raw HTML can hold link-like text that is not a Markdown link. */
 const withoutCode = (text) => parse(text).text.replace(/`[^`\n]*`/g, '');
 
 /** GitHub's heading anchor: lower case, links reduced to their text, punctuation dropped (underscores and hyphens kept), spaces to hyphens. */
@@ -46,7 +54,7 @@ const anchorCache = new Map();
 function anchorsOf(path) {
   if (!anchorCache.has(path)) {
     const anchors = new Set();
-    const { text, headings } = parse(readFileSync(path, 'utf8'));
+    const { headings, htmlIds } = parse(readFileSync(path, 'utf8'));
     // Repeated headings get -1, -2 and so on, skipping any anchor already taken (as GitHub does):
     // Overview, Overview-1, Overview gives overview, overview-1, overview-2.
     const counts = new Map();
@@ -60,7 +68,7 @@ function anchorsOf(path) {
       }
       anchors.add(anchor);
     }
-    for (const [, id] of text.matchAll(/<a\s+(?:name|id)="([^"]+)"/g)) anchors.add(id);
+    for (const id of htmlIds) anchors.add(id);
     anchorCache.set(path, anchors);
   }
   return anchorCache.get(path);

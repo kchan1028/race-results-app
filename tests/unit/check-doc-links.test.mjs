@@ -31,6 +31,11 @@ test('repeated headings take the next free anchor, as GitHub numbers them', () =
   assert.deepEqual(brokenLinks({ 'a.md': doc }), ['#overview-3']);
 });
 
+test('HTML anchors in blocks and in text are link targets', () => {
+  const doc = '<a name="block"></a>\n\nText <a id="inline"></a> here.\n\n[a](#block) [b](#inline) [c](#none)\n';
+  assert.deepEqual(brokenLinks({ 'a.md': doc }), ['#none']);
+});
+
 test('a query string is not part of the file name', () => {
   const doc = '[a](b.md?plain=1) [b](b.md?plain=1#intro) [c](missing.md?x=1)\n';
   assert.deepEqual(brokenLinks({ 'a.md': doc, 'b.md': '# Intro\n' }), ['missing.md?x=1']);
@@ -69,6 +74,7 @@ test('a ``` or ~~~ inside a raw HTML block opens no fence', () => {
     '<div>', '```', '</div>', '',
     '<details>', '<summary>More</summary>', '', '[y](after-details.md)', '',
     '<pre>~~~</pre>', '[y](after-pre.md)', '',
+    '<pre>', '```', '[x](in-pre.md)', '```', '</pre>', '',
     '> <pre>', '', '~~~', '[x](fenced-after-quoted-html.md)', '~~~',
   ].join('\n');
   assert.deepEqual(brokenLinks({ 'a.md': doc }), ['after-details.md', 'after-pre.md']);
