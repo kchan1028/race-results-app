@@ -1,0 +1,12 @@
+.deviceId {
+  margin: 0;
+  max-width: none;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
+  line-height: 1.4;
+}
+
+.actions button {
+  min-block-size: var(--target-console);
+}
