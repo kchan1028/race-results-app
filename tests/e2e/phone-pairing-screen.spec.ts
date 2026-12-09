@@ -209,41 +209,31 @@ test('signing out while the claim waits for the lock saves no phone id', async (
 test('an account change cancels a queued phone id claim before the lock opens', async ({ page }) => {
   await signIn(page, 'fixture-official');
   await page.addInitScript(() => {
-    void navigator.locks.request('race-results-device-id', () => new Promise<void>((resolve) => {
-      (window as Window & { releaseLock?: () => void }).releaseLock = resolve;
-    }));
+    const win = window as Window & { releaseLock?: () => void; claimSignals?: (AbortSignal | undefined)[] };
+    // Hold the lock so the page's claims queue, then record each claim's signal.
+    void navigator.locks.request('race-results-device-id', () => new Promise<void>((resolve) => { win.releaseLock = resolve; }));
+    const request = navigator.locks.request.bind(navigator.locks) as (...args: unknown[]) => Promise<unknown>;
+    win.claimSignals = [];
+    (navigator.locks as unknown as { request: (...args: unknown[]) => Promise<unknown> }).request = (...args: unknown[]) => {
+      const options = args.length > 2 ? args[1] as { signal?: AbortSignal } : undefined;
+      win.claimSignals!.push(options?.signal);
+      return request(...args);
+    };
   });
   await page.goto('/time/pair');
   const copy = page.getByRole('button', { name: 'Copy phone id' });
   await expect(copy).toBeDisabled();
-  await expect.poll(() => page.evaluate(() => Boolean((window as Window & { releaseLock?: () => void }).releaseLock))).toBe(true);
-
-  await page.evaluate(() => {
-    const name = 'sb-127-auth-token';
-    const watcher = new BroadcastChannel(name);
-    // This listener is registered after the auth client, so the claim abort has
-    // already run. Opening the lock on the next turn must not let the old claim save.
-    watcher.addEventListener('message', () => {
-      (window as Window & { releaseLock?: () => void }).releaseLock?.();
-      setTimeout(() => {
-        (window as Window & { savedAtRelease?: string | null }).savedAtRelease = localStorage.getItem('race-results-device-id');
-      }, 0);
-    });
-    const sender = new BroadcastChannel(name);
-    sender.postMessage({
-      event: 'SIGNED_IN',
-      session: {
-        access_token: 'fixture-access-token',
-        refresh_token: 'fixture-refresh-token',
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        user: { id: 'other-official', aud: 'authenticated', email: 'other@example.test' },
-      },
-    });
-    sender.close();
+  const signals = () => page.evaluate(() => {
+    const win = window as Window & { claimSignals?: (AbortSignal | undefined)[] };
+    return (win.claimSignals ?? []).map((signal) => signal?.aborted ?? null);
   });
+  await expect.poll(signals).toEqual([false]);
 
-  // The cancelled claim must not have written. The account now signed in claims after that.
-  await expect.poll(() => page.evaluate(() => (window as Window & { savedAtRelease?: string | null }).savedAtRelease)).toBeNull();
+  await broadcastAccount(page, 'other-official');
+  // The first account's claim was cancelled while still queued; only the new account's claim waits.
+  await expect.poll(signals).toEqual([true, false]);
+
+  await page.evaluate(() => (window as Window & { releaseLock?: () => void }).releaseLock?.());
   const shown = page.locator('#phone-id');
   await expect(shown).toHaveText(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
   await expect(copy).toBeEnabled();
