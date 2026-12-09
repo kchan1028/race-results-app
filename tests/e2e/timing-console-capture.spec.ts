@@ -447,6 +447,129 @@ test('on a short screen the status scrolls with the page instead of covering the
   expect(await page.evaluate(() => document.documentElement.style.scrollPaddingTop)).toBe('');
 });
 
+/** Holds the timing outbox open so the status can show "Opening timing queue…" before the count. */
+async function holdTimingQueue(page: Page) {
+  await page.addInitScript(() => {
+    const realOpen = IDBFactory.prototype.open;
+    const starts: Array<() => void> = [];
+    let released = false;
+    (window as unknown as { __releaseTimingQueue?: () => void }).__releaseTimingQueue = () => {
+      released = true;
+      for (const start of starts) start();
+      starts.length = 0;
+    };
+    IDBFactory.prototype.open = function (this: IDBFactory, name: string, version?: number) {
+      if (released || name !== 'race-results-timing-outbox') return realOpen.call(this, name, version);
+      let opened: IDBOpenDBRequest | undefined;
+      const handlers: Record<'onupgradeneeded' | 'onsuccess' | 'onerror', ((event: Event) => void) | null> = {
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+      };
+      const proxy = {} as IDBOpenDBRequest;
+      (['onupgradeneeded', 'onsuccess', 'onerror'] as const).forEach((key) => {
+        Object.defineProperty(proxy, key, {
+          configurable: true,
+          enumerable: true,
+          get: () => handlers[key],
+          set: (fn: ((event: Event) => void) | null) => {
+            handlers[key] = fn;
+            if (!opened) return;
+            if (key === 'onupgradeneeded') opened.onupgradeneeded = fn as IDBOpenDBRequest['onupgradeneeded'];
+            else if (key === 'onsuccess') opened.onsuccess = fn;
+            else opened.onerror = fn;
+          },
+        });
+      });
+      Object.defineProperty(proxy, 'result', { get: () => opened?.result });
+      Object.defineProperty(proxy, 'transaction', { get: () => opened?.transaction ?? null });
+      Object.defineProperty(proxy, 'error', { get: () => opened?.error ?? null });
+      starts.push(() => {
+        opened = realOpen.call(indexedDB, name, version);
+        opened.onupgradeneeded = handlers.onupgradeneeded as IDBOpenDBRequest['onupgradeneeded'];
+        opened.onsuccess = handlers.onsuccess;
+        opened.onerror = handlers.onerror;
+      });
+      return proxy;
+    };
+  });
+}
+
+test('the waiting count sits in the pinned status and stays in view after a capture @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+  const status = page.getByRole('heading', { level: 1, name: 'Junior wave' }).locator('xpath=ancestor::header');
+  await expect(status.getByText('0 waiting to sync')).toBeVisible();
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await expect(capture.getByText(/waiting to sync/)).toHaveCount(0);
+
+  await capture.getByRole('textbox', { name: 'Bib number' }).fill('15');
+  await capture.getByRole('button', { name: 'Record bib' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Bib 15 saved on this device.');
+  await expect(status.getByText('1 waiting to sync')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo last crossing' }).scrollIntoViewIfNeeded();
+  await expect(status.getByText('1 waiting to sync')).toBeInViewport();
+});
+
+test('the status bar says the queue is opening until the waiting count replaces it @smoke', async ({ page }) => {
+  await holdTimingQueue(page);
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  await page.goto('/time/fixture-wave');
+
+  const status = page.getByRole('heading', { level: 1, name: 'Junior wave' }).locator('xpath=ancestor::header');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await expect(status.getByText('Opening timing queue…')).toBeVisible();
+  await expect(capture.getByText('Opening timing queue…')).toHaveCount(0);
+  await expect(capture.getByText(/waiting to sync/)).toHaveCount(0);
+
+  await page.evaluate(() => {
+    (window as unknown as { __releaseTimingQueue: () => void }).__releaseTimingQueue();
+  });
+  await expect(status.getByText('0 waiting to sync')).toBeVisible();
+  await expect(status.getByText('Opening timing queue…')).toHaveCount(0);
+  await expect(capture.getByText(/waiting to sync|Opening timing queue/)).toHaveCount(0);
+});
+
+test('undo and a cleared sync update the waiting count in the status bar', async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], Date.now());
+  const attempts: string[] = [];
+  await page.route('**/rest/v1/crossings?*', async (route) => {
+    attempts.push(route.request().postDataJSON().client_id);
+    // Coming back online sends the first queued write and pauses. Retry then sends both.
+    if (attempts.length === 1) await route.abort('connectionreset');
+    else await route.fulfill({ status: 201 });
+  });
+  await page.goto('/time/fixture-wave');
+
+  const status = page.getByRole('heading', { level: 1, name: 'Junior wave' }).locator('xpath=ancestor::header');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  await expect(status.getByText('0 waiting to sync')).toBeVisible();
+  await context.setOffline(true);
+  await capture.getByRole('textbox', { name: 'Bib number' }).fill('15');
+  await capture.getByRole('button', { name: 'Record bib' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Bib 15 saved on this device.');
+  await expect(status.getByText('1 waiting to sync')).toBeVisible();
+
+  await capture.getByRole('button', { name: 'Undo last crossing' }).click();
+  await expect(capture.getByRole('status')).toHaveText('Undo saved on this device.');
+  await expect(status.getByText('2 waiting to sync')).toBeVisible();
+  await expect(capture.getByText(/waiting to sync/)).toHaveCount(0);
+
+  await context.setOffline(false);
+  const retry = page.getByRole('button', { name: 'Retry sync' });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(status.getByText('0 waiting to sync')).toBeVisible();
+  await expect(capture.getByText(/waiting to sync/)).toHaveCount(0);
+  await capture.getByRole('button', { name: 'Undo last crossing' }).scrollIntoViewIfNeeded();
+  await expect(status.getByText('0 waiting to sync')).toBeInViewport();
+});
+
 test('a capture before the device window starts stays out of the queue', async ({ page }) => {
   await signInTimer(page);
   await stubTiming(page, [{ ...juniorWave, active_from_ms: 9_000_000_000_000 }], Date.now());
