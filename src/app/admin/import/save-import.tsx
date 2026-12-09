@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { ImportedEntry } from '../../../shared/import/registrations';
 import styles from './save-import.module.css';
-import { StatusIcon } from './status-icon';
+import { StatusIcon } from '../../status-icon';
 
 type ImportEvent = { event_id: string; event_name: string; event_date: string };
 type ImportCounts = { added: number; updated: number; unchanged: number };

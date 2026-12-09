@@ -10,6 +10,7 @@ import { CaptureForm } from './capture-form';
 import { EndWaveControl } from './end-wave-control';
 import { WaveClock } from './wave-clock';
 import styles from './timing-console.module.css';
+import { StatusIcon } from '../status-icon';
 import { clearTimingContext, primeTimingShell, readTimingContext, writeTimingContext } from './timing-offline';
 
 type TimingAssignment = {
@@ -210,16 +211,16 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
                   offsetMs={timing.offsetMs}
                 />
                 <p data-tone={offsetDrift ? 'attention' : undefined}>
-                  {offsetDrift && <WarningIcon />}
+                  {offsetDrift && <StatusIcon done={false} className={styles.icon} />}
                   Clock offset {timing.offsetMs} ms{offsetDrift ? '. Check the device clock.' : ''}
                 </p>
               </div>
               {syncStatus?.status === 'offline' && (
-                <p className={styles.alert} role="status"><WarningIcon />Offline. Captures stay on this device.</p>
+                <p className={styles.alert} role="status"><StatusIcon done={false} className={styles.icon} />Offline. Captures stay on this device.</p>
               )}
               {(syncStatus?.status === 'blocked' || syncStatus?.status === 'failed') && (
                 <p className={styles.alert}>
-                  <WarningIcon />Timing sync paused.{' '}
+                  <StatusIcon done={false} className={styles.icon} />Timing sync paused.{' '}
                   <button type="button" onClick={() => void sync.current?.flush()}>Retry sync</button>
                 </p>
               )}
@@ -255,15 +256,6 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
           </ul>
         )}
     </main>
-  );
-}
-
-function WarningIcon() {
-  return (
-    <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M10 3.5 2.8 16h14.4L10 3.5Z" />
-      <path d="M10 8.5v3.5M10 14.3v.2" />
-    </svg>
   );
 }
 

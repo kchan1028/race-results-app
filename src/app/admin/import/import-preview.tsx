@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import { browserSupabase } from '../../../client/supabase';
 import { previewRegistrations, type ImportedEntry, type ImportProblem } from '../../../shared/import/registrations';
 import { SaveImport } from './save-import';
-import { StatusIcon } from './status-icon';
+import { StatusIcon } from '../../status-icon';
 
 type Preview = { fileName: string; entries: ImportedEntry[]; problems: ImportProblem[] };
 
