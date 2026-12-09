@@ -74,7 +74,10 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
       if (!active) return;
       window.clearTimeout(timeout);
       if (!error && Array.isArray(data)) {
-        setWaves(data as OpenHandoff[]);
+        const listed = data as OpenHandoff[];
+        setWaves(listed);
+        // A wave that froze or closed since the last list is no longer selectable.
+        setSelected((current) => listed.some((item) => item.race_id === current) ? current : '');
         setListNote('');
         setListCurrent(true);
         return;
