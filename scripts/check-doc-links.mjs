@@ -15,6 +15,7 @@ const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8'
  *   the blockquote it opened in, or the list item (a line indented less than the item's content);
  * - a fence may follow > markers and list markers, as in "> ```", "- ```text" or "- > ```";
  * - a marker indented four or more spaces past its container's content is indented code, not a fence.
+ * An HTML comment block (<!-- to -->) is plain text, so a ``` inside it opens nothing.
  * Dropped lines become blank lines, so text either side of a block cannot join into a Setext heading.
  */
 function withoutFences(text) {
@@ -28,8 +29,8 @@ function withoutFences(text) {
     return [depth, rest];
   };
   let fence = null; // { marker, depth: > count, minIndent: indent a line needs to stay inside }
-  let itemColumn = -1; // content column of the latest list item, or -1 outside a list
-  let itemDepth = 0; // how many > that list item sits inside
+  let inComment = false; // inside an HTML comment block, where ``` is plain text
+  const items = []; // open list items, outermost first: { column: content column, depth: > count }
   return text
     .split(/\r\n|\r|\n|\u2028|\u2029/)
     .map((line) => {
@@ -44,13 +45,24 @@ function withoutFences(text) {
         }
         fence = null; // its blockquote or list item ended; read this line afresh
       }
+      if (inComment) {
+        inComment = !line.includes('-->');
+        return line;
+      }
       const [depth, body] = unquote(line);
       const lead = leadOf(body);
       const item = body.match(/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/)?.[0];
-      if (item) [itemColumn, itemDepth] = [width(item), depth];
-      else if (body.trim() && (depth !== itemDepth || lead < itemColumn)) itemColumn = -1;
+      // A non-blank line closes the items it is not inside: another > depth, or indented less than their content.
+      if (body.trim()) while (items.length && (items.at(-1).depth !== depth || lead < items.at(-1).column)) items.pop();
+      if (item) items.push({ column: width(item), depth });
+      const itemColumn = items.at(-1)?.column ?? -1;
       // A blockquote can open inside a list item, as in "- > ```"; such a fence ends only with its blockquote.
       const [inner, rest] = item ? unquote(body.slice(item.length)) : [0, body];
+      const comment = rest.match(/^[ \t]{0,3}<!--([\s\S]*)$/);
+      if (comment) {
+        inComment = !comment[1].includes('-->');
+        return line;
+      }
       const open = rest.match(/^([ \t]*)(`{3,}|~{3,})([\s\S]*)$/);
       if (!open || (open[2][0] === '`' && open[3].includes('`'))) return line;
       const column = inner ? width(open[1]) : width((item ?? '') + open[1]);

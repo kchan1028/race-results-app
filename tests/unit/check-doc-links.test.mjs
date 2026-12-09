@@ -49,6 +49,15 @@ test('links inside code fences are skipped, and links after them are checked', (
   assert.deepEqual(brokenLinks({ 'a.md': doc }), ['after-list-fence.md', 'after-real-closer.md']);
 });
 
+test('a fence inside a parent list item after a nested item is still a fence', () => {
+  const doc = ['100. Parent', '     - Child', '', '     ```', '     [x](in-parent.md)', '     ```', '[y](after.md)'].join('\n');
+  assert.deepEqual(brokenLinks({ 'a.md': doc }), ['after.md']);
+});
+
+test('backticks inside an HTML comment open no fence', () => {
+  assert.deepEqual(brokenLinks({ 'a.md': '<!--\n```\n-->\n\n[y](after-comment.md)\n' }), ['after-comment.md']);
+});
+
 test('a fence ends with the blockquote or list item it opened in', () => {
   const doc = [
     '> ```', '> [x](in-quote.md)', '', '[y](after-quote.md)',
