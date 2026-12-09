@@ -128,11 +128,10 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
         if (httpStatus >= 400 && httpStatus < 500) {
           setPending(undefined);
           setStatus(approvalFailure(error.code ?? ''));
-          if (error.code === '55000') {
-            // The listed current phone (or the wave itself) is out of date: reload before another approval.
-            setListCurrent(false);
-            setAttempt((value) => value + 1);
-          }
+          // An earlier attempt with no answer may have gone through, or the phone may
+          // have changed: reload the list before showing a current phone or approving again.
+          setListCurrent(false);
+          setAttempt((value) => value + 1);
           return;
         }
         throw error;
