@@ -6,6 +6,7 @@ import { browserSupabase } from '../../../../client/supabase';
 import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
 import styles from './wave-review.module.css';
+import { StatusIcon } from '../../../status-icon';
 import { FreezePanel } from './freeze-panel';
 import { BibCorrectionForm } from './bib-correction-form';
 import { EntryRulingsPanel } from './entry-rulings-panel';
@@ -40,11 +41,7 @@ function WrapUpCheck({ done, advisory = false, children }: { done: boolean; advi
   const state = done ? 'done' : advisory ? 'check' : 'todo';
   return (
     <li className={styles.check} data-state={state}>
-      <svg className={styles.checkIcon} viewBox="0 0 20 20" aria-hidden="true">
-        {done
-          ? <path d="M5 10.5l3.2 3.2L15 6.8" />
-          : <path d="M10 5.5v5.5M10 14.2v.3" />}
-      </svg>
+      <StatusIcon done={done} className={styles.checkIcon} />
       <span>{children}</span>{' '}
       <span className={styles.checkState}>{{ done: 'Done', check: 'Check', todo: 'To do' }[state]}</span>
     </li>
