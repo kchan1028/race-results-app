@@ -40,6 +40,8 @@ Only an official assigned to the event can record a finish placement through the
 
 The review index lists event names, dates and waves only for events assigned to the signed-in official. The official wave review query returns live timing and roster bibs only to officials assigned to the event. A timer’s unresolved sprint correction must come from the assigned device, keep the measured crossing time and reach the server before the first freeze. Retrying a correction the server already accepted still acknowledges the saved row. A timer Undo appends a deletion for their own recent manual capture on the assigned device. The server rejects new Undo writes after the first freeze.
 
+Only an official assigned to the event can save a paper count for a registered timing phone. The report records the official’s account and stays in the append-only history.
+
 Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table.
 
 Official result loads retain the fields used by the private comparison. The browser reads the CSV locally and sends only scoring fields from the confirmed preview. The stored rows exclude personal fields from the source data and API roles have no access to the table. The comparison route checks the staff session and limits access to officials assigned to the wave’s event.
