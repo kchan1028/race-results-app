@@ -62,9 +62,10 @@ test('backticks inside an HTML comment open no fence', () => {
 test('a fence ends with the blockquote or list item it opened in', () => {
   const doc = [
     '> ```', '> [x](in-quote.md)', '', '[y](after-quote.md)',
+    '', '- > ~~~', '  > [x](in-item-quote.md)', '>', '> [y](after-item-quote.md)',
     '', '- Item', '', '  ```', '  [x](in-item.md)', '', '[y](after-item.md)',
   ].join('\n');
-  assert.deepEqual(brokenLinks({ 'a.md': doc }), ['after-quote.md', 'after-item.md']);
+  assert.deepEqual(brokenLinks({ 'a.md': doc }), ['after-quote.md', 'after-item-quote.md', 'after-item.md']);
 });
 
 test('a marker indented four spaces past its container is indented code, not a fence', () => {

@@ -28,7 +28,9 @@ function withoutFences(text) {
     for (let m; depth < max && (m = rest.match(/^[ \t]{0,3}>[ \t]?/)); depth++) rest = rest.slice(m[0].length);
     return [depth, rest];
   };
-  let fence = null; // { marker, depth: > count, minIndent: indent a line needs to stay inside }
+  // The open fence: { marker, outer: > count before any list marker, inner: > count after it,
+  // itemIndent: content column of the list item holding those inner >, minIndent: indent a line needs to stay inside }
+  let fence = null;
   let inComment = false; // inside an HTML comment block, where ``` is plain text
   const items = []; // open list items, outermost first: { column: content column, depth: > count }
   return text
@@ -36,9 +38,16 @@ function withoutFences(text) {
     .map((line) => {
       if (fence) {
         // Only the fence's own > markers are container; anything after them, > included, is code.
-        const [depth, body] = unquote(line, fence.depth);
+        let [depth, body] = unquote(line, fence.outer);
+        let inside = depth === fence.outer;
+        if (inside && fence.inner) {
+          // A blockquote opened inside a list item ("- > ```") keeps its > indented to the item's content.
+          inside = leadOf(body) >= fence.itemIndent;
+          if (inside) [depth, body] = unquote(body.trimStart(), fence.inner);
+          inside &&= depth === fence.inner;
+        }
         const lead = leadOf(body);
-        if (depth === fence.depth && !(body.trim() && lead < fence.minIndent)) {
+        if (inside && !(body.trim() && lead < fence.minIndent)) {
           const close = body.match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/)?.[1];
           if (close && lead - fence.minIndent <= 3 && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = null;
           return '';
@@ -73,7 +82,7 @@ function withoutFences(text) {
       // Four or more spaces past the container's content column is indented code, not a fence.
       const base = !inner && itemColumn >= 0 && column >= itemColumn ? itemColumn : 0;
       if (column - base > 3) return line;
-      fence = { marker: open[2], depth: depth + inner, minIndent: base };
+      fence = { marker: open[2], outer: depth, inner, itemIndent: inner ? width(item) : 0, minIndent: base };
       return '';
     })
     .join('\n');
