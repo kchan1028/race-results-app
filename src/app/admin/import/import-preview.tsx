@@ -89,7 +89,7 @@ export function ImportPreview() {
           {/* Outside the scrolling box, so the hint stays readable on a phone while the table scrolls. */}
           <p className="hint" id="preview-rows-hint">Rows match the spreadsheet; row 1 is the header.</p>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Start list preview (scrolls sideways on small screens)">
-            <table aria-describedby="preview-rows-hint">
+            <table aria-label="Start list" aria-describedby="preview-rows-hint">
               <thead>
                 <tr>
                   <th scope="col">Row</th>

@@ -478,7 +478,7 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   // The hint sits outside the sideways-scrolling table, so it is never cut off.
   const hint = page.getByText('Rows match the spreadsheet; row 1 is the header.');
   await expect(hint).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('table')).toHaveAccessibleDescription('Rows match the spreadsheet; row 1 is the header.');
+  await expect(page.getByRole('table', { name: 'Start list' })).toHaveAccessibleDescription('Rows match the spreadsheet; row 1 is the header.');
 
   await choose(page, 'clean.csv', [
     'First Name,Last Name,Category Entered,Bib',
