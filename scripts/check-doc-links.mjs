@@ -58,7 +58,6 @@ function anchorsOf(path) {
     // Repeated headings get -1, -2 and so on, skipping any anchor already taken (as GitHub does):
     // Overview, Overview-1, Overview gives overview, overview-1, overview-2.
     const counts = new Map();
-    const aliases = [];
     for (const heading of headings) {
       // A heading spread over several lines (Setext) is read with its line breaks as spaces.
       const base = slug(heading.replace(/\s*\n\s*/g, ' '));
@@ -69,10 +68,8 @@ function anchorsOf(path) {
         anchor = `${base}-${n}`;
       }
       anchors.add(anchor);
-      // GitHub does not document whether it drops such a line break instead, so that form is accepted too.
-      if (heading.includes('\n')) aliases.push(slug(heading));
     }
-    for (const id of [...aliases, ...htmlIds]) anchors.add(id);
+    for (const id of htmlIds) anchors.add(id);
     anchorCache.set(path, anchors);
   }
   return anchorCache.get(path);

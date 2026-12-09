@@ -38,7 +38,7 @@ test('HTML anchors in blocks and in text are link targets', () => {
 
 test('a heading over several lines takes its line breaks as spaces', () => {
   const doc = 'Race\nResults\n=======\n\n[a](#race-results) [b](#raceresults) [c](#race)\n';
-  assert.deepEqual(brokenLinks({ 'a.md': doc }), ['#race']);
+  assert.deepEqual(brokenLinks({ 'a.md': doc }), ['#raceresults', '#race']);
 });
 
 test('a query string is not part of the file name', () => {
