@@ -290,7 +290,7 @@ test('a road wave shows device evidence, fix counts and ignores crossings that d
   await expect(page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem')).toHaveText([
     'Gun time: Missing To do',
     '2 crossings to fix To do',
-    '1 of 6 device reports matched To do',
+    '1 of 6 device reports matched Check',
   ]);
   await expect(page.getByText('Lap confirmation')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Finish evidence by device' }).getByRole('listitem')).toHaveText([
@@ -809,7 +809,7 @@ test('a close pair counts as crossings to fix and the choices show time after th
     'Gun time: Recorded Done',
     '2 crossings to fix To do',
     'Lap confirmation: stale To do',
-    '0 of 0 device reports matched To do',
+    '0 of 0 device reports matched Check',
   ]);
   await expect(page.getByRole('list', { name: 'Finish evidence by device' }).getByRole('listitem')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText(['Bib 101']);
