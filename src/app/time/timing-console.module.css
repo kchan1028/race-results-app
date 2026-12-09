@@ -1,0 +1,72 @@
+/* Pinned wave status: name, event, wave time and clock offset stay in view while the timer
+   scrolls the crossing list. The page background and a hairline rule keep it a strip, not a card. */
+.status {
+  margin-inline: calc(-1 * var(--space-4));
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-bottom: 1px solid var(--color-rule, #d5dbd8);
+  background: var(--color-bg);
+  font-variant-numeric: tabular-nums;
+}
+
+.status h1 {
+  margin: 0;
+}
+
+.status p {
+  margin: 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.event {
+  color: var(--color-muted);
+}
+
+/* Pin only when the screen is tall enough that the strip cannot crowd out the keypad, such as
+   a phone held upright. On a short or zoomed view it scrolls with the page like any other content. */
+@media (min-height: 560px) {
+  .status {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+/* A drifting device clock, offline or a paused sync: amber words with an icon, never colour alone. */
+.facts [data-tone='attention'],
+.alert {
+  color: var(--color-attention, #7a4100);
+  font-weight: 600;
+}
+
+.status .alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.icon {
+  inline-size: 1.1em;
+  block-size: 1.1em;
+  margin-inline-end: 0.3em;
+  vertical-align: -0.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* In an alert line the flex gap already spaces the icon. */
+.status .alert .icon {
+  margin-inline-end: 0;
+}
