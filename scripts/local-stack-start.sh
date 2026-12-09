@@ -10,13 +10,19 @@ cd "$(dirname "$0")/.."
 
 # Every host address any project container publishes must be exactly 127.0.0.1.
 # Docker's 127.0.0.1 is this machine's only when Docker runs here (a local socket, not a remote context).
+# Rather than reproduce Docker's precedence rules, every candidate must be a local socket:
+# DOCKER_HOST and DOCKER_CONTEXT when set (their precedence differs between Docker versions),
+# and the context Docker would use.
 local_docker() {
   local endpoint
-  endpoint=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null)}
-  if [[ $endpoint != unix://* ]]; then
-    echo "Docker is not running on this machine (${endpoint:-unknown endpoint})." >&2
-    return 1
-  fi
+  for endpoint in ${DOCKER_HOST:+"$DOCKER_HOST"} \
+      ${DOCKER_CONTEXT:+"$(docker context inspect "$DOCKER_CONTEXT" -f '{{.Endpoints.docker.Host}}' 2>/dev/null)"} \
+      "$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null)"; do
+    if [[ $endpoint != unix://* ]]; then
+      echo "Docker is not running on this machine (${endpoint:-unknown endpoint})." >&2
+      return 1
+    fi
+  done
 }
 
 loopback_only() {
