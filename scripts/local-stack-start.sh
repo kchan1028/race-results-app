@@ -23,6 +23,15 @@ local_docker() {
       return 1
     fi
   done
+  # On a Linux host, Engine before 28.0 let hosts on the same network route to ports published
+  # to 127.0.0.1 (its firewall rules). Docker Desktop on macOS publishes through its VM's proxy.
+  [[ $(uname -s) == Linux ]] || return 0
+  local version
+  version=$(docker version -f '{{.Server.Version}}' 2>/dev/null)
+  if [[ ! $version =~ ^([0-9]+)\. ]] || (( BASH_REMATCH[1] < 28 )); then
+    echo "Docker Engine ${version:-unknown} is too old: 28.0 or later keeps 127.0.0.1 ports private. Update Docker." >&2
+    return 1
+  fi
 }
 
 loopback_only() {
