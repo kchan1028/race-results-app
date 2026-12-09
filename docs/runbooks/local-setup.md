@@ -53,6 +53,17 @@ A row includes `bib` and `status`. Where available, send `place`, `laps_down`, `
 
 With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.
 
+## Run the whole app locally
+
+The app can run end to end on one machine against a local Supabase stack, with real Supabase sign-in, the migrations and the [synthetic seed](../../supabase/seed.sql). Nothing is deployed. You need Docker and the Supabase CLI.
+
+1. Run `supabase start`. The first start downloads the Supabase images. This project uses ports 55420 to 55429, so it can run beside another project's local stack on the default ports. The stack applies every migration and loads the seed.
+2. Run `scripts/local-staff.sh you@example.test` with any email. It creates that sign-in account and makes it timer, official, organizer and starter on every local event, and organizer of every organization. It also registers a timing device on each wave and binds it to that account. It refuses to run against anything but a local stack, and running it again changes nothing.
+3. Copy the three lines it prints into an untracked `.env.local`, then run `npm run build && npm start`.
+4. Sign in at `/sign-in` with that email. The 6-digit code arrives in the local inbox the script prints (Mailpit, `http://127.0.0.1:55424`), not in a real mailbox.
+
+From there the timing console, Start a wave, Review a wave, rider import and event setup all use the local database. `supabase stop` stops the stack and keeps its data; `supabase db reset` starts again from the migrations and seed. The sign-in email template is in [supabase/templates/magic-link.html](../../supabase/templates/magic-link.html); a hosted project needs the same template (see [Configuration](#configuration)).
+
 ## Common problems
 
 See [troubleshooting.md](troubleshooting.md).

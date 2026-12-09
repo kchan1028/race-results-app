@@ -123,6 +123,7 @@ Open blockers and decisions about priority or delivery, recorded with date, owne
 | Liability for results disputes | 2026-11-30 | project owner | Public launch | Terms of service: promoter and officials own the official result |
 | CV privacy (filming riders) | 2026-11-30 | project owner | Phase 2 | Signage, 30-day video retention, waiver language, no face recognition |
 | Scope creep into registration and payments | 2026-11-30 | project owner | MVP pace | Import from BikeReg; revisit once results are solid |
+| Private deployment: local only for now | 2026-12-09 | project owner | Using the app on phones away from the machine that runs it, and the club rehearsal | The owner chose to run the app only locally for now ([local stack](docs/runbooks/local-setup.md#run-the-whole-app-locally)); no hosted Supabase or Vercel project is created. Revisit before the Omnium rehearsal, when the design asks for a go-ahead for a private deployment by 2027-03-01. |
 | Club workflow and volunteer effort | 2026-11-30 | project owner | Race-day adoption | Collect feedback and measure real effort when a club rehearsal is available |
 
 ## Next actions

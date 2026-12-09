@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Gives one email every staff role on the local stack's events, so the whole app can be used locally.
+# Usage: scripts/local-staff.sh you@example.test   (after `supabase start`)
+# Local only: it reads the running local stack's keys and never touches a hosted project.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+email=${1:?Usage: scripts/local-staff.sh EMAIL}
+if [[ ! $email =~ ^[^@[:space:]\']+@[^@[:space:]\']+$ ]]; then
+  echo "Not an email address: $email" >&2
+  exit 2
+fi
+
+status=$(supabase status -o env 2>/dev/null) || { echo "The local stack isn't running. Run: supabase start" >&2; exit 1; }
+value() { printf '%s\n' "$status" | sed -n "s/^$1=\"\(.*\)\"$/\1/p"; }
+api=$(value API_URL)
+service_key=$(value SERVICE_ROLE_KEY)
+case $api in
+  http://127.0.0.1:*|http://localhost:*) ;;
+  *) echo "Refusing to run against a non-local API: $api" >&2; exit 1 ;;
+esac
+
+# The sign-in page never creates accounts, so make this one confirmed. An existing account is reused.
+curl -sS -o /dev/null -X POST "$api/auth/v1/admin/users" \
+  -H "apikey: $service_key" -H "Authorization: Bearer $service_key" -H 'Content-Type: application/json' \
+  -d "{\"email\": \"$email\", \"email_confirm\": true}"
+
+db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_race-results-app$') || { echo "Local database container not found." >&2; exit 1; }
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -q -U postgres -d postgres -v email="$email" <<'SQL'
+select id as staff from auth.users where email = :'email' \gset
+\if :{?staff}
+\else
+  \echo 'The account was not created.'
+  \quit 1
+\endif
+
+insert into public.organization_organizers (organization_id, user_id)
+select id, :'staff' from public.organizations
+on conflict do nothing;
+
+insert into public.event_staff_assignments (event_id, user_id, role)
+select event.id, :'staff', role
+from public.events as event
+cross join (values ('timer'), ('official'), ('organizer'), ('starter')) as roles (role)
+on conflict do nothing;
+
+-- Each wave needs an active timing device bound to a timer before the console offers it.
+insert into public.race_devices (race_id, device_id, role, active_from_ms)
+select wave.id, gen_random_uuid(), 'primary', 0
+from public.races as wave
+where not exists (select from public.race_devices where race_id = wave.id);
+
+insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
+select device.race_id, device.device_id, wave.event_id, :'staff'
+from public.race_devices as device
+join public.races as wave on wave.id = device.race_id
+where device.active_to_ms is null
+  and not exists (select from public.race_device_timers as bound
+    where bound.race_id = device.race_id and bound.device_id = device.device_id)
+on conflict do nothing;
+
+-- The server freeze path signs in as a login that inherits race_freeze_executor.
+do $$
+begin
+  if not exists (select from pg_roles where rolname = 'race_freeze_local') then
+    create role race_freeze_local login password 'race-freeze-local' in role race_freeze_executor;
+  end if;
+end $$;
+
+select count(*) as events from public.event_staff_assignments where user_id = :'staff' and role = 'timer' \gset
+\echo :email 'is timer, official, organizer and starter on' :events 'local events.'
+SQL
+
+db_port=$(value DB_URL | sed -n 's/.*@127\.0\.0\.1:\([0-9]*\)\/.*/\1/p')
+cat <<EOF
+
+Put these lines in .env.local (local stack only), then run: npm run build && npm start
+NEXT_PUBLIC_SUPABASE_URL=$api
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(value PUBLISHABLE_KEY)
+RACE_FREEZE_DATABASE_URL=postgresql://race_freeze_local:race-freeze-local@127.0.0.1:$db_port/postgres
+Sign-in codes arrive in the local inbox: $(value INBUCKET_URL)
+EOF
