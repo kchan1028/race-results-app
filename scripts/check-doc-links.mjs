@@ -8,13 +8,14 @@ import { dirname, join, normalize } from 'node:path';
 const files = execFileSync('git', ['ls-files', '-z', '*.md'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 // -z: unquoted paths, so names with non-ASCII or special characters are read as written.
 
-/** Drops fenced code blocks: ``` or ~~~, closed by the same character repeated at least as often (or the end of the file). */
+/** Drops fenced code blocks, including those in blockquotes and list items: ``` or ~~~, closed by the same character repeated at least as often (or the end of the file). */
 function withoutFences(text) {
   let fence = null;
   return text
     .split('\n')
     .filter((line) => {
-      const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+      // Fences may sit in blockquotes (> ```) and nested list items, so any indent or > prefix is allowed.
+      const marker = line.match(/^(?:\s*>)*\s*(`{3,}|~{3,})/)?.[1];
       if (!fence) {
         if (marker && !(marker[0] === '`' && line.slice(line.indexOf(marker) + marker.length).includes('`'))) fence = marker;
         return !fence;
