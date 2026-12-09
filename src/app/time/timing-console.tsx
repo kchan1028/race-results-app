@@ -276,12 +276,17 @@ function usePinnedStatusPadding() {
   useEffect(() => {
     if (!header) return;
     const root = document.documentElement;
-    const apply = () => { root.style.scrollPaddingTop = `${header.offsetHeight}px`; };
+    // Only a pinned strip covers content; when it scrolls with the page there is nothing to clear.
+    const apply = () => {
+      root.style.scrollPaddingTop = getComputedStyle(header).position === 'sticky' ? `${header.offsetHeight}px` : '';
+    };
     apply();
     const observer = new ResizeObserver(apply);
     observer.observe(header);
+    window.addEventListener('resize', apply);
     return () => {
       observer.disconnect();
+      window.removeEventListener('resize', apply);
       root.style.scrollPaddingTop = '';
     };
   }, [header]);

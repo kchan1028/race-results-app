@@ -426,6 +426,18 @@ test('a control focused after scrolling is never hidden under the pinned status'
   expect((await end.boundingBox())!.y).toBeGreaterThanOrEqual(statusBottom - 1);
 });
 
+test('on a short screen the status scrolls with the page instead of covering the keypad', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], 0);
+  await page.goto('/time/fixture-wave');
+  const title = page.getByRole('heading', { level: 1, name: 'Junior wave' });
+  await expect(title).toBeVisible();
+  await page.getByRole('button', { name: 'Undo last crossing' }).scrollIntoViewIfNeeded();
+  await expect(title).not.toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.style.scrollPaddingTop)).toBe('');
+});
+
 test('a capture before the device window starts stays out of the queue', async ({ page }) => {
   await signInTimer(page);
   await stubTiming(page, [{ ...juniorWave, active_from_ms: 9_000_000_000_000 }], Date.now());

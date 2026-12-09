@@ -1,9 +1,6 @@
 /* Pinned wave status: name, event, wave time and clock offset stay in view while the timer
    scrolls the crossing list. The page background and a hairline rule keep it a strip, not a card. */
 .status {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   margin-inline: calc(-1 * var(--space-4));
   margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4) var(--space-2);
@@ -30,6 +27,16 @@
 
 .event {
   color: var(--color-muted);
+}
+
+/* Pin only when the screen is tall enough that the strip cannot crowd out the keypad, such as
+   a phone held upright. On a short or zoomed view it scrolls with the page like any other content. */
+@media (min-height: 560px) {
+  .status {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
 }
 
 /* A drifting device clock, offline or a paused sync: amber words with an icon, never colour alone. */
