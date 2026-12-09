@@ -55,6 +55,8 @@ export default function PairPage() {
     return () => {
       pending.abort();
       window.removeEventListener('storage', onStorage);
+      // Sign-out or an account switch: the next claim starts from nothing, even for the same account.
+      setClaim(undefined);
     };
   }, [operator]);
 
@@ -69,11 +71,15 @@ export default function PairPage() {
       return;
     }
     setClaim({ owner, deviceId: saved, status: '' });
+    // The id or the session can change while the clipboard write is pending.
+    // Its result only updates the message, and only for the same account and id.
+    const report = (status: string) => setClaim((current) => (
+      current?.owner === owner && current.deviceId === saved ? { ...current, status } : current));
     try {
       await navigator.clipboard.writeText(saved);
-      setClaim({ owner, deviceId: saved, status: 'Phone id copied. Give it to the official.' });
+      report('Phone id copied. Give it to the official.');
     } catch {
-      setClaim({ owner, deviceId: saved, status: 'Select the phone id and copy it for the official.' });
+      report('Select the phone id and copy it for the official.');
     }
   }
 
