@@ -29,6 +29,9 @@ Approved by the project owner on 2026-11-30 in the design review of the [club MV
 | `--color-accent`, `--color-accent-strong` | `#0b5d4b`, `#084a3c` | Primary buttons and links; hover |
 | `--color-error` | `#a4161a` | Errors, always with the word "Error:" |
 | `--color-focus` | `#1d4ed8` | 3 px focus outline |
+| `--color-rule` | `#d5dbd8` | Hairline rules between list rows (decorative; the text carries meaning) |
+| `--color-done-wash` | `#e3f1ec` | Tint behind a Done status, with accent text (6.7:1) |
+| `--color-attention`, `--color-attention-wash` | `#7a4100`, `#fbefd9` | To do status text and its tint (7.1:1) |
 
 ## Typography
 
@@ -44,5 +47,6 @@ Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). Radius 0.5rem. Touch ta
 
 - **Button:** filled accent for the main action, `.secondary` outline for the rest. Disabled while a request runs, with the label saying what is happening ("Sending…"). A press shows at once as a 10% darker fill (`filter: brightness(0.9)`, which works on any button colour) with an inset shadow (`--shadow-pressed`), so every tap, including keypad keys, visibly registers. It changes no size or position, so the hit area never moves. Hover tints apply only on devices with a real pointer, so they never stick to the last key tapped on a phone. Keyboard entry and status text never animate.
 - **Field:** visible label above, hint below linked with `aria-describedby`. Inputs, selects and text areas share one style. The browser's file button is restyled as an outline button inside a 44 px field.
+- **Checklist row:** a ruled list, not cards. Each row has a drawn icon (check or exclamation mark), the fact in plain words and a status word ("Done" or "To do") at the end of the row. Used for the Wave review wrap-up checks.
 - **Status line:** one `role="status"` line under a form for progress and errors.
 - **Browser surfaces:** text selection, the text caret and native checkboxes and radios take the accent colour.
