@@ -100,6 +100,8 @@ Wireframe: ~/.gstack/projects/kc/kc-docs-fold-spec-sketch-20261130-184047.png (e
 - Who times in shadow mode at the Omnium: a club volunteer, or the owner, while OnTheDay's crew works the official result?
 - What one job would the club want the app to take over, and how much volunteer effort per race would the club decision-maker accept for it? (Asked at step 0; makes the Omnium result actionable.)
 
+> Basic promoter event and field setup moved to Phase 1 on December 9. The full wizard stays in Phase 1.5. See the [product brief](../../product.md#events-p0).
+
 ## Success Criteria
 
 - Determinism: the results engine gives identical output for the same crossings on every run (unit tested).

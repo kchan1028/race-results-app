@@ -153,6 +153,7 @@ export function SignInForm() {
         <div className="stack">
           <p className="status">Signed in as <strong>{step.email}</strong></p>
           <nav aria-label="Staff tools" className={styles.tools}>
+            <Link href="/admin/events/new">Create an event</Link>
             <Link href="/start">Start a wave</Link>
             <Link href="/time">Time a wave</Link>
             <Link href="/time/pair">Show this phone’s id</Link>

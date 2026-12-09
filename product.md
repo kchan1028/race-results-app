@@ -34,9 +34,9 @@ Design for the person running the timing tent on race day. If that person can't 
 
 Use a [synthetic Playwright rehearsal](docs/testing/test-plan.md#automated-timing-rehearsal) to validate the timing and judge workflows during development. Carlos can provide workflow feedback when available. Race officials retain authority over actual results.
 
-Phase 1 is a private trial alongside OnTheDay, which supplies the official results for the Omnium. Signed-in club timing staff time one selected wave at a time. They seed each race day as a separate event, import riders and assign bibs, record and correct crossings with offline sync, and compute results for the road race and criterium. In the race wrap-up, they record manual rulings, freeze a results snapshot before entering or importing official results, and compare the two. The app publishes no results during the trial. See the [approved comparison criteria](docs/designs/club-mvp-shadow-mode.md#success-criteria).
+Phase 1 is a private trial alongside OnTheDay, which supplies the official results for the Omnium. Signed-in club timing staff time one selected wave at a time. Promoters assigned to the club can create a private event for each race day, set up its fields, and import riders with their bibs. Timing staff record and correct crossings with offline sync, and compute results for the road race and criterium. In the race wrap-up, they record manual rulings, freeze a results snapshot before entering or importing official results, and compare the two. The app publishes no results during the trial. See the [approved comparison criteria](docs/designs/club-mvp-shadow-mode.md#success-criteria).
 
-The requirements below describe the broader product. Phase 1.5 adds time trials, a second timer, live lap counts, public results, sign-off and its audit log, CSV export, printable start lists, event and series indexes, a setup wizard, a separate results view, a review queue and a drag finish-order editor.
+The requirements below describe the broader product. Phase 1.5 adds time trials, a second timer, live lap counts, public results, sign-off and its audit log, CSV export, printable start lists, event and series indexes, the full setup wizard, a separate results view, a review queue and a drag finish-order editor.
 
 ### Events (P0)
 
@@ -44,6 +44,8 @@ The requirements below describe the broader product. Phase 1.5 adds time trials,
 2. An event has races (start waves), each with a scheduled start, laps or distance, and the categories riding in it. Several categories can share one wave.
 3. Event states: Draft, Published, Live, Provisional, Official, Archived. The state drives public visibility and locking.
 4. A public event index by year, and a series index.
+
+For Phase 1, a field is a start wave and its categories. A promoter can enter fields by hand or load them from a field CSV before saving the event. The event, fields, and creator’s event organizer assignment save together. The creator can then import a BikeReg rider CSV into those categories.
 
 ### Riders and start lists (P0)
 
