@@ -232,6 +232,100 @@ test.describe('open device handoffs', () => {
     expect(observed.frozen).toEqual([later]);
   });
 
+  test('officials see only their own open phones, earliest event date first @smoke', () => {
+    const firstOfficial = randomUUID();
+    const secondOfficial = randomUUID();
+    const timer = randomUUID();
+    const club = randomUUID();
+    const earlierEvent = randomUUID();
+    const laterEvent = randomUUID();
+    const otherEvent = randomUUID();
+    const earlierWave = randomUUID();
+    const laterWave = randomUUID();
+    const otherWave = randomUUID();
+    const earlierDevice = randomUUID();
+    const laterDevice = randomUUID();
+    const otherDevice = randomUUID();
+    const earlier = {
+      race_id: earlierWave,
+      event_name: 'Zebra crit',
+      event_date: '2030-04-06',
+      wave_name: 'Late start',
+      device_id: earlierDevice,
+    };
+    const later = {
+      race_id: laterWave,
+      event_name: 'Alpha crit',
+      event_date: '2030-04-08',
+      wave_name: 'Early start',
+      device_id: laterDevice,
+    };
+    const other = {
+      race_id: otherWave,
+      event_name: 'Middle crit',
+      event_date: '2030-04-07',
+      wave_name: 'Other wave',
+      device_id: otherDevice,
+    };
+
+    const observed = JSON.parse(psql(`
+      begin;
+      insert into auth.users (id) values ('${firstOfficial}'), ('${secondOfficial}'), ('${timer}');
+      insert into public.organizations (id, name) values ('${club}', 'Fixture club');
+      insert into public.events (id, organization_id, name, event_date, venue, timezone, discipline)
+      values
+        ('${laterEvent}', '${club}', 'Alpha crit', '2030-04-08', 'Fixture park', 'America/Los_Angeles', 'criterium'),
+        ('${otherEvent}', '${club}', 'Middle crit', '2030-04-07', 'Other park', 'America/Los_Angeles', 'criterium'),
+        ('${earlierEvent}', '${club}', 'Zebra crit', '2030-04-06', 'Zebra park', 'America/Los_Angeles', 'criterium');
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      values
+        ('${laterWave}', '${laterEvent}', 'Early start', 1000, 3),
+        ('${otherWave}', '${otherEvent}', 'Other wave', 50, 3),
+        ('${earlierWave}', '${earlierEvent}', 'Late start', 9000, 3);
+      insert into public.event_staff_assignments (event_id, user_id, role)
+      values
+        ('${earlierEvent}', '${firstOfficial}', 'official'),
+        ('${laterEvent}', '${firstOfficial}', 'official'),
+        ('${otherEvent}', '${secondOfficial}', 'official'),
+        ('${earlierEvent}', '${timer}', 'timer'),
+        ('${laterEvent}', '${timer}', 'timer'),
+        ('${otherEvent}', '${timer}', 'timer');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values
+        ('${laterWave}', '${laterDevice}', 'primary', 1000),
+        ('${otherWave}', '${otherDevice}', 'primary', 50),
+        ('${earlierWave}', '${earlierDevice}', 'primary', 9000);
+      insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
+      values
+        ('${laterWave}', '${laterDevice}', '${laterEvent}', '${timer}'),
+        ('${otherWave}', '${otherDevice}', '${otherEvent}', '${timer}'),
+        ('${earlierWave}', '${earlierDevice}', '${earlierEvent}', '${timer}');
+
+      do $body$
+      declare
+        first_rows jsonb;
+        second_rows jsonb;
+      begin
+        set local role authenticated;
+        ${asAccount(firstOfficial)}
+        ${captureOpenHandoffs('first_rows')}
+        ${asAccount(secondOfficial)}
+        ${captureOpenHandoffs('second_rows')}
+        reset role;
+        perform set_config('fixture.payload', jsonb_build_object(
+          'firstOfficial', first_rows,
+          'secondOfficial', second_rows
+        )::text, true);
+      end
+      $body$;
+      select current_setting('fixture.payload');
+      rollback;
+    `));
+
+    expect(observed.firstOfficial).toEqual([earlier, later]);
+    expect(observed.secondOfficial).toEqual([other]);
+  });
+
   test('a timer assignment reports primary or replacement and keeps the latest gun time @smoke', () => {
     const official = randomUUID();
     const timer = randomUUID();
