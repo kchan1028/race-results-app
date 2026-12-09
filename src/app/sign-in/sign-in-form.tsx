@@ -155,6 +155,7 @@ export function SignInForm() {
           <nav aria-label="Staff tools" className={styles.tools}>
             <Link href="/start">Start a wave</Link>
             <Link href="/time">Time a wave</Link>
+            <Link href="/time/pair">Show this phone’s id</Link>
             <Link href="/review">Review a wave</Link>
           </nav>
           <button type="button" className="secondary" disabled={signingOut} onClick={signOut}>Sign out</button>
