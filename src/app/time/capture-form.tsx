@@ -232,8 +232,10 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount }
           <h3 id="unknown-crossings-heading">Unknown crossings on this device</h3>
           <ol reversed className={styles.unknowns}>
             {[...unknowns].reverse().map(({ clientId, sequence, crossedAtMs, clockOffsetMs, resolved, refused }) => {
-              const waveTime = context.gunTimeMs == null ? undefined
-                : formatWaveTime(crossedAtMs - clockOffsetMs - context.gunTimeMs);
+              const elapsedMs = context.gunTimeMs == null ? undefined : crossedAtMs - clockOffsetMs - context.gunTimeMs;
+              // A crossing before the gun keeps its sign, so it never reads as a finish at the gun.
+              const waveTime = elapsedMs === undefined ? undefined
+                : `${elapsedMs < 0 ? '-' : ''}${formatWaveTime(Math.abs(elapsedMs))}`;
               return (
                 <li key={clientId} value={sequence}>
                   <p className={styles.crossingTime}>
