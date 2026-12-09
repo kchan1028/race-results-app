@@ -113,6 +113,8 @@ The [console capture spec](../../tests/e2e/timing-console-capture.spec.ts) opens
 
 The console capture spec checks the elapsed clock with a calibrated offset, while offline, and after a gun-time correction on reconnect. It also checks that an open wave recovers from a stalled request, then picks up a saved start and a correction while the typed bib stays in place. The production rehearsal opens the finish timer’s wave from Staff sign-in before the starter saves the gun time. It checks that this route prepares the page for offline reload. The assignment policy fixture checks that the timer sees a missing start or the latest saved start for their assigned wave.
 
+On a 375 × 667 phone with a four-digit clock warning and a paused sync, the console capture spec checks that the pinned status stays at most 180 px tall and that Retry sync is still 44 px tall.
+
 The [End Wave browser test](../../tests/e2e/timing-end-wave.spec.ts) checks that a short press cancels, holding with a pointer or keyboard saves a report, the display confirms when the report syncs, and a new capture or explicit reopen queues Resume.
 
 ### Automated timing rehearsal
