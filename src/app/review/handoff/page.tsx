@@ -194,6 +194,16 @@ function HandoffForm({ client }: { client: NonNullable<ReturnType<typeof browser
       <button type="button" disabled={saving || !wave || (!pending && !listCurrent)} onClick={() => void approve()}>
         {saving ? 'Approving…' : pending ? 'Retry approval' : 'Approve replacement'}
       </button>
+      {pending && !saving && (
+        // A retry that keeps failing should not trap the official: reload the list to see
+        // which phone is active now, then approve again from there.
+        <button type="button" className="secondary" onClick={() => {
+          setPending(undefined);
+          setStatus('');
+          setListCurrent(false);
+          setAttempt((value) => value + 1);
+        }}>Check the wave list</button>
+      )}
       <p role="status">{[status, listNote].filter(Boolean).join(' ')}</p>
       {!listCurrent && listNote && (
         <button type="button" className="secondary" onClick={() => { setListNote(''); setAttempt((value) => value + 1); }}>Refresh waves</button>
