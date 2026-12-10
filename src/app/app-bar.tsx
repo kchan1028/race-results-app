@@ -18,6 +18,7 @@ const tools = [
 export function AppBar() {
   const path = usePathname() ?? '/';
   const access = useStaffTools();
+  const signedOut = access.state === 'signed-out';
   const visibleTools = access.state === 'ready'
     ? tools.filter(({ tool }) => access.tools.includes(tool))
     : [];
@@ -67,15 +68,15 @@ export function AppBar() {
         </nav>
         <div className="app-bar-end">
           <Link href="/sign-in" aria-current={path.startsWith('/sign-in') ? 'page' : undefined} className="app-account">
-            {/* A drawn person; on a phone it stands alone and the word stays as the link's name. */}
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" className="app-account-icon">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21a8 8 0 0 1 16 0" />
-            </svg>
-            {/* Signed out it reads Sign in; signed in it names the account. */}
-            <span className="app-bar-label app-account-label">
-              {access.state === 'signed-out' ? 'Sign in' : access.email ?? 'Account'}
-            </span>
+            {signedOut ? <span>Sign in</span> : (
+              <>
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" className="app-account-icon">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21a8 8 0 0 1 16 0" />
+                </svg>
+                <span className="app-bar-label app-account-label">{access.email ?? 'Account'}</span>
+              </>
+            )}
           </Link>
           <ThemeToggle />
         </div>
