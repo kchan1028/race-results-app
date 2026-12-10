@@ -83,7 +83,7 @@ For Phase 1, a field is a start wave and its categories. A promoter can enter fi
 
 ### Roles (P0)
 
-Owners, organizers, starters, timers and officials sign in. Starters can record the first gun time for waves in their assigned event. Everyone else reads public pages without signing in.
+Owners, organizers, starters, timers and officials sign in. The Account page and app bar show tools for the signed-in account’s assignments. Starters can record the first gun time for waves in their assigned event. Everyone else reads public pages without signing in.
 
 Rider records belong to the organization that imported them, so one club's import can't create or change another club's riders. Linking a rider's history across clubs would need an explicit step (project owner decision, 2026-12-05).
 

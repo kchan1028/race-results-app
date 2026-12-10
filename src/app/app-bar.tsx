@@ -3,19 +3,23 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { useStaffTools } from './staff-tools';
 import { ThemeToggle } from './theme-toggle';
 
 // The tools staff move between. Each tab owns the routes that belong to its job.
 const tools = [
-  { href: '/time', label: 'Time', owns: (path: string) => path.startsWith('/time') && !path.endsWith('/review') },
-  { href: '/start', label: 'Start', owns: (path: string) => path.startsWith('/start') },
-  { href: '/review', label: 'Review', owns: (path: string) => path.startsWith('/review') || path.endsWith('/review') },
-  { href: '/admin/events/new', label: 'Events', owns: (path: string) => path.startsWith('/admin/events') },
-  { href: '/admin/import', label: 'Import', owns: (path: string) => path.startsWith('/admin/import') },
+  { tool: 'time', href: '/time', label: 'Time', owns: (path: string) => path.startsWith('/time') && !path.endsWith('/review') },
+  { tool: 'start', href: '/start', label: 'Start', owns: (path: string) => path.startsWith('/start') },
+  { tool: 'review', href: '/review', label: 'Review', owns: (path: string) => path.startsWith('/review') || path.endsWith('/review') },
+  { tool: 'events', href: '/admin/events/new', label: 'Events', owns: (path: string) => path.startsWith('/admin/events') },
+  { tool: 'import', href: '/admin/import', label: 'Import', owns: (path: string) => path.startsWith('/admin/import') },
 ];
 
 export function AppBar() {
   const path = usePathname() ?? '/';
+  const access = useStaffTools();
+  const visibleTools = tools.filter(({ tool }) => access.state === 'signed-out'
+    || (access.state === 'ready' && access.tools.includes(tool)));
   const tabs = useRef<HTMLElement>(null);
 
   // On a narrow phone the tabs scroll inside their strip, which fades at its right edge (1.5rem).
@@ -30,7 +34,7 @@ export function AppBar() {
     placeTabs(strip);
     resized.observe(strip);
     return () => resized.disconnect();
-  }, [path]);
+  }, [path, visibleTools.length]);
 
   return (
     <header className="app-bar">
@@ -46,7 +50,7 @@ export function AppBar() {
         </Link>
         <nav aria-label="Tools" className="app-tabs" ref={tabs} onFocus={(event) => tabs.current && revealKeyboardFocus(tabs.current, event.target)}>
           <ul>
-            {tools.map((tool) => (
+            {visibleTools.map((tool) => (
               <li key={tool.href}>
                 <Link href={tool.href} aria-current={tool.owns(path) ? 'page' : undefined}>{tool.label}</Link>
               </li>

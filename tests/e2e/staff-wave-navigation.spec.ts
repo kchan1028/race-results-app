@@ -1,9 +1,11 @@
 // @covers src/app/review/**
 // @covers src/app/sign-in/sign-in-form.tsx
+// @covers src/app/staff-tools.tsx
+// @covers src/app/app-bar.tsx
 // @covers supabase/migrations/20261205124000_list_official_review_waves.sql
 import { expect, test } from '@playwright/test';
 
-test('staff sign-in links to timing and the official can open an assigned review wave @smoke', async ({ page }) => {
+test('an official sees review tools and can open an assigned wave @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
     access_token: 'fixture-access-token',
@@ -11,6 +13,7 @@ test('staff sign-in links to timing and the official can open an assigned review
     expires_at: Math.floor(Date.now() / 1000) + 3600,
     user: { id: 'fixture-official', aud: 'authenticated', email: 'official@example.test' },
   })));
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['review'] }));
   const raceId = 'fixture-review-wave';
   let available = false;
   await page.route('**/rest/v1/rpc/list_my_review_waves', (route) => {
@@ -33,9 +36,8 @@ test('staff sign-in links to timing and the official can open an assigned review
 
   await page.goto('/sign-in');
   const tools = page.getByRole('navigation', { name: 'Staff tools' });
-  await expect(tools.getByRole('link', { name: 'Start a wave' })).toHaveAttribute('href', '/start');
-  await expect(tools.getByRole('link', { name: 'Time a wave' })).toHaveAttribute('href', '/time');
-  await expect(tools.getByRole('link', { name: 'Show this phone’s id' })).toHaveAttribute('href', '/time/pair');
+  await expect(tools.getByRole('link')).toHaveText(['Review a wave', 'Approve a replacement phone']);
+  await expect(page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('link')).toHaveText(['Review']);
   await expect(tools.getByRole('link', { name: 'Approve a replacement phone' })).toHaveAttribute('href', '/review/handoff');
   await tools.getByRole('link', { name: 'Review a wave' }).click();
   await expect(page.getByText('Couldn’t load your review waves.')).toBeVisible();
@@ -62,3 +64,31 @@ test('the official wave index requires staff sign-in before loading any assignme
   await expect(page.getByRole('link', { name: 'Approve a replacement phone' })).toHaveCount(0);
   expect(requests).toBe(0);
 });
+
+
+for (const [tool, tab, labels] of [
+  ['start', 'Start', ['Start a wave']],
+  ['time', 'Time', ['Time a wave', 'Show this phone’s id']],
+] as const) {
+  test(`a volunteer assigned to ${tab} only sees their own tools`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+      access_token: 'fixture-access-token',
+      refresh_token: 'fixture-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: 'fixture-volunteer', email: 'volunteer@example.test' },
+    })));
+    let available = false;
+    await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => available
+      ? route.fulfill({ json: [tool] })
+      : route.fulfill({ status: 503, json: { message: 'Unavailable' } }));
+    await page.goto('/sign-in');
+    const accountTools = page.getByRole('navigation', { name: 'Staff tools' });
+    const tabs = page.getByRole('navigation', { name: 'Tools', exact: true });
+    await expect(accountTools).toHaveCount(0);
+    await expect(tabs.getByRole('link')).toHaveCount(0);
+    available = true;
+    await page.getByRole('button', { name: 'Retry loading tools' }).click();
+    await expect(accountTools.getByRole('link')).toHaveText([...labels]);
+    await expect(tabs.getByRole('link')).toHaveText([tab]);
+  });
+}

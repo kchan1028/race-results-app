@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isAuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
 import { browserSupabase, codeVerifierSupabase } from '../../client/supabase';
 import { signOutStaff, verifyStaffCode } from '../../client/staff-session';
+import { useStaffTools } from '../staff-tools';
 import styles from './sign-in.module.css';
 
 type Step = { name: 'loading' } | { name: 'email' } | { name: 'code'; email: string } | { name: 'signed-in'; email: string };
@@ -24,6 +25,7 @@ function failureText(error: AuthError | null, otherwise: string): string {
 
 export function SignInForm() {
   const supabase = browserSupabase();
+  const access = useStaffTools();
   const [step, setStep] = useState<Step>({ name: 'loading' });
   const [pending, setPending] = useState(false);
   // Sign-out has its own busy state, so a stalled code request never blocks it.
@@ -152,14 +154,24 @@ export function SignInForm() {
       {step.name === 'signed-in' && (
         <div className="stack">
           <p className="status">Signed in as <strong>{step.email}</strong></p>
-          <nav aria-label="Staff tools" className={styles.tools}>
-            <Link href="/admin/events/new">Create an event</Link>
-            <Link href="/start">Start a wave</Link>
-            <Link href="/time">Time a wave</Link>
-            <Link href="/time/pair">Show this phone’s id</Link>
-            <Link href="/review">Review a wave</Link>
-            <Link href="/review/handoff">Approve a replacement phone</Link>
-          </nav>
+          {access.state === 'loading' && <p>Loading your staff tools…</p>}
+          {access.state === 'failed' && (
+            <div>
+              <p>Couldn’t load your staff tools. Check your connection.</p>
+              <button type="button" className="secondary" onClick={access.retry}>Retry loading tools</button>
+            </div>
+          )}
+          {access.state === 'ready' && (access.tools.length ? (
+            <nav aria-label="Staff tools" className={styles.tools}>
+              {access.tools.includes('start') && <Link href="/start">Start a wave</Link>}
+              {access.tools.includes('time') && <Link href="/time">Time a wave</Link>}
+              {access.tools.includes('time') && <Link href="/time/pair">Show this phone’s id</Link>}
+              {access.tools.includes('review') && <Link href="/review">Review a wave</Link>}
+              {access.tools.includes('review') && <Link href="/review/handoff">Approve a replacement phone</Link>}
+              {access.tools.includes('events') && <Link href="/admin/events/new">Create an event</Link>}
+              {access.tools.includes('import') && <Link href="/admin/import">Import riders</Link>}
+            </nav>
+          ) : <p>You have no staff assignments. Ask the event organizer to assign you a role.</p>)}
           <button type="button" className="secondary" disabled={signingOut} onClick={signOut}>Sign out</button>
         </div>
       )}
