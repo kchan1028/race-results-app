@@ -36,11 +36,34 @@ test('a promoter previews a registration CSV with problems marked and no contact
   // A blank team and licence stay on the list and still read as OK.
   await expect(rows.nth(2)).toContainText(['3', '102', 'Ben Rider', '—', 'Men 4/5', '—', '1985', 'OK'].join(''));
   await expect(rows.nth(2).getByRole('cell').last()).toHaveText('OK');
+  // Every bib on a staff screen is printed as a race-number chip.
+  await expect(rows.nth(1).getByRole('cell').nth(1).locator('.bib')).toHaveText('101');
   await expect(rows.nth(3)).toContainText(['4', '102', 'Cy Rider', 'Fixture Team', '—', 'F100001', '1991', 'Fix'].join(''));
   await expect(rows.nth(3).getByRole('cell').last()).toHaveText('Fix');
 
   const text = await page.getByRole('main').innerText();
   for (const secret of ['example.test', '555-01', 'Pat', 'Sam', '1990-04-02', '1985-11-30', '1991-06-07']) expect(text).not.toContain(secret);
+});
+
+test('a blank bib is a dash and a numbered bib is a race-number chip @smoke', async ({ page }) => {
+  await page.goto('/admin/import');
+  await choose(page, 'bibs.csv', [
+    'Name,Category,Bib,Team',
+    'Ada Rider,Women 1/2/3,7,Fixture Team',
+    'Bea Rider,Men 4/5,,',
+  ].join('\n') + '\n');
+
+  await expect(page.getByRole('status')).toHaveText('2 riders · no problems found');
+  const rows = page.getByRole('row');
+  await expect(rows).toHaveCount(3);
+  const numbered = rows.nth(1).getByRole('cell').nth(1).locator('.bib');
+  await expect(numbered).toHaveText('7');
+  await expect(numbered).toHaveCSS('border-top-width', '5px');
+  await expect(numbered).toHaveCSS('border-top-color', 'rgb(31, 79, 216)');
+  const blank = rows.nth(2).getByRole('cell').nth(1);
+  await expect(blank).toHaveText('—');
+  await expect(blank.locator('.bib')).toHaveCount(0);
+  await expect(page.getByText('Row 3 needs a bib before you can save. Add it to the CSV and choose the file again.')).toBeVisible();
 });
 
 test('a malformed or ambiguous file shows what to fix and no preview', async ({ page }) => {
