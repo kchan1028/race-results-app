@@ -90,6 +90,12 @@ for (const [tool, tab, labels] of [
     await page.getByRole('button', { name: 'Retry loading tools' }).click();
     await expect(accountTools.getByRole('link')).toHaveText([...labels]);
     await expect(tabs.getByRole('link')).toHaveText([tab]);
+
+    // The tab can reopen a timing screen when the staff tool request cannot reach the server.
+    available = false;
+    await page.reload();
+    await expect(accountTools.getByRole('link')).toHaveText([...labels]);
+    await expect(tabs.getByRole('link')).toHaveText([tab]);
   });
 }
 

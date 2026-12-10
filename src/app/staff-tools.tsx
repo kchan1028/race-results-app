@@ -4,7 +4,18 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { browserSupabase } from '../client/supabase';
 
 type Tools = { state: 'loading' | 'signed-out' | 'failed' } | { state: 'ready'; tools: string[] };
+const storageKey = 'race-results-staff-tools';
 const StaffTools = createContext<Tools & { retry: () => void }>({ state: 'loading', retry: () => {} });
+
+function savedTools(userId: string): Tools {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
+    if (saved?.userId === userId && Array.isArray(saved.tools)) return { state: 'ready', tools: saved.tools };
+  } catch {
+    // Some browsers block storage. The account page still offers a retry.
+  }
+  return { state: 'failed' };
+}
 
 export function useStaffTools() {
   return useContext(StaffTools);
@@ -18,23 +29,50 @@ export function StaffToolsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!client) return;
-    const { data } = client.auth.onAuthStateChange((_event, session) => setUserId(session?.user.id ?? null));
+    const { data } = client.auth.onAuthStateChange((_event, session) => {
+      setUserId(session?.user.id ?? null);
+      if (!session) setLoaded(undefined);
+    });
     return () => data.subscription.unsubscribe();
   }, [client]);
 
   useEffect(() => {
     if (!client || !userId) return;
     const request = new AbortController();
+    const reconnect = () => setRetry((count) => count + 1);
+    window.addEventListener('online', reconnect);
+
+    function publish(result: Tools) {
+      if (userId && !request.signal.aborted) setLoaded({ userId, attempt: retry, result });
+    }
+
     void (async () => {
+      if (!navigator.onLine) {
+        publish(savedTools(userId));
+        return;
+      }
+
       try {
-        const { data, error } = await client.rpc('list_my_staff_tools').abortSignal(request.signal);
-        if (error || !Array.isArray(data)) throw new Error('Staff tools unavailable');
-        if (!request.signal.aborted) setLoaded({ userId, attempt: retry, result: { state: 'ready', tools: data } });
+        const { data, error, status } = await client.rpc('list_my_staff_tools').abortSignal(request.signal);
+        if (request.signal.aborted) return;
+        if (error || !Array.isArray(data)) {
+          publish(status === 0 || status >= 500 ? savedTools(userId) : { state: 'failed' });
+          return;
+        }
+        try {
+          sessionStorage.setItem(storageKey, JSON.stringify({ userId, tools: data }));
+        } catch {
+          // The verified tools remain available for the current page.
+        }
+        publish({ state: 'ready', tools: data });
       } catch {
-        if (!request.signal.aborted) setLoaded({ userId, attempt: retry, result: { state: 'failed' } });
+        publish(savedTools(userId));
       }
     })();
-    return () => request.abort();
+    return () => {
+      request.abort();
+      window.removeEventListener('online', reconnect);
+    };
   }, [client, userId, retry]);
 
   let result: Tools = { state: 'loading' };
