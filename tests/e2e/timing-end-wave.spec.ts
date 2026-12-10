@@ -321,14 +321,40 @@ test('a failed reopen stays ended and shows the queue error', async ({ page }) =
 test('ending the wave sits below the capture area with an ink outline', async ({ page }) => {
   const { end } = await openAssignedWave(page);
   const record = page.getByRole('button', { name: 'Record bib' });
-  const [recordBox, endBox] = await Promise.all([record.boundingBox(), end.boundingBox()]);
-  if (!recordBox || !endBox) throw new Error('Record bib or End wave has no box');
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const [recordBox, endBox, captureBox] = await Promise.all([
+    record.boundingBox(), end.boundingBox(), capture.boundingBox(),
+  ]);
+  if (!recordBox || !endBox || !captureBox) throw new Error('Record bib, End wave, or the capture area has no box');
   expect(endBox.y).toBeGreaterThan(recordBox.y + recordBox.height);
   // The end control is drawn with an ink outline, not a filled button that competes with Record bib.
   const look = await end.evaluate((node) => {
     const style = getComputedStyle(node);
-    return { border: style.borderTopWidth, fill: style.backgroundColor, ink: style.borderTopColor };
+    const root = getComputedStyle(document.documentElement);
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = root.getPropertyValue('--color-surface').trim();
+    probe.style.borderColor = root.getPropertyValue('--color-text').trim();
+    probe.style.borderRadius = root.getPropertyValue('--radius').trim();
+    probe.style.marginTop = 'var(--space-5)';
+    document.body.append(probe);
+    const expected = getComputedStyle(probe);
+    const result = {
+      border: style.borderTopWidth,
+      fill: style.backgroundColor,
+      ink: style.borderTopColor,
+      radius: style.borderTopLeftRadius,
+      surface: expected.backgroundColor,
+      text: expected.borderTopColor,
+      tokenRadius: expected.borderTopLeftRadius,
+      apart: parseFloat(expected.marginTop),
+    };
+    probe.remove();
+    return result;
   });
   expect(look.border).toBe('2px');
   expect(look.fill).not.toBe(look.ink);
+  expect(look.fill).toBe(look.surface);
+  expect(look.ink).toBe(look.text);
+  expect(look.radius).toBe(look.tokenRadius);
+  expect(endBox.y - (captureBox.y + captureBox.height)).toBeGreaterThanOrEqual(look.apart - 1);
 });
