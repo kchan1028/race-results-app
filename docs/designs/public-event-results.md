@@ -6,7 +6,7 @@ Status: Proposed screen design for Phase 1.5. The event owner chose **Public** a
 
 | Screen | Proposed route | What the visitor can do |
 |---|---|---|
-| Event search | `/events` | Search by event name, city or club. Filter by year and discipline. See each event’s date, venue and results status. |
+| Event search | `/`, `/events` | Search by event name, city or club. Filter by year and discipline. See each event’s date, venue and results status. |
 | Event page | `/e/[eventSlug]` | Pick a race or start wave. See whether its results are scheduled, provisional or official. |
 | Race results | `/e/[eventSlug]/[raceSlug]?cat=[category]` | Pick a category, find a rider by name, team or bib, and share the category link. Read placing and time or finish status on a phone. |
 | Event visibility | `/admin/events/[id]` | Choose Public or Private, save, and open the public page to check the outcome. This screen requires event management permission. |
