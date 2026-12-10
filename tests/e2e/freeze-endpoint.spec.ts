@@ -1,5 +1,6 @@
 // @covers src/app/api/waves/**/freeze/route.ts
 // @covers src/server/prepare-wave-freeze.ts
+// @covers supabase/migrations/20261210200000_approve_wave_defaults.sql
 // @covers src/server/staff-session.ts
 // @covers src/app/api/waves/**/official-results/route.ts
 // @covers src/server/compare-official-wave.ts
@@ -985,6 +986,119 @@ test.describe('freeze endpoint', () => {
           from public.result_snapshots as snapshot where snapshot.race_id = '${wave}' and snapshot.seq = 2)::text
       from public.race_confirmations as confirmation where confirmation.race_id = '${wave}';
     `)).toBe('3 true true');
+  });
+
+  test('approving keeps an official DNS and records DNF for a rider whose ruling was cleared', async ({ request }) => {
+    const wave = randomUUID();
+    const category = randomUUID();
+    const dns = randomUUID();
+    const cleared = randomUUID();
+    const finisher = randomUUID();
+    const device = randomUUID();
+    psql(`
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      select '${wave}', event_id, 'Cleared ruling wave', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
+      insert into public.categories (id, race_id, name) values ('${category}', '${wave}', 'A');
+      with riders as (
+        insert into public.riders (name) values ('Fixture DNS'), ('Fixture Cleared'), ('Fixture Present')
+        returning id, name
+      )
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select case riders.name when 'Fixture DNS' then '${dns}'::uuid
+          when 'Fixture Cleared' then '${cleared}'::uuid else '${finisher}'::uuid end,
+        wave.event_id, wave.id, '${category}', riders.id,
+        case riders.name when 'Fixture DNS' then 41 when 'Fixture Cleared' then 42 else 43 end
+      from riders cross join public.races as wave where wave.id = '${wave}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${wave}', 1, ${gunMs}, 'starter_phone', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${wave}', '${device}', 'primary', ${gunMs});
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values ('${randomUUID()}', 1, '${randomUUID()}', '${wave}', 43, ${gunMs + 5_000}, ${gunMs + 5_000},
+        0, 'manual', 'accepted', '${device}', '${officialId}');
+      insert into public.entry_rulings (entry_id, version, client_id, kind, source, made_by, made_at_ms)
+      values ('${dns}', 1, '${randomUUID()}', 'dns', 'judge', '${officialId}', ${gunMs}),
+        ('${cleared}', 1, '${randomUUID()}', 'dq', 'judge', '${officialId}', ${gunMs}),
+        ('${cleared}', 2, '${randomUUID()}', 'clear', 'judge', '${officialId}', ${gunMs + 1});
+    `);
+    const before = '41 1 dns judge,42 1 dq judge,42 2 clear judge';
+
+    const preview = await freezeResponse(request, wave, { token: 'official' });
+    expect(preview.status).toBe(200);
+    expect(preview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
+    expect(preview.body.results).toHaveLength(3);
+    expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 41, status: 'DNS', place: null }));
+    expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 42, status: 'DNF', place: null }));
+    expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 43, status: 'OK', place: 1 }));
+    expect(psql(`
+      select string_agg(entry.bib || ' ' || ruling.version || ' ' || ruling.kind || ' ' || ruling.source, ','
+        order by entry.bib, ruling.version)
+      from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
+      where entry.race_id = '${wave}';
+    `)).toBe(before);
+
+    const frozen = await freezeResponse(request, wave, { token: 'official', reviewedInput: preview.body.revision });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body.results).toEqual(preview.body.results);
+    expect(psql(`
+      select string_agg(entry.bib || ' ' || ruling.version || ' ' || ruling.kind || ' ' || ruling.source, ','
+        order by entry.bib, ruling.version)
+      from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
+      where entry.race_id = '${wave}';
+    `)).toBe(`${before},42 3 dnf approval`);
+  });
+
+  test('approving a road wave records a missing finisher as DNF and writes no lap confirmation', async ({ request }) => {
+    const wave = randomUUID();
+    const category = randomUUID();
+    const finisher = randomUUID();
+    const missing = randomUUID();
+    const device = randomUUID();
+    psql(`
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
+      select '${wave}', event_id, 'Approval road wave', ${gunMs}, null, distance_meters
+      from public.races where id = '${roadWaveId}';
+      insert into public.categories (id, race_id, name) values ('${category}', '${wave}', 'A');
+      with riders as (
+        insert into public.riders (name) values ('Road Finisher'), ('Road Missing') returning id, name
+      )
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select case riders.name when 'Road Finisher' then '${finisher}'::uuid else '${missing}'::uuid end,
+        wave.event_id, wave.id, '${category}', riders.id,
+        case riders.name when 'Road Finisher' then 51 else 52 end
+      from riders cross join public.races as wave where wave.id = '${wave}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${wave}', 1, ${gunMs}, 'radio', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${wave}', '${device}', 'primary', ${gunMs});
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values ('${randomUUID()}', 1, '${randomUUID()}', '${wave}', 51, ${gunMs + 5_000}, ${gunMs + 5_000},
+        0, 'manual', 'accepted', '${device}', '${officialId}');
+    `);
+
+    const preview = await freezeResponse(request, wave, { token: 'official' });
+    expect(preview.status).toBe(200);
+    expect(preview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
+    expect(preview.body.readiness?.liveDeviceEvidenceComplete).toBe(false);
+    expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 51, status: 'OK', place: 1 }));
+    expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 52, status: 'DNF', place: null }));
+    expect(psql(`select count(*) from public.entry_rulings where entry_id in ('${finisher}', '${missing}')`)).toBe('0');
+
+    const frozen = await freezeResponse(request, wave, { token: 'official', reviewedInput: preview.body.revision });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body.results).toEqual(preview.body.results);
+    expect(psql(`
+      select string_agg(entry.bib || ' ' || ruling.version || ' ' || ruling.kind || ' ' || ruling.source, ','
+        order by entry.bib)
+      from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
+      where entry.race_id = '${wave}';
+    `)).toBe('52 1 dnf approval');
+    expect(psql(`select count(*) from public.race_confirmations where race_id = '${wave}'`)).toBe('0');
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${wave}'`)).toBe('1');
   });
 
   test('approving renews a stale lap confirmation and replay keeps the ruled result', async ({ request }) => {
