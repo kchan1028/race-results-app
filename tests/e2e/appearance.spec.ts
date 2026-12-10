@@ -124,3 +124,24 @@ test('the timing console uses dark colours for the bib field and accent buttons'
   await expect(sprint).toHaveCSS('background-color', darkAccent);
   await expect(sprint).toHaveCSS('color', darkOnAccent);
 });
+
+test('on a phone the app bar is one row, and the keyboard visits it in reading order', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/review');
+  const visited: { name: string; top: number }[] = [];
+  for (let step = 0; step < 9; step += 1) {
+    await page.keyboard.press('Tab');
+    visited.push(await page.evaluate(() => {
+      const element = document.activeElement as HTMLElement;
+      const name = (element.getAttribute('aria-label') ?? element.textContent ?? '').trim();
+      return { name, top: Math.round(element.getBoundingClientRect().top) };
+    }));
+  }
+  expect(visited.map((item) => item.name)).toEqual([
+    'Skip to content', 'Race Results', 'Time', 'Start', 'Review', 'Events', 'Import', 'Account', 'Dark mode',
+  ]);
+  // Everything after the skip link sits in the bar's single row.
+  const rowTops = new Set(visited.slice(1).map((item) => item.top));
+  expect(Math.max(...rowTops) - Math.min(...rowTops)).toBeLessThanOrEqual(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

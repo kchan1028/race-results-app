@@ -451,7 +451,8 @@ test('a control focused after scrolling is never hidden under the pinned status'
   await undo.scrollIntoViewIfNeeded();
   // Put the end-wave control just under the pinned strip, where it would be covered.
   await end.evaluate((button) => {
-    const header = document.querySelector('header')!;
+    // The pinned wave status, not the app bar above the page.
+    const header = document.querySelector('main header')!;
     window.scrollBy(0, button.getBoundingClientRect().top - header.getBoundingClientRect().bottom + 20);
   });
   await end.focus();

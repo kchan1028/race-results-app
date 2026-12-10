@@ -217,24 +217,40 @@ body {
   }
 }
 
-/* On a phone the tabs take their own row and scroll inside it, so the page never scrolls sideways. */
+/* Drawn icons beside the Account and theme words; on a phone the icons stand alone. */
+.app-account {
+  gap: var(--space-2);
+}
+
+.app-account-icon {
+  display: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* On a phone the bar stays one row in reading order: the mark, the tabs (which scroll inside
+   their own space when they do not fit), then Account and the theme switch as icons. The words
+   stay as the names screen readers and voice control use. */
 @media (max-width: 40rem) {
   .app-bar-inner {
-    gap: 0 var(--space-2);
-    padding-inline: var(--space-3);
+    flex-wrap: nowrap;
+    gap: 0;
+    padding-inline: var(--space-2);
+  }
+
+  .app-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* A soft fade at the edge says the tabs continue when the row scrolls. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
   }
 
   .app-tabs ul {
     gap: 0;
-  }
-
-  .app-tabs {
-    order: 3;
-    flex-basis: 100%;
-    overflow-x: auto;
-    margin-inline: calc(-1 * var(--space-3));
-    padding-inline: var(--space-1);
-    border-top: 1px solid var(--color-rule);
   }
 
   .app-tabs a,
@@ -245,15 +261,29 @@ body {
 
   .app-mark {
     min-height: 48px;
+    padding-inline: var(--space-1) var(--space-2);
   }
 
-  /* The words stay as the button's accessible name; only the moon shows. */
+  .app-bar-end {
+    gap: var(--space-1);
+  }
+
+  .app-account {
+    min-width: var(--target-min);
+    justify-content: center;
+  }
+
+  .app-account-icon {
+    display: block;
+  }
+
   .theme-toggle {
     min-width: var(--target-min);
     padding-inline: var(--space-2);
     justify-content: center;
   }
 
+  .app-bar-label,
   .theme-toggle-label {
     position: absolute;
     width: 1px;

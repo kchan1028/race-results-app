@@ -25,7 +25,7 @@ export function AppBar() {
             <rect x="1" y="1" width="26" height="18" rx="2" className="app-mark-panel" />
             <rect x="1" y="1" width="26" height="5" className="app-mark-band" />
           </svg>
-          Race Results
+          <span className="app-bar-label">Race Results</span>
         </Link>
         <nav aria-label="Tools" className="app-tabs">
           <ul>
@@ -37,7 +37,14 @@ export function AppBar() {
           </ul>
         </nav>
         <div className="app-bar-end">
-          <Link href="/sign-in" aria-current={path.startsWith('/sign-in') ? 'page' : undefined}>Account</Link>
+          <Link href="/sign-in" aria-current={path.startsWith('/sign-in') ? 'page' : undefined} className="app-account">
+            {/* A drawn person; on a phone it stands alone and the word stays as the link's name. */}
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" className="app-account-icon">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21a8 8 0 0 1 16 0" />
+            </svg>
+            <span className="app-bar-label">Account</span>
+          </Link>
           <ThemeToggle />
         </div>
       </div>
