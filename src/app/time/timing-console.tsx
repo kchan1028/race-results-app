@@ -303,7 +303,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
           </>
         )
         : (
-          <ul className="link-rows">
+          <ul className="link-rows" role="list">
             {timing.waves.map((wave) => (
               <li key={wave.race_id}>
                 {/* A full navigation starts the page within the offline worker’s scope. */}

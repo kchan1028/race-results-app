@@ -55,7 +55,7 @@ function ReviewWaveList({ client }: { client: NonNullable<ReturnType<typeof brow
   if (waves.length === 0) return <p>No waves are assigned to you as an official.</p>;
 
   return (
-    <ul aria-label="Waves to review" className="link-rows">
+    <ul aria-label="Waves to review" className="link-rows" role="list">
       {waves.map((wave) => (
         <li key={wave.race_id}>
           <Link href={`/time/${wave.race_id}/review`}>
