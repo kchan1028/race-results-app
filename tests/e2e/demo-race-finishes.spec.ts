@@ -288,7 +288,7 @@ function psql(sql: string, database = 'postgres') {
 function loadSeed(database: string) {
   const seed = readFileSync(path.join(repoRoot, 'supabase/demo/demo-seed.sql'), 'utf8');
   const result = docker(
-    ['exec', '-i', containerId, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-U', 'postgres', '-d', database],
+    ['exec', '-i', containerId, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-f', '-', '-U', 'postgres', '-d', database],
     seed,
   );
   expect(result.status, result.stderr).toBe(0);
