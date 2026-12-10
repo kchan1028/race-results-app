@@ -224,7 +224,9 @@ from (
       row_number() over (partition by entry.race_id order by md5('demo:finish:' || entry.race_id || ':' || entry.rider_id)) as place
     from public.entries as entry
     join public.races as wave on wave.id = entry.race_id
+    -- Only a gun time this seed wrote, never one staff recorded meanwhile.
     join public.race_starts as start on start.race_id = wave.id and start.version = 1
+      and start.entered_by = md5('demo:starter')::uuid
     join public.race_devices as device on device.race_id = wave.id and device.role = 'primary'
     where wave.id in (select id from demo_untimed)
       -- Only the seed's own entries, exactly as seeded.

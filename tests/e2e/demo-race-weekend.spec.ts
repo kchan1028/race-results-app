@@ -240,13 +240,18 @@ test('the demo weekend matches the loader and the database check @smoke', () => 
   expect(seed.toLowerCase()).not.toMatch(/\bupdate public\./);
 
   const startList = seed.slice(seed.indexOf('create temp table demo_entries'), seed.indexOf('insert into public.entries'));
-  expect(insertBody(seed, 'public.entries')).toContain('from demo_entries');
+  expect(insertBody(seed, 'public.entries')).toBe(
+    'insert into public.entries (event_id, race_id, category_id, rider_id, bib, team)\n'
+      + 'select event_id, race_id, category_id, rider_id, bib, team from demo_entries\n'
+      + 'on conflict do nothing',
+  );
   expect(startList).toContain("wave.event_key = 'hills'");
   expect(startList).toContain("wave.event_key = 'streets'");
   expect(startList).not.toContain('twilight');
   const crossingsInsert = insertBody(seed, 'public.crossings');
   expect(crossingsInsert).toContain('where wave.id in (select id from demo_untimed)');
   expect(insertBody(seed, 'public.race_starts')).toContain('where wave.id in (select id from demo_untimed)');
+  expect(crossingsInsert).toContain("start.entered_by = md5('demo:starter')::uuid");
   expect(seed).toContain("from demo_waves where event_key <> 'twilight')\n  and not exists (select from public.race_starts where race_id = wave.id)");
   expect(crossingsInsert).toContain('from demo_entries as seeded');
   expect(seed).toContain('  and not exists (select from public.crossings where race_id = wave.id);');
