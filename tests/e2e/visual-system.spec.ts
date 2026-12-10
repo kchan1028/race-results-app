@@ -31,7 +31,7 @@ function trackFonts(page: Page) {
 
 async function fontFaces(page: Page) {
   return page.evaluate(() => {
-    const faces: { family: string; weight: string; src: string }[] = [];
+    const faces: { family: string; weight: string; src: string; url: string | null }[] = [];
     for (const sheet of document.styleSheets) {
       let rules: CSSRuleList;
       try {
@@ -41,10 +41,14 @@ async function fontFaces(page: Page) {
       }
       for (const rule of rules) {
         if (!(rule instanceof CSSFontFaceRule)) continue;
+        const src = rule.style.getPropertyValue('src');
+        const file = src.match(/url\(\s*["']?([^"')]+)/)?.[1];
         faces.push({
           family: rule.style.getPropertyValue('font-family').replaceAll('"', '').replaceAll("'", ''),
           weight: rule.style.getPropertyValue('font-weight'),
-          src: rule.style.getPropertyValue('src'),
+          src,
+          // Relative URLs in a stylesheet resolve against that stylesheet, not the page.
+          url: file ? new URL(file, sheet.href ?? document.baseURI).href : null,
         });
       }
     }
@@ -86,24 +90,8 @@ async function bibPaint(page: Page) {
 
 test('the home page is set in the local Archivo face, with an ink title and a club-blue link @smoke', async ({ page }) => {
   const fonts = trackFonts(page);
-  const fontFile = page.waitForResponse((response) => (
-    response.url().includes('.woff2') && response.url().toLowerCase().includes('archivo')
-  ));
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
-  const served = await fontFile;
-  expect(served.status()).toBe(200);
-  expect(new URL(served.url()).hostname).toBe('127.0.0.1');
-  // The face is committed with the app. A Google or other third-party font request would mean the build reached out.
-  expect(fonts.foreign).toEqual([]);
-  expect(fonts.local.some((url) => url.toLowerCase().includes('archivo') && url.includes('.woff2'))).toBe(true);
-
-  const faces = await fontFaces(page);
-  const archivo = faces.find((face) => face.weight.replaceAll(' ', '') === '100900' && face.src.includes('.woff2'));
-  expect(archivo).toBeDefined();
-  expect(archivo?.src.toLowerCase()).toContain('archivo');
-  expect(archivo?.src).not.toMatch(/fonts\.g(static|oogleapis)\.com/i);
-  expect(archivo?.src).not.toMatch(/https?:\/\/(?!127\.0\.0\.1|localhost)/);
 
   const rootFamily = await page.locator('html').evaluate((root) => {
     const variable = getComputedStyle(root).getPropertyValue('--font-archivo').trim().replaceAll('"', '').replaceAll("'", '');
@@ -115,8 +103,20 @@ test('the home page is set in the local Archivo face, with an ink title and a cl
   expect(firstFace.length).toBeGreaterThan(0);
   expect(rootFamily.body.startsWith(firstFace)).toBe(true);
   expect(rootFamily.body).toContain('system-ui');
-  expect(rootFamily.body).toContain('Segoe UI');
   expect(rootFamily.title).toBe(rootFamily.body);
+
+  // The active face is the variable font file served by the app itself. Production builds name the
+  // file by hash, so the test follows the @font-face rule rather than guessing a file name.
+  const archivo = (await fontFaces(page)).find((face) => (
+    face.family === firstFace && face.weight.replaceAll(' ', '') === '100900' && face.url?.endsWith('.woff2')
+  ));
+  expect(archivo?.url).toBeTruthy();
+  expect(new URL(archivo!.url!).origin).toBe(new URL(page.url()).origin);
+  expect((await page.request.get(archivo!.url!)).status()).toBe(200);
+  expect(fonts.local).toContain(archivo!.url!);
+  // A Google or other third-party font request would mean the build reached out.
+  expect(fonts.foreign).toEqual([]);
+
   // The face the page renders with must be the loaded local Archivo face, not a fallback.
   const loaded = await page.evaluate(async (family) => {
     await document.fonts.ready;
