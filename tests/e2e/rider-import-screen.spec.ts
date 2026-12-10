@@ -17,6 +17,7 @@ async function choose(page: Page, name: string, text: string) {
 }
 
 test('a promoter previews a registration CSV with problems marked and no contact details @smoke', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await expect(page.getByRole('heading', { level: 1, name: 'Import riders' })).toBeVisible();
   await choose(page, 'fixture-export.csv', bikeRegExport);
@@ -46,6 +47,7 @@ test('a promoter previews a registration CSV with problems marked and no contact
 });
 
 test('a blank bib is a dash and a numbered bib is a race-number chip @smoke', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'bibs.csv', [
     'Name,Category,Bib,Team',
@@ -67,6 +69,7 @@ test('a blank bib is a dash and a numbered bib is a race-number chip @smoke', as
 });
 
 test('a malformed or ambiguous file shows what to fix and no preview', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'broken.csv', 'Name,Category\nAna,"Women\n');
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Row 2 opens a quoted field that never closes');
@@ -78,6 +81,7 @@ test('a malformed or ambiguous file shows what to fix and no preview', async ({ 
 
 test('the import screen fits a 320 px phone; the table scrolls inside its own box', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'fixture-export.csv', bikeRegExport);
   await expect(page.getByRole('table')).toBeVisible();
@@ -91,6 +95,7 @@ test('the import screen fits a 320 px phone; the table scrolls inside its own bo
 });
 
 test('a slow earlier file never replaces the preview of a later one', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   // Hold the first read until the second file has been chosen and shown.
   await page.evaluate(() => {
@@ -117,6 +122,7 @@ test('a slow earlier file never replaces the preview of a later one', async ({ p
 });
 
 test('choosing the same file again after fixing it refreshes the preview', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'riders.csv', 'Name,Category\nAna,\n');
   const oneProblem = page.getByRole('status');
@@ -130,6 +136,7 @@ test('choosing the same file again after fixing it refreshes the preview', async
 });
 
 test('a new file replaces the previous preview or error', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'good.csv', 'Name,Category\nAna Rider,Women\n');
   await expect(page.getByRole('status')).toHaveText('1 rider · no problems found');
@@ -150,6 +157,7 @@ test('a new file replaces the previous preview or error', async ({ page }) => {
 });
 
 test('a row with the wrong number of columns is left out of the table', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'short.csv', 'Name,Category,Bib\nAna Rider,Women,11\nBea Rider,Men\n');
   await expect(page.getByRole('status')).toHaveText('1 rider · 1 problem to fix');
@@ -161,6 +169,7 @@ test('a row with the wrong number of columns is left out of the table', async ({
 });
 
 test('an empty file shows no riders and no error', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'empty.csv', '');
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
@@ -170,15 +179,17 @@ test('an empty file shows no riders and no error', async ({ page }) => {
   await expect(page.getByRole('row')).toHaveCount(1);
 });
 
-test('choosing a file previews it in the browser and sends nothing @smoke', async ({ page }) => {
+test('choosing a file keeps rider data in the browser until save @smoke', async ({ page }) => {
   const writes: string[] = [];
   const leaks: string[] = [];
   page.on('request', (request) => {
-    if (request.method() !== 'GET' && request.method() !== 'HEAD') writes.push(`${request.method()} ${request.url()}`);
+    const read = /\/rpc\/list_my_(import_events|staff_tools)$/.test(new URL(request.url()).pathname);
+    if (!read && request.method() !== 'GET' && request.method() !== 'HEAD') writes.push(`${request.method()} ${request.url()}`);
     // Any method: rider data must not appear in a URL or a body.
     const sent = `${decodeURIComponent(request.url())} ${request.postData() ?? ''}`;
     if (sent.includes('Ana Rider') || sent.includes('Ana+Rider')) leaks.push(`${request.method()} ${request.url()}`);
   });
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await expect(page).toHaveTitle('Import riders · Race Results App');
   await expect(page.getByText('problems before anything is saved.')).toBeVisible();
@@ -191,16 +202,13 @@ test('choosing a file previews it in the browser and sends nothing @smoke', asyn
 
   await choose(page, 'riders.csv', 'Name,Category,Bib\nAna Rider,Women,101\n');
   await expect(page.getByRole('status').filter({ hasText: '1 rider' })).toHaveText('1 rider · no problems found');
-  await expect(page.getByRole('main').getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
-  // A valid preview still cannot save without an organizer session.
-  await expect(page.getByRole('main').getByRole('button', { name: /save|upload|commit|import/i })).toHaveCount(0);
-  await expect(page.locator('form')).toHaveCount(0);
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(writes).toEqual([]);
   expect(leaks).toEqual([]);
 });
 
 test('a new choice clears the previous start list before the file finishes reading', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'first.csv', 'Name,Category\nFirst Rider,W\n');
   await expect(page.getByRole('heading', { name: 'first.csv' })).toBeVisible();
@@ -224,6 +232,7 @@ test('a new choice clears the previous start list before the file finishes readi
 });
 
 test('a slow failing read never replaces a later preview', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await page.evaluate(() => {
     const original = File.prototype.text;
@@ -254,6 +263,7 @@ test('a slow failing read never replaces a later preview', async ({ page }) => {
 
 test('a long value in a problem message wraps instead of widening the page', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   const licence = 'L'.repeat(120);
   await choose(page, 'long.csv', `Name,Category,License Number\nAna,W,${licence}\nBen,W,${licence}\n`);
@@ -261,21 +271,23 @@ test('a long value in a problem message wraps instead of widening the page', asy
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test('the file chooser stays disabled until the page script is running @smoke', async ({ page, browser, baseURL }) => {
-  // Without the page script, the first HTML keeps the control disabled so an early choice is not lost.
+test('the file chooser stays hidden until sign-in is checked @smoke', async ({ page, browser, baseURL }) => {
+  // Without the page script, sign-in cannot be checked.
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
   const frozen = await context.newPage();
   try {
     await frozen.goto('/admin/import');
-    await expect(frozen.getByLabel('Registration CSV')).toBeDisabled();
+    await expect(frozen.getByLabel('Registration CSV')).toHaveCount(0);
   } finally {
     await context.close();
   }
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await expect(page.getByLabel('Registration CSV')).toBeEnabled();
 });
 
 test('a file the browser cannot read as text shows a plain error and no preview', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await page.evaluate(() => {
     File.prototype.text = function () {
@@ -289,6 +301,7 @@ test('a file the browser cannot read as text shows a plain error and no preview'
 });
 
 test('every problem row says Fix and a good row between them stays OK', async ({ page }) => {
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(
     page,
@@ -328,6 +341,7 @@ test('every problem row says Fix and a good row between them stays OK', async ({
 
 test('a long file name wraps instead of widening a phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   const fileName = `${'registration-export-'.repeat(8)}riders.csv`;
   await choose(page, fileName, 'Name,Category\nAna Rider,Women\n');
@@ -504,6 +518,7 @@ test('a save still in flight cannot mark the next file as saved', async ({ page 
 
 test('the preview summary pairs an icon and words with its tone, and the row hint stays readable on a phone @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
+  await signInImportStaff(page);
   await page.goto('/admin/import');
   await choose(page, 'fixture-export.csv', bikeRegExport);
   // Only the preview summary: a sign-in check can show its own status line at the same time.
@@ -550,4 +565,40 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   await expect(summary).toHaveCSS('color', 'rgb(11, 92, 59)');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 243, 234)');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 92, 59)');
+});
+
+test('a signed-out visitor sees a sign-in link and no file chooser on the import screen @smoke', async ({ page }) => {
+  await page.goto('/admin/import');
+  await expect(page.getByRole('heading', { level: 1, name: 'Import riders' })).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  await expect(main).toContainText('Sign in to import riders.');
+  await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+});
+
+test('the import screen shows no file chooser while sign-in is still being checked', async ({ page }) => {
+  // An expired stored session makes the app refresh it before it knows who is signed in.
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-expired-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1_000) - 60,
+    user: { id: '00000000-0000-4000-8000-000000000102', aud: 'authenticated' },
+  })));
+  let requested = false;
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/auth/v1/token**', async (route) => {
+    requested = true;
+    await held;
+    await route.fulfill({ status: 400, json: { error: 'invalid_grant', error_description: 'Invalid Refresh Token' } });
+  });
+  await page.goto('/admin/import');
+  await expect.poll(() => requested).toBe(true);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('status')).toHaveText('Checking sign-in…');
+  await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
+  answer();
+  await expect(main.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
 });

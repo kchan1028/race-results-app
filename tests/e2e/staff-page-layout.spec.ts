@@ -1,5 +1,6 @@
 // @covers src/app/globals.css
 import { expect, test, type Page } from '@playwright/test';
+import { signInWithStaffTabs } from './staff-session-fixture';
 
 // The browser's accent (caret, checkboxes) is the club blue; actions are ink.
 const accent = 'rgb(31, 79, 216)';
@@ -105,6 +106,7 @@ test('the title and page padding grow with the window, then stop', async ({ page
 });
 
 test('lists, tables and fields share the staff measure @smoke', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.goto('/admin/import');
   const file = page.getByLabel('Registration CSV');
   await expect(file).toBeEnabled();

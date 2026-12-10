@@ -19,8 +19,9 @@ export function AppBar() {
   const path = usePathname() ?? '/';
   const access = useStaffTools();
   const signedOut = access.state === 'signed-out';
-  const visibleTools = tools.filter(({ tool }) => access.state === 'signed-out'
-    || (access.state === 'ready' && access.tools.includes(tool)));
+  const visibleTools = access.state === 'ready'
+    ? tools.filter(({ tool }) => access.tools.includes(tool))
+    : [];
   const tabs = useRef<HTMLElement>(null);
 
   // On a narrow phone the tabs scroll inside their strip, which fades at its right edge (1.5rem), and at its left edge once scrolled.

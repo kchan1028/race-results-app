@@ -23,7 +23,7 @@ Design for the worst moment first: a bunch sprint of 10+ riders in about 3 secon
 | Public live results | `/e/[eventSlug]/[raceSlug]?cat=` | Riders, spectators | Phone | 1.5 (MVP: no results view; staff compare in the diff report on the race wrap-up page) |
 | Start lists (screen + print) | `/e/[eventSlug]/start-list` | Promoter, riders | Any + paper | 1.5 |
 | Event setup wizard | `/admin/events/new`, `/admin/events/[id]` | Promoter | Laptop | 1 (basic event and field setup); 1.5 (full wizard) |
-| Rider import | `/admin/events/[id]/import` | Promoter | Laptop | MVP |
+| Rider import | `/admin/import` | Signed-in staff | Laptop | MVP |
 | Timing console | `/time/[raceId]` | Timer | Phone/tablet | MVP |
 | Lap counter (crits) | `/time/[raceId]/laps` | Timer, official | Tablet | 1.5 (MVP: manual result entry after finish) |
 | Finish order editor | `/official/[raceId]/order` | Official | Tablet/laptop | 1.5 (MVP: insert-before and time edits in the console list) |

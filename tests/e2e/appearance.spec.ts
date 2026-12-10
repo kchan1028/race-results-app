@@ -4,6 +4,7 @@
 // @covers src/app/theme-*.ts*
 // @covers src/app/time/**/*.module.css
 import { expect, test, type Page } from '@playwright/test';
+import { signInWithStaffTabs } from './staff-session-fixture';
 
 const darkBackground = 'rgb(13, 16, 21)';
 const darkSurface = 'rgb(22, 26, 33)';
@@ -57,7 +58,7 @@ test('the app bar is the one banner, holding the tools and the theme switch', as
   await page.goto('/');
   const banner = page.getByRole('banner');
   await expect(banner).toHaveCount(1);
-  await expect(banner.getByRole('navigation', { name: 'Tools' })).toBeVisible();
+  await expect(banner.getByRole('navigation', { name: 'Tools' }).getByRole('link')).toHaveCount(0);
   await expect(banner.getByRole('button', { name: 'Dark mode' })).toBeVisible();
   // Page content adds no header of its own on the home page.
   await expect(page.locator('main header')).toHaveCount(0);
@@ -136,6 +137,7 @@ test('the timing console uses dark colours for the bib field and accent buttons'
 });
 
 test('on a phone the app bar is one row, and the keyboard visits it in reading order', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await openWithTools(page, '/review');
   const visited: { name: string; top: number; clearOfFade: boolean }[] = [];
@@ -154,7 +156,7 @@ test('on a phone the app bar is one row, and the keyboard visits it in reading o
   }
   expect(visited.filter((item) => !item.clearOfFade).map((item) => item.name)).toEqual([]);
   expect(visited.map((item) => item.name)).toEqual([
-    'Skip to content', 'Race Results', 'Time', 'Start', 'Review', 'Events', 'Import', 'Sign in', 'Dark mode',
+    'Skip to content', 'Race Results', 'Time', 'Start', 'Review', 'Events', 'Import', 'Account', 'Dark mode',
   ]);
   // Everything after the skip link sits in the bar's single row.
   const rowTops = new Set(visited.slice(1).map((item) => item.top));
@@ -163,6 +165,7 @@ test('on a phone the app bar is one row, and the keyboard visits it in reading o
 });
 
 test('on a phone the last tab scrolls fully clear of the edge fade', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await openWithTools(page, '/review');
   const tabs = page.getByRole('navigation', { name: 'Tools' });
@@ -178,6 +181,7 @@ test('on a phone the last tab scrolls fully clear of the edge fade', async ({ pa
 });
 
 test('on a phone a scrolled tab strip fades at its left edge too, and keyboard focus clears it @smoke', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await openWithTools(page, '/review');
   const tabs = page.getByRole('navigation', { name: 'Tools' });
@@ -232,6 +236,7 @@ test('on a phone a scrolled tab strip fades at its left edge too, and keyboard f
 });
 
 test('on a phone the current tool is in view and its focus outline is not clipped', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await openWithTools(page, '/admin/import');
   // Centring the tab scrolls only the strip, never the page.
@@ -251,6 +256,7 @@ test('on a phone the current tool is in view and its focus outline is not clippe
 });
 
 test('narrowing an open page brings the current tool back into view', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.setViewportSize({ width: 1280, height: 640 });
   await openWithTools(page, '/admin/import');
   await page.setViewportSize({ width: 320, height: 640 });
@@ -265,6 +271,7 @@ test('narrowing an open page brings the current tool back into view', async ({ p
 });
 
 test('narrowing the page keeps a focused tab in view', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.setViewportSize({ width: 1280, height: 640 });
   await openWithTools(page, '/admin/import');
   const time = page.getByRole('navigation', { name: 'Tools' }).getByRole('link', { name: 'Time' });
@@ -280,6 +287,7 @@ test('narrowing the page keeps a focused tab in view', async ({ page }) => {
 });
 
 test('pressing a partly hidden phone tab does not slide it away before release', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await openWithTools(page, '/time');
   const strip = page.getByRole('navigation', { name: 'Tools' });

@@ -18,9 +18,6 @@ export function ImportPreview() {
   // Reads can finish out of order; only the latest selection may update the screen.
   const selection = useRef(0);
   const currentAccount = useRef<string | undefined>(undefined);
-  // The chooser stays disabled until the page's script is running, so no early choice is lost.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
   useEffect(() => {
     if (!client) return;
     const { data } = client.auth.onAuthStateChange((_event, staffSession) => {
@@ -36,6 +33,10 @@ export function ImportPreview() {
     });
     return () => data.subscription.unsubscribe();
   }, [client]);
+
+  if (!client) return <p>Rider import is unavailable on this server.</p>;
+  if (session === undefined) return <p role="status">Checking sign-in…</p>;
+  if (!session) return <p><a href="/sign-in">Sign in</a> to import riders.</p>;
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -63,7 +64,7 @@ export function ImportPreview() {
   return (
     <div className="stack wide">
       <label htmlFor="registrations">Registration CSV</label>
-      <input id="registrations" type="file" accept=".csv,text/csv" disabled={!ready || saving} onChange={(event) => void onFile(event)} />
+      <input id="registrations" type="file" accept=".csv,text/csv" disabled={saving} onChange={(event) => void onFile(event)} />
 
       {error && <p className="error" role="alert"><strong>Error:</strong> {error}</p>}
 
@@ -124,9 +125,6 @@ export function ImportPreview() {
 
           {preview.entries.length > 0 && preview.problems.length === 0 && (
             missingBib ? <p>Row {missingBib.row} needs a bib before you can save. Add it to the CSV and choose the file again.</p>
-            : !client ? <p>Saving riders is unavailable on this server.</p>
-            : session === undefined ? <p role="status">Checking sign-in…</p>
-            : !session ? <p><a href="/sign-in">Sign in</a> as an organizer to save riders. Then choose the CSV again.</p>
             : <SaveImport key={`${session.user.id}:${previewSelection}`} client={client} session={session} entries={preview.entries} onSaving={(pending) => {
               if (selection.current === previewSelection && currentAccount.current === session.user.id) {
                 setSaving(pending);
