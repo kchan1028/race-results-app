@@ -217,7 +217,8 @@ from (
       row_number() over (partition by entry.race_id order by md5('demo:finish:' || entry.race_id || ':' || entry.rider_id)) as place
     from public.entries as entry
     join public.races as wave on wave.id = entry.race_id
-    join public.race_starts as start on start.race_id = wave.id and start.version = 1
+    -- Time finishes from the wave's latest gun time, in case an official corrected it.
+    join lateral (select gun_ms from public.race_starts where race_id = wave.id order by version desc limit 1) as start on true
     join public.race_devices as device on device.race_id = wave.id and device.role = 'primary'
     where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
       -- Only the seed's own entries, exactly as seeded, and only in a wave with no
