@@ -117,7 +117,14 @@ test('the home page is set in the local Archivo face, with an ink title and a cl
   expect(rootFamily.body).toContain('system-ui');
   expect(rootFamily.body).toContain('Segoe UI');
   expect(rootFamily.title).toBe(rootFamily.body);
-  expect(await page.evaluate((family) => document.fonts.check(`900 16px "${family}"`), firstFace)).toBe(true);
+  // The face the page renders with must be the loaded local Archivo face, not a fallback.
+  const loaded = await page.evaluate(async (family) => {
+    await document.fonts.ready;
+    return [...document.fonts]
+      .filter((face) => face.family.replaceAll('"', '').replaceAll("'", '') === family)
+      .map((face) => ({ status: face.status, weight: face.weight }));
+  }, firstFace);
+  expect(loaded.some((face) => face.status === 'loaded' && face.weight.replaceAll(' ', '') === '100900')).toBe(true);
 
   const title = page.getByRole('heading', { level: 1, name: 'Race Results App' });
   await expect(title).toHaveCSS('font-weight', '800');
