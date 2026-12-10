@@ -62,6 +62,10 @@ The app can run end to end on one machine against a local Supabase stack, with r
 3. Copy the three lines it prints into an untracked `.env.local`, then run `npm run build && npm start -- -H 127.0.0.1`, which serves the app on this machine only at `http://127.0.0.1:3000`.
 4. Sign in at `/sign-in` with that email. The 6-digit code arrives in the local inbox the script prints (Mailpit, `http://127.0.0.1:55424`), not in a real mailbox.
 
+### Demo race weekend
+
+For a demo or hands-on testing with full fields, run `scripts/local-demo-data.sh` before `scripts/local-staff.sh` (or run the staff script again afterwards so the new waves get a timing device). It loads the [demo weekend](../../supabase/demo/demo-seed.sql) for a "Demo Cycling Club": a road race day and a criterium day with 12 waves each and 418 and 313 riders entered, plus an evening criterium with waves but an empty start list. Import [twilight-import.csv](../../supabase/demo/twilight-import.csv) into that event at `/admin/import` to try rider import; half its riders already raced the weekend and match by licence. The waves, categories and field sizes follow a real two-day club omnium, but every rider, team, licence number (D9 and five digits) and birth year is invented. Running it again changes nothing; `supabase db reset` removes it.
+
 From there the timing console, Start a wave, Review a wave, rider import and event setup all use the local database. `supabase stop` stops the stack and keeps its data; `supabase db reset` starts again from the migrations and seed. The sign-in email template is in [supabase/templates/magic-link.html](../../supabase/templates/magic-link.html); a hosted project needs the same template (see [Configuration](#configuration)).
 
 ## Common problems

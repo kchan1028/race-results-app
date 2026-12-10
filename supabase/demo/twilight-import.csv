@@ -1,0 +1,47 @@
+First Name,Last Name,Team,Category Entered,Bib,License,Birth Year,Email
+Ari,Foxhollow,,Cat 3,101,D901005,1990,ari.foxhollow@example.test
+Cy,Fairhaven,Cattail Cycling,Cat 3,102,D900071,1999,cy.fairhaven@example.test
+Dex,Emberton,Sundial Cycling,Cat 3,103,D901004,1983,dex.emberton@example.test
+Flynn,Elwood,Sundial Cycling,Cat 3,104,D900070,2000,flynn.elwood@example.test
+Gil,Deepdale,Granite Spoke,Cat 3,105,D901003,1976,gil.deepdale@example.test
+Ivo,Dunmore,Saltmarsh Wheelers,Cat 3,106,D900069,2001,ivo.dunmore@example.test
+Jules,Coldwater,Quarry Road Club,Cat 3,107,D901002,1999,jules.coldwater@example.test
+Lars,Calder,Switchback Social,Cat 3,108,D900068,2002,lars.calder@example.test
+Moss,Brackenridge,Night Owl Velo,Cat 3,109,D901001,1992,moss.brackenridge@example.test
+Wes,Hartwell,Quarry Road Club,Cat 3,110,D900073,1997,wes.hartwell@example.test
+Xan,Greywell,Night Owl Velo,Cat 3,111,D901006,1997,xan.greywell@example.test
+Zed,Glenrock,,Cat 3,112,D900072,1998,zed.glenrock@example.test
+Abe,Darnley,,Cat 4,113,D900120,1986,abe.darnley@example.test
+Dev,Crestwell,Switchback Social,Cat 4,114,D900119,1987,dev.crestwell@example.test
+Eli,Moorfield,Quarry Road Club,Cat 4,115,D901012,1979,eli.moorfield@example.test
+Gil,Fenwick,Lindenhill CC,Cat 4,116,D900123,1983,gil.fenwick@example.test
+Gus,Brookhurst,Driftwood Racing,Cat 4,117,D900118,1988,gus.brookhurst@example.test
+Hal,Lowther,Night Owl Velo,Cat 4,118,D901011,2002,hal.lowther@example.test
+Jules,Eastleigh,Cattail Cycling,Cat 4,119,D900122,1984,jules.eastleigh@example.test
+Kai,Kingsmere,,Cat 4,120,D901010,1995,kai.kingsmere@example.test
+Moss,Darnley,Bluejay Devo,Cat 4,121,D900121,1985,moss.darnley@example.test
+Ned,Jessamy,Sundial Cycling,Cat 4,122,D901009,1988,ned.jessamy@example.test
+Rafe,Inverley,Granite Spoke,Cat 4,123,D901008,1981,rafe.inverley@example.test
+Ugo,Hollins,Quarry Road Club,Cat 4,124,D901007,2004,ugo.hollins@example.test
+Lena,Whitlow,Granite Spoke,Women Open,201,D901023,1996,lena.whitlow@example.test
+Opal,Verrall,Quarry Road Club,Women Open,202,D901022,1989,opal.verrall@example.test
+Quinn,Gorsedale,Driftwood Racing,Women Open,203,D900448,1992,quinn.gorsedale@example.test
+Rosa,Upfield,Night Owl Velo,Women Open,204,D901021,1982,rosa.upfield@example.test
+Tess,Fenwick,Echo Ridge Racing,Women Open,205,D900447,2005,tess.fenwick@example.test
+Uma,Tamsworth,,Women Open,206,D901020,1975,uma.tamsworth@example.test
+Wren,Eastleigh,Fogline Racing,Women Open,207,D900446,1994,wren.eastleigh@example.test
+Zoe,Darnley,Driftwood Racing,Women Open,208,D900445,2007,zoe.darnley@example.test
+Ari,Elwood,Bluejay Devo,Pro/1/2,301,D900005,1991,ari.elwood@example.test
+Bo,Redfern,Granite Spoke,Pro/1/2,302,D901018,1991,bo.redfern@example.test
+Bram,Netherby,Granite Spoke,Pro/1/2,303,D901013,1986,bram.netherby@example.test
+Dex,Dunmore,Saltmarsh Wheelers,Pro/1/2,304,D900004,2007,dex.dunmore@example.test
+Ezra,Quarrington,Quarry Road Club,Pro/1/2,305,D901017,1984,ezra.quarrington@example.test
+Gil,Calder,Fogline Racing,Pro/1/2,306,D900003,2002,gil.calder@example.test
+Hugo,Pennick,Night Owl Velo,Pro/1/2,307,D901016,1977,hugo.pennick@example.test
+Jules,Birchley,Driftwood Racing,Pro/1/2,308,D900002,1997,jules.birchley@example.test
+Knox,Orchardson,,Pro/1/2,309,D901015,2000,knox.orchardson@example.test
+Moss,Ashgrove,Echo Ridge Racing,Pro/1/2,310,D900001,1992,moss.ashgrove@example.test
+Nico,Netherby,Sundial Cycling,Pro/1/2,311,D901014,1993,nico.netherby@example.test
+Ugo,Glenrock,Lindenhill CC,Pro/1/2,312,D900007,2001,ugo.glenrock@example.test
+Xan,Fairhaven,,Pro/1/2,313,D900006,1996,xan.fairhaven@example.test
+Yuri,Saltwood,Sundial Cycling,Pro/1/2,314,D901019,1998,yuri.saltwood@example.test
