@@ -3,6 +3,7 @@
 // @covers src/app/globals.css
 // @covers src/app/staff-tools.tsx
 import { expect, test, type Page } from '@playwright/test';
+import { signInWithStaffTabs } from './staff-session-fixture';
 
 const ink = 'rgb(11, 11, 12)';
 const muted = 'rgb(71, 76, 85)';
@@ -25,6 +26,7 @@ function rememberSession(page: Page, email: string | null) {
 }
 
 test('each tool tab opens that tool and marks it current @smoke', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.goto('/');
   await expect(tools(page).locator('[aria-current="page"]')).toHaveCount(0);
 
@@ -44,6 +46,7 @@ test('each tool tab opens that tool and marks it current @smoke', async ({ page 
 });
 
 test('a wave review belongs to Review, and other time routes stay on Time @smoke', async ({ page }) => {
+  await signInWithStaffTabs(page);
   const ownedBy = [
     { path: '/time/pair', current: 'Time' },
     { path: '/time/fixture-wave', current: 'Time' },
@@ -200,6 +203,7 @@ test('the skip link moves focus to the page content', async ({ page }) => {
 });
 
 test('the bar carries the club-blue band and the current tab an ink rule', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.goto('/start');
   const bar = page.getByRole('banner');
   await expect(bar).toHaveCSS('background-color', surface);
@@ -217,6 +221,7 @@ test('the bar carries the club-blue band and the current tab an ink rule', async
 });
 
 test('tabs and the dark mode switch do not animate', async ({ page }) => {
+  await signInWithStaffTabs(page);
   await page.goto('/');
   const time = tools(page).getByRole('link', { name: 'Time' });
   const toggle = page.getByRole('button', { name: 'Dark mode' });
@@ -224,4 +229,16 @@ test('tabs and the dark mode switch do not animate', async ({ page }) => {
   await expect(time).toHaveCSS('animation-name', 'none');
   await expect(toggle).toHaveCSS('transition-duration', '0s');
   await expect(toggle).toHaveCSS('animation-name', 'none');
+});
+
+test('signed-out visitors must sign in to use staff tools @smoke', async ({ page }) => {
+  await page.goto('/');
+  await expect(tools(page).getByRole('link')).toHaveCount(0);
+
+  for (const path of ['/time', '/start', '/review', '/admin/import']) {
+    await page.goto(path);
+    await expect(page.getByRole('main').getByRole('link', { name: /sign in/i })).toHaveAttribute('href', '/sign-in');
+    await expect(tools(page).getByRole('link')).toHaveCount(0);
+  }
+  await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
 });

@@ -51,7 +51,7 @@ For Phase 1, a field is a start wave and its categories. A promoter can enter fi
 
 ### Riders and start lists (P0)
 
-1. CSV import (BikeReg export format first) with column mapping, duplicate detection on licence number, and a preview before commit. Manual add and edit.
+1. CSV import (BikeReg export format first) with column mapping, duplicate detection on licence number, and a preview before commit. Staff sign in before previewing a registration CSV. Manual add and edit.
 2. Bib ranges per category, auto-assignment, and manual override. A bib is unique within an event.
 3. Printable start list per race, sorted by bib or by name.
 4. Day-of changes (late adds, bib swaps, category moves) are each logged.
