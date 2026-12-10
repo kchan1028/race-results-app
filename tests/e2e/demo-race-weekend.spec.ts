@@ -249,6 +249,9 @@ test('the demo weekend matches the loader and the database check @smoke', () => 
   expect(startList).toContain("wave.event_key = 'streets'");
   expect(startList).not.toContain('twilight');
   const crossingsInsert = insertBody(seed, 'public.crossings');
+  expect(seed.indexOf('lock table public.race_starts, public.crossings in share row exclusive mode;'))
+    .toBeLessThan(seed.indexOf('create temp table demo_untimed'));
+  expect(seed.indexOf('lock table public.race_starts')).toBeGreaterThanOrEqual(0);
   expect(crossingsInsert).toContain('where wave.id in (select id from demo_untimed)');
   expect(insertBody(seed, 'public.race_starts')).toContain('where wave.id in (select id from demo_untimed)');
   expect(crossingsInsert).toContain("start.entered_by = md5('demo:starter')::uuid");

@@ -191,6 +191,9 @@ on conflict do nothing;
 -- Only the seed's own waves and entries are timed, and only a wave with no gun time and no crossings
 -- when the load starts, so a rerun never touches a wave someone has started or timed by hand.
 -- A wave keeps the device it already has (scripts/local-staff.sh may have added one first).
+-- Hold off timing writes until this load commits (it runs as one transaction), so no gun time or
+-- crossing can land between the check below and the inserts after it.
+lock table public.race_starts, public.crossings in share row exclusive mode;
 create temp table demo_untimed as
 select wave.id from public.races as wave
 where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
