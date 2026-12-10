@@ -113,6 +113,24 @@
   font-weight: 600;
 }
 
+/* Record bib is a word key: full size normally, smaller only when the keypad is very narrow
+   (enlarged text on a small phone), so the label always fits its key. */
+.keypad button[type='submit'] {
+  font-size: min(var(--text-base), 7cqi);
+  line-height: 1.15;
+}
+
+.keyIcon {
+  inline-size: 1.75em;
+  block-size: 1.25em;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Unknown rider never stops the timer, but it is not the main action: a heavy ink outline. */
 .capture button.unknown {
   border-width: 2px;

@@ -1174,6 +1174,11 @@ test('the longest valid bib shows in full on a narrow phone before it is recorde
   await page.addStyleTag({ content: 'html { font-size: 32px; }' });
   await bib.fill('2147483647');
   expect(await bib.evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
+  // Every keypad label fits its key at that size too.
+  const keys = page.getByRole('group', { name: 'Bib keypad' }).getByRole('button');
+  expect(await keys.evaluateAll((buttons) => buttons
+    .filter((button) => button.scrollWidth > button.clientWidth)
+    .map((button) => button.getAttribute('aria-label') ?? button.textContent))).toEqual([]);
   await page.addStyleTag({ content: 'html { font-size: 16px; }' });
   // A bib padded with leading zeros still shows readable numerals, however long it gets.
   await bib.fill(`${'0'.repeat(40)}7`);

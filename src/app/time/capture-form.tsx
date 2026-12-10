@@ -226,7 +226,14 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, 
               onClick={(event) => editBib((current) => current + digit, event.detail > 0)}>{digit}</button>
           ))}
           <button className={`secondary ${styles.keyWord}`} type="button" disabled={busy || !bib}
-            onClick={(event) => editBib((current) => current.slice(0, -1), event.detail > 0)}>Backspace</button>
+            onClick={(event) => editBib((current) => current.slice(0, -1), event.detail > 0)}>
+            {/* A drawn backspace key fits at any text size; the word stays as the button's name. */}
+            <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true" className={styles.keyIcon}>
+              <path d="M9 2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9L2 10Z" />
+              <path d="M13 7l6 6M19 7l-6 6" />
+            </svg>
+            <span className="visually-hidden">Backspace</span>
+          </button>
           <button className="secondary" type="button" disabled={busy}
             onClick={(event) => editBib((current) => current + '0', event.detail > 0)}>0</button>
           <button type="submit" disabled={busy || !crossings || !validBib}>Record bib</button>
