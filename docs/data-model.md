@@ -156,6 +156,12 @@ The [race start migration](../supabase/migrations/20261201160000_race_start_hist
 
 The database prevents updates, deletes and truncation. Row-level security is enabled and API-role grants are revoked. Each snapshot references the gun time version it used. The [gun-time function](../supabase/migrations/20261205122000_starter_phone_capture.sql) appends the next version when the official supplies the current version, or zero for the first start. An assigned starter can save version one with the phone source. A retry from the same account with the same version, time and source receives the original version. New versions require an unfrozen wave. The [SQL tests](../supabase/tests/record_race_start.sql) cover permission, retries, stale edits and freeze.
 
+## Event visibility and result releases
+
+The [publication migration](../supabase/migrations/20261210190000_event_publication.sql) stores an event’s Public or Private preference separately from whether its public page is published. Existing events stay private. New events default to Public and start as drafts. Club admins can manage events for their own organization. A wave’s release points to an exact frozen snapshot for that wave.
+
+The [server read functions](../supabase/migrations/20261210191000_public_event_reads.sql) return event metadata and the selected snapshot only when the event is public and published. The public rider projection contains the event bib, name, and team for riders who have not been hidden. The app calculates places from the immutable snapshot when serving results. API roles cannot read the server functions or snapshot tables directly.
+
 ## Frozen result snapshots
 
 The [snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) adds `result_snapshots`. Each wave has a series of immutable rows keyed by `(race_id, seq)`. A row records the official, freeze time in UTC epoch milliseconds, engine version, gun time version, crossing and ruling version maps, optional lap confirmation, whether official results were already loaded, and device evidence at freeze.
