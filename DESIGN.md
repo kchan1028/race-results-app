@@ -42,7 +42,7 @@ The **Dark mode** toggle applies the night palette; the browser remembers the ch
 
 ## Typography
 
-[Archivo](https://fonts.google.com/specimen/Archivo), self-hosted by Next at build time (`--font-archivo`), with the system stack as fallback. Race numbers and the figures staff read at a glance use the heavy display tier (`--weight-number`, 900); everything else is quiet 400 and 600 text, so the contrast between the two tiers carries the hierarchy. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem for section headings, `--text-xl` (1.75 to 2.5rem, weight 800) for the page title. Lists and tables use tabular numerals throughout.
+[Archivo](https://fonts.google.com/specimen/Archivo) (SIL Open Font License), its Latin variable subset committed in [src/app/fonts](src/app/fonts/) and loaded with `next/font/local` (`--font-archivo`), so builds need no network; other characters fall back to the system stack. Race numbers and the figures staff read at a glance use the heavy display tier (`--weight-number`, 900); everything else is quiet 400 and 600 text, so the contrast between the two tiers carries the hierarchy. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem for section headings, `--text-xl` (1.75 to 2.5rem, weight 800) for the page title. Lists and tables use tabular numerals throughout.
 
 A bib anywhere in the app is set as a small race number (`.bib`): white panel, 2 px ink outline, club-blue top band, heavy numerals.
 

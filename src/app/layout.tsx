@@ -1,12 +1,18 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Archivo } from 'next/font/google';
+import localFont from 'next/font/local';
 import { ThemeToggle } from './theme-toggle';
 import { themeStorageKey } from './theme-preference';
 import './globals.css';
 
-// Archivo is self-hosted by Next at build time, so browsers never fetch it from Google.
-const archivo = Archivo({ subsets: ['latin'], variable: '--font-archivo', display: 'swap' });
+// Archivo (SIL Open Font License, see fonts/Archivo-OFL.txt): the Latin subset of the variable font,
+// committed so builds need no network and browsers never fetch it from a third party.
+const archivo = localFont({
+  src: './fonts/archivo-latin-variable.woff2',
+  weight: '100 900',
+  variable: '--font-archivo',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Race Results App',
