@@ -25,7 +25,7 @@ async function readCaptureQueue(outbox: Awaited<ReturnType<typeof openTimingOutb
   return { ...details, crossings };
 }
 
-export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, allowRecord }: {
+export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, allowRecord, panelLabel }: {
   context: CaptureContext;
   queueRevision: number;
   onRecorded: () => void;
@@ -33,6 +33,8 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, 
   onQueueCount: (count: number | undefined) => void;
   /** Checked at the moment of recording: false refuses the crossing (this phone is not the approved one). */
   allowRecord?: () => boolean;
+  /** Printed on the race-number panel's band: the event and wave, as on a real race number. */
+  panelLabel?: string;
 }) {
   const [bib, setBib] = useState('');
   const [queue, setQueue] = useState<Awaited<ReturnType<typeof readCaptureQueue>>>();
@@ -192,6 +194,9 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, 
   return (
     <section className={styles.capture} aria-labelledby="capture-heading">
       <h2 id="capture-heading">Record a crossing</h2>
+      {/* The entry is a race-number panel: the bib being typed is the number printed on it. */}
+      <div className={styles.panel}>
+      {panelLabel && <p className={styles.band} aria-hidden="true">{panelLabel}</p>}
       <form onSubmit={(event) => {
         event.preventDefault();
         if (validBib) void capture(riderBib);
@@ -216,19 +221,21 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, 
             <button key={digit} className="secondary" type="button" disabled={busy}
               onClick={(event) => editBib((current) => current + digit, event.detail > 0)}>{digit}</button>
           ))}
-          <button className="secondary" type="button" disabled={busy || !bib}
+          <button className={`secondary ${styles.keyWord}`} type="button" disabled={busy || !bib}
             onClick={(event) => editBib((current) => current.slice(0, -1), event.detail > 0)}>Backspace</button>
           <button className="secondary" type="button" disabled={busy}
             onClick={(event) => editBib((current) => current + '0', event.detail > 0)}>0</button>
           <button type="submit" disabled={busy || !crossings || !validBib}>Record bib</button>
         </div>
-        <button type="button" aria-keyshortcuts="M" disabled={busy || !crossings}
+        <button className={`secondary ${styles.unknown}`} type="button" aria-keyshortcuts="M" disabled={busy || !crossings}
           onClick={() => void capture(null)}>Unknown rider</button>
         <button className="secondary" type="button" aria-keyshortcuts="Control+Z Meta+Z"
           disabled={busy || !canUndo} onClick={() => void undoLastCapture()}>Undo last crossing</button>
       </form>
       <p role="status">{message}</p>
       {queue?.refusedUndo && <p role="alert">The server refused an Undo. Ask the official to review the crossing.</p>}
+      </div>
+      <div className={styles.lists}>
       {unknowns.length > 0 && (
         <section aria-labelledby="unknown-crossings-heading">
           <h3 id="unknown-crossings-heading">Unknown crossings on this device</h3>
@@ -262,13 +269,16 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, 
       {recentCrossings && recentCrossings.length > 0 && (
         <>
           <h3 id="queued-crossings-heading">Recent queued crossings</h3>
-          <ol reversed aria-labelledby="queued-crossings-heading">
+          <ol reversed aria-labelledby="queued-crossings-heading" className={styles.recent}>
             {recentCrossings.slice(-8).reverse().map(({ clientId, payload }) => (
-              <li key={clientId}>{typeof payload.bib === 'number' ? `Bib ${payload.bib}` : 'Unknown rider'}</li>
+              <li key={clientId}>{typeof payload.bib === 'number'
+                ? <><span className="visually-hidden">Bib </span><span className="bib">{payload.bib}</span></>
+                : 'Unknown rider'}</li>
             ))}
           </ol>
         </>
       )}
+      </div>
     </section>
   );
 }

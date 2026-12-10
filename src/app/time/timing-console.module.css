@@ -1,3 +1,8 @@
+/* The open console uses the wide measure, so the number panel and the crossings sit side by side. */
+.console {
+  max-width: 72rem;
+}
+
 /* Pinned wave status: name, event, wave time and clock offset stay in view while the timer
    scrolls the crossing list. The page background and a hairline rule keep it a strip, not a card. */
 .status {
@@ -11,6 +16,14 @@
 
 .status h1 {
   margin: 0;
+  font-weight: var(--weight-number);
+  letter-spacing: -0.03em;
+}
+
+/* The figures staff read at a glance (wave time, waiting count, clock offset) in the number weight. */
+.facts :global(strong),
+.facts b {
+  font-weight: var(--weight-number);
 }
 
 .status p {

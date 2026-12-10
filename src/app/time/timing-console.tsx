@@ -229,7 +229,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
   const consoleOpen = !unconfigured && Boolean(operatorId) && Boolean(timing) && Boolean(assignment);
 
   return (
-    <main>
+    <main className={consoleOpen ? styles.console : undefined}>
       {!consoleOpen && <h1>{assignment?.wave_name ?? 'Timing console'}</h1>}
       {unconfigured ? <p>Timing isn’t set up for this installation.</p>
         : operatorId === null ? <p><Link href="/sign-in">Sign in to time a wave</Link></p>
@@ -276,6 +276,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
                   allowRecord={() => phoneMayRecord(assignment.role, assignment.device_id)}
                 />
                 <CaptureForm
+                  panelLabel={`${assignment.event_name} · ${assignment.wave_name}`}
                   key={`${operatorId}:${assignment.race_id}:${assignment.device_id}`}
                   queueRevision={queueRevision}
                   onRecorded={() => { void sync.current?.flush(); }}

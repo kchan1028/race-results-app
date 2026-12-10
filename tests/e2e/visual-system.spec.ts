@@ -27,7 +27,6 @@ const darkLink = 'rgb(157, 183, 255)';
 const darkDone = 'rgb(143, 224, 180)';
 const darkDoneWash = 'rgb(25, 53, 40)';
 const darkMuted = 'rgb(179, 186, 198)';
-const darkBorder = 'rgb(125, 134, 149)';
 const darkRule = 'rgb(43, 49, 60)';
 const darkHoldTrack = 'rgb(74, 82, 98)';
 const darkDisabled = 'rgb(35, 40, 50)';
@@ -320,7 +319,9 @@ test('the timing strip, bib field and hold ring use the new hairline, border and
   await expect(page.getByText('Fixture Criterium', { exact: true })).toHaveCSS('color', 'rgb(71, 76, 85)');
 
   const bib = page.getByRole('textbox', { name: 'Bib number' });
-  await expect(bib).toHaveCSS('border-top-color', border);
+  // The bib is printed on the race-number panel: no box, an ink rule underneath.
+  await expect(bib).toHaveCSS('border-top-width', '0px');
+  await expect(bib).toHaveCSS('border-bottom-color', ink);
   await expect(bib).toHaveCSS('background-color', surface);
 
   const end = page.getByRole('button', { name: 'Hold to end wave' });
@@ -334,7 +335,8 @@ test('the timing strip, bib field and hold ring use the new hairline, border and
   await expect(strip).toHaveCSS('border-bottom-color', darkRule);
   await expect(strip).toHaveCSS('background-color', darkGround);
   await expect(page.getByText('Fixture Criterium', { exact: true })).toHaveCSS('color', darkMuted);
-  await expect(bib).toHaveCSS('border-top-color', darkBorder);
+  // At night the printed bib keeps its rule underneath, now in the night ink.
+  await expect(bib).toHaveCSS('border-bottom-color', darkInk);
   await expect(bib).toHaveCSS('background-color', darkSurface);
   const nightRing = await end.evaluate((button) => getComputedStyle(button, '::before').backgroundImage);
   expect(nightRing).toContain(darkInk);
