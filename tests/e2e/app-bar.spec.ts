@@ -297,3 +297,12 @@ test('a signed-in account shows no tool tabs while its tools load or when they c
   await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
   await expect(tools(page).getByRole('link')).toHaveCount(0);
 });
+
+test('signed-in staff keep their tools when opening the event directory', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  await page.goto('/events');
+  const nav = tools(page);
+  await expect(nav.getByRole('link')).toHaveText(['Events', 'Time', 'Start', 'Review', 'Event setup', 'Import']);
+  await expect(nav.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Event setup' })).toHaveAttribute('href', '/admin/events/new');
+});
