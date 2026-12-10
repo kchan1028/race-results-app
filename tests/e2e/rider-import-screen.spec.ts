@@ -191,7 +191,7 @@ test('choosing a file previews it in the browser and sends nothing @smoke', asyn
 
   await choose(page, 'riders.csv', 'Name,Category,Bib\nAna Rider,Women,101\n');
   await expect(page.getByRole('status').filter({ hasText: '1 rider' })).toHaveText('1 rider · no problems found');
-  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByRole('main').getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
   // A valid preview still cannot save without an organizer session.
   await expect(page.getByRole('main').getByRole('button', { name: /save|upload|commit|import/i })).toHaveCount(0);
   await expect(page.locator('form')).toHaveCount(0);
