@@ -166,7 +166,7 @@ test('on a phone the last tab scrolls fully clear of the edge fade', async ({ pa
   expect(clear).toBeGreaterThanOrEqual(0);
 });
 
-test('on a phone a scrolled tab strip fades at its left edge too, and keyboard focus clears it', async ({ page }) => {
+test('on a phone a scrolled tab strip fades at its left edge too, and keyboard focus clears it @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/review');
   const tabs = page.getByRole('navigation', { name: 'Tools' });
@@ -187,6 +187,36 @@ test('on a phone a scrolled tab strip fades at its left edge too, and keyboard f
     const nav = link.closest('nav')!;
     const fade = nav.scrollLeft > 0 ? parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5 : 0;
     return link.getBoundingClientRect().left >= nav.getBoundingClientRect().left + fade;
+  })).toBe(true);
+
+  // A tab that is on screen but inside the left fade still has to move. The old rule only
+  // scrolled a tab that had crossed the edge, so this inset is the new clearance.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(tabs.getByRole('link', { name: 'Events' })).toBeFocused();
+  await tabs.evaluate((nav) => {
+    const link = [...nav.querySelectorAll('a')].find((anchor) => anchor.textContent === 'Review')!;
+    const strip = nav.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    nav.scrollLeft += tab.left - strip.left - 4;
+  });
+  await expect.poll(() => tabs.evaluate((nav) => {
+    const link = [...nav.querySelectorAll('a')].find((anchor) => anchor.textContent === 'Review')!;
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    const strip = nav.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    return nav.scrollLeft > fade && tab.left >= strip.left && tab.left < strip.left + fade;
+  })).toBe(true);
+  await page.keyboard.press('Shift+Tab');
+  const review = tabs.getByRole('link', { name: 'Review' });
+  await expect(review).toBeFocused();
+  await expect.poll(() => review.evaluate((link) => {
+    const nav = link.closest('nav')!;
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    const strip = nav.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    return nav.scrollLeft > 0 && tab.left >= strip.left + fade - 0.5;
   })).toBe(true);
 });
 
