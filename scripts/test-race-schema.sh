@@ -67,6 +67,6 @@ for test in supabase/tests/*.sql; do
 done
 
 # The demo weekend loads after the tests above so it never changes what they count. Twice checks it can be reapplied.
-run_sql --single-transaction < supabase/demo/demo-seed.sql
-run_sql --single-transaction < supabase/demo/demo-seed.sql
+run_sql --single-transaction -f - < supabase/demo/demo-seed.sql
+run_sql --single-transaction -f - < supabase/demo/demo-seed.sql
 run_sql < supabase/tests/demo/demo_seed.sql
