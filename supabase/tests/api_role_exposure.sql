@@ -14,7 +14,18 @@ begin
     raise exception 'Public tables without row-level security: %', unexpected;
   end if;
 
-  -- No table, view or sequence privilege of any kind.
+  select string_agg(format('%s %s on %s', api.role, privilege, c.relname), '; ') into unexpected
+  from pg_class as c
+  join pg_namespace as n on n.oid = c.relnamespace
+  cross join (values ('anon'), ('authenticated')) as api (role)
+  cross join (values ('USAGE'), ('SELECT'), ('UPDATE')) as privileges (privilege)
+  where n.nspname = 'public' and c.relkind = 'S'
+    and has_sequence_privilege(api.role, c.oid, privilege);
+  if unexpected is not null then
+    raise exception 'API roles hold sequence privileges: %', unexpected;
+  end if;
+
+  -- No table or view privilege of any kind.
   select string_agg(format('%s %s on %s', api.role, privilege, c.relname), '; ') into unexpected
   from pg_class as c
   join pg_namespace as n on n.oid = c.relnamespace
