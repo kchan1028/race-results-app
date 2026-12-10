@@ -1170,6 +1170,11 @@ test('the longest valid bib shows in full on a narrow phone before it is recorde
     // The numerals fit the field, so nothing scrolls out of sight.
     expect(await bib.evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
   }
+  // With the phone's text enlarged (a 32 px default), the longest valid bib still fits.
+  await page.addStyleTag({ content: 'html { font-size: 32px; }' });
+  await bib.fill('2147483647');
+  expect(await bib.evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
+  await page.addStyleTag({ content: 'html { font-size: 16px; }' });
   // A bib padded with leading zeros still shows readable numerals, however long it gets.
   await bib.fill(`${'0'.repeat(40)}7`);
   expect(parseFloat(await bib.evaluate((field) => getComputedStyle(field).fontSize))).toBeGreaterThanOrEqual(28);

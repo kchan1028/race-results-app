@@ -77,8 +77,13 @@
   border-radius: 0;
   background: var(--color-surface);
   /* The design size, or smaller when the entered digits need it (a heavy Archivo digit is about
-     0.62em wide, and the field's own padding is 2rem), but never below a readable 1.75rem. */
-  font-size: max(1.75rem, min(clamp(3.75rem, 14vw, 6.5rem), calc((100cqi - 2rem) / (var(--bib-digits, 3) * 0.64))));
+     0.62em wide, and the field's own padding is 2rem). The floor is a readable 1.75rem, but never
+     larger than the size at which ten digits (the longest valid bib) fit, so a valid bib always
+     shows in full, even with enlarged text; only a longer, zero-padded entry scrolls. */
+  font-size: max(
+    min(1.75rem, calc((100cqi - 2rem) / 6.4)),
+    min(clamp(3.75rem, 14vw, 6.5rem), calc((100cqi - 2rem) / (var(--bib-digits, 3) * 0.64)))
+  );
   font-weight: var(--weight-number);
   letter-spacing: -0.04em;
   line-height: 1;
