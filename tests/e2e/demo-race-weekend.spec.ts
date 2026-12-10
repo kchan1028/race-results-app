@@ -231,7 +231,7 @@ test('the demo weekend matches the loader and the database check @smoke', () => 
   expect(loader).not.toContain('demo_seed.sql');
 
   const publicInserts = [...seed.matchAll(/insert into public\.(\w+)/g)].map((match) => match[1]);
-  expect(publicInserts).toEqual(['organizations', 'events', 'races', 'categories', 'riders', 'entries']);
+  expect(publicInserts).toEqual(['organizations', 'events', 'races', 'categories', 'riders', 'entries', 'race_devices', 'race_starts', 'crossings']);
   expect(seed.match(/on conflict[\s\S]*?do nothing/g)).toHaveLength(publicInserts.length);
   expect(seed).toContain("'D' || (900000 + rider_no)");
   expect(seed).toContain("'Demo Cycling Club'");
@@ -243,6 +243,7 @@ test('the demo weekend matches the loader and the database check @smoke', () => 
   expect(entriesInsert).toContain("wave.event_key = 'hills'");
   expect(entriesInsert).toContain("wave.event_key = 'streets'");
   expect(entriesInsert).not.toContain('twilight');
+  expect(insertBody(seed, 'public.crossings')).not.toContain('twilight');
 });
 
 test('the twilight import previews cleanly and half its riders already raced @smoke', () => {

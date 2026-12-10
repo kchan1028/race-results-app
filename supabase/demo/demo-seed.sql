@@ -181,4 +181,43 @@ where (wave.event_key = 'hills' and rider.position <= wave.field_size)
    or (wave.event_key = 'streets' and rider.position > pool.pool_size - wave.field_size)
 on conflict do nothing;
 
+-- The weekend has been raced: each Hills and Streets wave has a timing device, a gun time and an
+-- accepted finish crossing for each finisher, so Wave review shows a finish order. About one rider
+-- in twelve has no crossing (a DNF to rule on). Twilight stays untimed for a live timing demo.
+-- A wave keeps the device it already has (scripts/local-staff.sh may have added one first).
+insert into public.race_devices (race_id, device_id, role, active_from_ms)
+select wave.id, md5('demo:device:' || wave.id)::uuid, 'primary', 0
+from public.races as wave
+where wave.event_id in (md5('demo:event:hills')::uuid, md5('demo:event:streets')::uuid)
+on conflict do nothing;
+
+insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+select wave.id, 1, wave.scheduled_start_ms + 60000, 'starter_phone', md5('demo:starter')::uuid
+from public.races as wave
+where wave.event_id in (md5('demo:event:hills')::uuid, md5('demo:event:streets')::uuid)
+on conflict do nothing;
+
+-- Road waves string out over minutes; criterium waves finish in a bunch sprint.
+insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+  clock_offset_ms, source, state, device_id, operator_id, device_seq)
+select md5('demo:crossing:' || race_id || ':' || bib)::uuid, 1, md5('demo:crossing-client:' || race_id || ':' || bib)::uuid,
+  race_id, bib, finish_ms, finish_ms, 0, 'manual', 'accepted', device_id, md5('demo:timer')::uuid, place
+from (
+  select finisher.*, finisher.gun_ms + finisher.lap_count * case when finisher.road then 1500000 else 120000 end
+    + case when finisher.road then (power(place, 1.6) * 1200)::bigint else place * 300 end + finisher.jitter as finish_ms
+  from (
+    select entry.race_id, entry.bib, start.gun_ms, wave.lap_count, device.device_id,
+      wave.event_id = md5('demo:event:hills')::uuid as road,
+      ('x' || substr(md5('demo:jitter:' || entry.race_id || ':' || entry.rider_id), 1, 4))::bit(16)::int % 200 as jitter,
+      row_number() over (partition by entry.race_id order by md5('demo:finish:' || entry.race_id || ':' || entry.rider_id)) as place
+    from public.entries as entry
+    join public.races as wave on wave.id = entry.race_id
+    join public.race_starts as start on start.race_id = wave.id and start.version = 1
+    join public.race_devices as device on device.race_id = wave.id and device.role = 'primary'
+    where wave.event_id in (md5('demo:event:hills')::uuid, md5('demo:event:streets')::uuid)
+      and ('x' || substr(md5('demo:dnf:' || entry.race_id || ':' || entry.rider_id), 1, 4))::bit(16)::int % 12 <> 0
+  ) as finisher
+) as timed
+on conflict do nothing;
+
 drop table demo_events, demo_waves, demo_categories, demo_pools, demo_riders;
