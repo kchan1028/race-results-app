@@ -40,6 +40,13 @@ test('the night theme is opt-in and follows staff across pages and reloads', asy
   await expect(root).toHaveCSS('color-scheme', 'light');
 });
 
+test('the theme toggle does not create a page header or banner landmark', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Dark mode' })).toBeVisible();
+  await expect(page.locator('header')).toHaveCount(0);
+  await expect(page.getByRole('banner')).toHaveCount(0);
+});
+
 test('dark mode works for the current page when local storage is blocked', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {
@@ -100,6 +107,11 @@ test('the timing console uses dark colours for the bib field and accent buttons'
   const capture = page.getByRole('region', { name: 'Record a crossing' });
   const bib = capture.getByRole('textbox', { name: 'Bib number' });
   await expect(bib).toHaveCSS('background-color', darkSurface);
+  // The theme toggle must not add a second header above the pinned wave status.
+  const headers = page.locator('header');
+  await expect(headers).toHaveCount(1);
+  await expect(headers.getByRole('heading', { name: 'Junior wave' })).toBeVisible();
+  await expect(headers.getByRole('button', { name: 'Dark mode' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Unknown rider' }).click();
   const sprint = page.getByRole('button', { name: /as unresolved sprint$/ }).first();
