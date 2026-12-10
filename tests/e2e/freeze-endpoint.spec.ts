@@ -567,10 +567,15 @@ test.describe('freeze endpoint', () => {
     const eventId = psql(`select event_id from public.races where id = '${waveId}'`);
     const publicUrl = `${driverOrigin}/public-wave?event=${eventId}&wave=${waveId}`;
     expect((await request.get(publicUrl)).status()).toBe(404);
-    psql(`
-      update public.events set published = true where id = '${eventId}';
-      update public.races set published_snapshot_seq = 1 where id = '${waveId}';
-    `);
+    psql(`update public.events set published = true where id = '${eventId}';`);
+    const unreleased = await request.get(publicUrl);
+    expect(unreleased.status()).toBe(200);
+    const unreleasedBody = await unreleased.json();
+    expect(unreleasedBody.rows).toBeNull();
+    expect(unreleasedBody.wave).toMatchObject({ id: waveId, has_results: false });
+    expect(JSON.stringify(unreleasedBody)).not.toContain('Fixture rider');
+    expect((await request.get(`${driverOrigin}/public-wave?event=${eventId}&wave=${randomUUID()}`)).status()).toBe(404);
+    psql(`update public.races set published_snapshot_seq = 1 where id = '${waveId}';`);
     const publicResult = await request.get(publicUrl);
     expect(publicResult.status()).toBe(200);
     expect((await publicResult.json()).rows).toEqual([{
