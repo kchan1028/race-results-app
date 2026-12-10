@@ -166,6 +166,30 @@ test('on a phone the last tab scrolls fully clear of the edge fade', async ({ pa
   expect(clear).toBeGreaterThanOrEqual(0);
 });
 
+test('on a phone a scrolled tab strip fades at its left edge too, and keyboard focus clears it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/review');
+  const tabs = page.getByRole('navigation', { name: 'Tools' });
+  // Centring Review scrolls the strip, so a tab cut by the left edge fades instead of ending hard.
+  await expect(tabs).toHaveAttribute('data-scrolled', '');
+  expect(await tabs.evaluate((nav) => getComputedStyle(nav).maskImage)).toMatch(/^linear-gradient\(to right, (rgba\(0, 0, 0, 0\)|transparent)/);
+  await tabs.evaluate((nav) => { nav.scrollLeft = 0; });
+  await expect(tabs).not.toHaveAttribute('data-scrolled');
+  await tabs.evaluate((nav) => { nav.scrollLeft = nav.scrollWidth; });
+  await expect(tabs).toHaveAttribute('data-scrolled', '');
+  // Tabbing back to the first tool brings it clear of the left fade.
+  await page.getByRole('link', { name: 'Skip to content' }).focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  const time = tabs.getByRole('link', { name: 'Time' });
+  await expect(time).toBeFocused();
+  await expect.poll(() => time.evaluate((link) => {
+    const nav = link.closest('nav')!;
+    const fade = nav.scrollLeft > 0 ? parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5 : 0;
+    return link.getBoundingClientRect().left >= nav.getBoundingClientRect().left + fade;
+  })).toBe(true);
+});
+
 test('on a phone the current tool is in view and its focus outline is not clipped', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/admin/import');

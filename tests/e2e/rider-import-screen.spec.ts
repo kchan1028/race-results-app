@@ -36,6 +36,8 @@ test('a promoter previews a registration CSV with problems marked and no contact
   // A blank team and licence stay on the list and still read as OK.
   await expect(rows.nth(2)).toContainText(['3', '102', 'Ben Rider', '—', 'Men 4/5', '—', '1985', 'OK'].join(''));
   await expect(rows.nth(2).getByRole('cell').last()).toHaveText('OK');
+  // Every bib on a staff screen is printed as a race-number chip.
+  await expect(rows.nth(1).getByRole('cell').nth(1).locator('.bib')).toHaveText('101');
   await expect(rows.nth(3)).toContainText(['4', '102', 'Cy Rider', 'Fixture Team', '—', 'F100001', '1991', 'Fix'].join(''));
   await expect(rows.nth(3).getByRole('cell').last()).toHaveText('Fix');
 
