@@ -1,10 +1,12 @@
 # Design system: Race Results App
 
-Status: Proposed (2026-11-30). Set the direction with the `awesome-design` and `impeccable` skills before writing UI code, then record tokens, type, layout, and components here. Distinguish the built baseline from Planned direction.
+Status: Implemented (2026-12-10). The Race Number redesign of the staff app shipped in pull requests #122 to #132, and this file records what that code does. Change the direction with the `awesome-design` and `impeccable` skills before writing new UI code, then update this file. Label anything not built as Planned.
 
 ## Overview
 
-The home page and the [staff sign-in](src/app/sign-in/page.tsx) use the minimal token set below, defined once in [globals.css](src/app/globals.css). The project owner chose minimal tokens on 2026-12-04, to be refined when the console is designed. Console components are Planned.
+**Race Number.** The staff app reads like race-day kit, not an admin dashboard: the bib is the hero. The bib being typed is printed on a race-number panel, and every bib anywhere is a small race number. Tyvek-white panels sit on a cool grey ground, numerals are heavy black, and a club-blue band marks the app bar and every race number. Lists are ruled rows; there is no sidebar and there are no card grids. The project owner chose this direction on 2026-12-10.
+
+Every token is defined once in [globals.css](src/app/globals.css); screen-specific rules live in each screen's CSS module and use those tokens.
 
 ## Approved constraints
 
@@ -15,11 +17,11 @@ Approved by the project owner on 2026-11-30 in the design review of the [club MV
 - **Large targets on timing screens.** Keypad and console controls are at least 56px; other touch targets at least 44px.
 - **Tabular numerals** for every time, bib and count.
 - **Legibility-first typeface.** No thin weights or decorative faces for body or numbers.
-- **No cards** in the console or the diff report. The console is a list and a keypad; the diff report is a verdict line and tables.
+- **No cards** in the console or the diff report. The console is a list and a keypad; the diff report is a verdict line and tables. One exception: the timing console's race-number capture panel. It is a single object, the race number itself, never a repeated container; every list beside it stays ruled rows.
 
 ## Colors
 
-Race Number direction, chosen by the project owner on 2026-12-10 (redesign in progress; the screen layouts follow in later changes): Tyvek-white panels on a cool grey ground, heavy black numerals, a club-blue band. Values live in [globals.css](src/app/globals.css).
+Ink, white and cool grey carry almost everything; club blue is the one identity colour, kept for the band; green and amber appear only with a status word. Values live in [globals.css](src/app/globals.css).
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -29,12 +31,18 @@ Race Number direction, chosen by the project owner on 2026-12-10 (redesign in pr
 | `--color-muted` | `#474c55` | `#b3bac6` | Hints (7.6:1 or better) |
 | `--color-border` | `#6b7079` | `#7d8695` | Input borders (at least 3:1) |
 | `--color-accent`, `--color-accent-strong` | `#0b0b0c`, `#2b2f36` | `#f1f3f6`, `#ffffff` | The main action is ink, like the numbers on a race panel; hover |
+| `--color-on-accent` | `#ffffff` | `#0d1015` | Text on an ink-filled button |
 | `--color-link` | `#1b47c9` | `#9db7ff` | Links |
-| `--color-band` | `#1f4fd8` | `#3d6af0` | Club-blue identity band, text caret, checkboxes |
+| `--color-band` | `#1f4fd8` | `#3d6af0` | Club-blue identity band, text caret, checkboxes and radios |
+| `--color-on-band` | `#ffffff` | `#ffffff` | Text printed on the band |
+| `--color-selection` | `#cfdcfb` | `#2b3d6b` | Text selection |
 | `--color-done`, `--color-done-wash` | `#0b5c3b`, `#e3f3ea` | `#8fe0b4`, `#193528` | Done status text and its tint |
 | `--color-attention`, `--color-attention-wash` | `#8a3b00`, `#fdf0dc` | `#f6cf83`, `#3b2f1c` | To do and warnings, always with "!". Set deeper than the direction's `#9a3a06` for contrast margin: 6.8:1 on the ground against 6.2:1 |
 | `--color-check-wash` | `#e4e7eb` | `#232a33` | Advisory Check status tint |
 | `--color-error` | `#a4161a` | `#ffb1ad` | Errors, always with the word "Error:" |
+| `--color-error-wash` | `#fdecec` | `#3f2224` | Tint behind a flagged table row, which also says "Fix" |
+| `--color-disabled` | `#e1e4e8` | `#232832` | Fill of a disabled action button (unknown rider actions) |
+| `--color-hold-track` | `#cdd2d9` | `#4a5262` | Empty track of the Hold to end wave ring |
 | `--color-focus` | `#1d4ed8` | `#9fc1ff` | 3 px focus outline |
 | `--color-rule` | `#d7dbe0` | `#2b313c` | Hairline rules between list rows |
 
@@ -42,15 +50,19 @@ The **Dark mode** toggle applies the night palette; the browser remembers the ch
 
 ## Typography
 
-[Archivo](https://fonts.google.com/specimen/Archivo) (SIL Open Font License), its Latin variable subset committed in [src/app/fonts](src/app/fonts/) and loaded with `next/font/local` (`--font-archivo`), so builds need no network; other characters fall back to the system stack. Race numbers and the figures staff read at a glance use the heavy display tier (`--weight-number`, 900); everything else is quiet 400 and 600 text, so the contrast between the two tiers carries the hierarchy. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem for section headings, `--text-xl` (1.75 to 2.5rem, weight 800) for the page title. Lists and tables use tabular numerals throughout.
+[Archivo](https://fonts.google.com/specimen/Archivo) (SIL Open Font License), its Latin variable subset committed in [src/app/fonts](src/app/fonts/) and loaded with `next/font/local` (`--font-archivo`), so builds need no network; other characters fall back to the system stack. Race numbers and the figures staff read at a glance use the heavy display tier (`--weight-number`, 900); everything else is quiet 400 and 600 text, so the contrast between the two tiers carries the hierarchy. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem for section headings, `--text-xl` (1.75 to 2.5rem, weight 800, -0.025em) for the page title; the console's wave name takes the number weight. Lists and tables use tabular numerals throughout. Uppercase with wide tracking (0.06 to 0.08em) appears only where a race number prints it: the band naming the event and wave, and the Bib label on the panel.
 
-A bib anywhere in the app is set as a small race number (`.bib`): white panel, 2 px ink outline, club-blue top band, heavy numerals.
+A bib anywhere in the app is set as a small race number (`.bib`): white panel, 2 px ink outline, 5 px club-blue top band, 3 px corners, heavy tabular numerals.
 
 Rhythm: a section heading (`h2`, `h3`) has more space above it (`--space-5`) than below (`--space-2`), and a `section` that follows other content starts with `--space-5`. Body text runs up to 65 characters wide.
 
 ## Spacing and size
 
-Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). The page side gutter `--page-gutter` is `min(1.5rem, 24px)`, capped in pixels so enlarged text goes to the content, not the margins. Radius 0.375rem (6 px), squarer like a race panel. Touch targets at least `--target-min` (44px); console controls `--target-console` (56px).
+Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). The page side gutter `--page-gutter` is `min(1.5rem, 24px)`, capped in pixels so enlarged text goes to the content, not the margins. Radius `--radius` 0.375rem (6 px), squarer like a race panel; the small `.bib` chip uses 3 px. Touch targets at least `--target-min` (44px); console controls `--target-console` (56px).
+
+Page widths: `main` is 44rem, `.wide` pages (tables) 64rem, and the open timing console and the app bar 72rem. Layout changes at two widths: below 40rem the app bar and console status strip go compact, and from 56rem the console sets the panel and the crossing lists side by side.
+
+Depth is flat. Surfaces are separated by the white-on-grey contrast, ink outlines and hairline rules, never by drop shadows. The one shadow is `--shadow-pressed` (`inset 0 2px 4px rgb(0 0 0 / 0.25)`), shown only while a button is pressed.
 
 ## Components
 
@@ -61,8 +73,13 @@ Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). The page side gutter `-
 - **Ruled rows (`.ruled-rows`):** a list as ruled rows, such as the Wave review finish order (riders as race-number chips; the word "Bib" stays in the text, visually hidden) and its device evidence.
 - **Disclosure:** a section that opens in place (the Wave review correction and ruling forms) has a bold summary with the drawn chevron in place of the browser's triangle, pointing down while closed and up while open.
 - **Checklist row:** a ruled list, not cards. Each row has a drawn icon (check or exclamation mark), the fact in plain words and a status word at the end of the row, set on a tinted square-cornered tag (the shared radius, never a pill): "Done", "To do" for a check that blocks freezing, or "Check" in neutral grey for an advisory one that does not (device reports). Used for the Wave review wrap-up checks.
-- **Race-number panel (timing console):** the capture form is printed as a race number: a white panel with a 2 px ink outline and a 6 px club-blue top band, a blue band naming the event and wave, the bib being typed in heavy numerals (3.75 to 9rem, weight 900, shrinking with the number of digits so a 10-digit bib fits at 320 px at any text size, never below a readable 1.75rem unless ten digits need it) over an ink rule, then the 56 px keypad. Digit keys rest on the page ground in the number weight; Backspace is a drawn backspace key whose word stays as its name; labels follow the user's text size, and when the keypad is narrow for its text (a container query in em) Record bib takes its own full-width row, so every label fits at 200% text; Record bib is the one ink-filled action; Unknown rider is a heavy 2 px ink outline. The panel is the console's one frame (the race number itself), read as within the "no cards" constraint (the single-panel exception: one race number, never repeated containers); every list stays ruled rows. On a wider screen the wave time in the status strip reads at the large size. Hold to end wave sits below the capture area with a 2 px ink outline, apart from Record bib, and Mark as unresolved sprint is a secondary (outlined) action. From 56rem wide the panel sits on the left and the unknown and recent crossings on the right, with each recent bib as a race-number chip (`.bib`; the word "Bib" stays in the text for screen readers).
+- **Race-number panel (timing console):** the capture form is printed as a race number: a white panel with a 2 px ink outline and a 6 px club-blue top band, a blue band naming the event and wave, the bib being typed in heavy numerals (3.75 to 9rem, weight 900, shrinking with the number of digits so a 10-digit bib fits at 320 px at any text size, never below a readable 1.75rem unless ten digits need it) over an ink rule, then the 56 px keypad. Digit keys rest on the page ground in the number weight; Backspace is a drawn backspace key whose word stays as its name; labels follow the user's text size, and when the keypad is narrow for its text (a container query in em) Record bib takes its own full-width row, so every label fits at 200% text; Record bib is the one ink-filled action; Unknown rider is a heavy 2 px ink outline. The panel is the console's one frame (the race number itself), the one exception to "no cards" (see [Approved constraints](#approved-constraints)); every list stays ruled rows. On a wider screen the wave time in the status strip reads at the large size. Hold to end wave sits below the capture area with a 2 px ink outline, apart from Record bib, and a small ring beside its label fills in ink over the 1 second hold (no animation with reduced motion); and Mark as unresolved sprint is a secondary (outlined) action. From 56rem wide the panel sits on the left and the unknown and recent crossings on the right, with each recent bib as a race-number chip (`.bib`; the word "Bib" stays in the text for screen readers).
 - **Console status bar:** the timing console's wave name, event, wave time, waiting-to-sync count and clock offset sit in one strip pinned to the top of the page, on the page background with a hairline rule below, so they stay in view while the timer scrolls. A clock offset over 200 ms, offline and a paused sync show in the attention colour with the exclamation mark and their words. On screens narrower than 40rem the strip uses a smaller wave name, smaller text and tighter lines, so with a clock warning and a paused sync it stays near a quarter of a phone screen. The Retry sync button keeps its 44 px height.
 - **Status icon:** one drawn mark for the whole app, [StatusIcon](src/app/status-icon.tsx): a check for done, an exclamation mark for anything that needs attention. It is decorative; the words beside it carry the meaning. Screens size it through a class name.
 - **Status line:** one `role="status"` line under a form for progress and errors. A status line that reports an outcome takes a tone (`data-tone="done"` or `"attention"`): a drawn check or exclamation mark on its tint, with the words in the accent or attention colour. The rider import preview summary and the saved confirmation use it.
-- **Browser surfaces:** text selection, the text caret and native checkboxes and radios take the accent colour.
+- **Table:** a data table (the rider import preview) sits in `.table-scroll`, a white box with a 1 px border and the shared radius that scrolls sideways inside itself so the page never does. Cells are small text with tabular numerals and a rule above each row; a problem row takes the error tint and says "Fix" in its last cell.
+- **Browser surfaces:** text selection takes the pale blue `--color-selection`; the text caret and native checkboxes and radios take the band blue.
+
+## Accepted exceptions
+
+- **Thick band on a rounded panel.** The impeccable detector flags `border-accent-on-rounded` on `.bib` in [globals.css](src/app/globals.css) and `.panel` in [capture-form.module.css](src/app/time/capture-form.module.css): a thick club-blue top border on a rounded element. This is deliberate. The club-blue band across the top of a race number is the signature material of the Race Number direction, so keep it on race numbers and do not apply it to other containers.
