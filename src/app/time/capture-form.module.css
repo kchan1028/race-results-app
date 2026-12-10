@@ -2,23 +2,162 @@
   font-variant-numeric: tabular-nums;
 }
 
-.capture form {
-  display: grid;
-  gap: 0.5rem;
+/* Wider screens: the race-number panel on the left, what this device recorded on the right. */
+@media (min-width: 56rem) {
+  .capture {
+    display: grid;
+    grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
+    column-gap: var(--space-5);
+    align-items: start;
+  }
+
+  .capture > h2 {
+    grid-column: 1 / -1;
+  }
+
+  .lists > :first-child,
+  .lists > :first-child > h3 {
+    margin-top: 0;
+  }
 }
 
-.capture input,
+/* A race number: white panel, ink outline, club-blue band printed with the event and wave. */
+.panel {
+  border: 2px solid var(--color-text);
+  border-top: 6px solid var(--color-band);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.band {
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  background: var(--color-band);
+  color: var(--color-on-band);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.panel form {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-2);
+  /* Capped in pixels, so enlarged text widens the keys instead of the padding. */
+  padding: min(var(--space-3), 16px);
+}
+
+.panel > p {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.panel label {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .capture button {
   min-block-size: var(--target-console, 56px);
-  border: 1px solid var(--color-border, #6b7773);
-  border-radius: 0.5rem;
+  border-radius: var(--radius);
 }
 
+/* The bib is printed, not typed into a box: heavy numerals across the panel, ruled underneath. */
 .capture input {
   box-sizing: border-box;
   min-inline-size: 0;
   inline-size: 100%;
-  font-size: 3rem;
+  min-block-size: clamp(5.5rem, 18vw, 7.5rem);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: 2px solid var(--color-text);
+  border-radius: 0;
+  background: var(--color-surface);
+  /* The design size, or smaller when the entered digits need it (a heavy Archivo digit is about
+     0.62em wide, and the field's own padding is 2rem). The floor is a readable 1.75rem, but never
+     larger than the size at which ten digits (the longest valid bib) fit, so a valid bib always
+     shows in full, even with enlarged text; only a longer, zero-padded entry scrolls. */
+  font-size: max(
+    min(1.75rem, calc((100cqi - 2rem) / 6.4)),
+    min(clamp(3.75rem, 14vw, 6.5rem), calc((100cqi - 2rem) / (var(--bib-digits, 3) * 0.64)))
+  );
+  font-weight: var(--weight-number);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-align: center;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.keypad button {
+  padding-inline: 0.25rem;
+}
+
+.keypad button:global(.secondary) {
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  /* Follows the text size; the container cap only bites at extreme sizes, so a digit always fits. */
+  font-size: min(1.75rem, 35cqi);
+  font-weight: var(--weight-number);
+}
+
+.keypad button.keyWord {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+/* When the keypad is narrow for its text size (enlarged text on a small phone), Record bib takes
+   its own full-width row, so its label stays at the user's text size instead of shrinking. The
+   container is measured in em, so the switch follows the text setting, not the screen alone. */
+@container (max-width: 13em) {
+  .keypad button[type='submit'] {
+    grid-column: 1 / -1;
+  }
+}
+
+.keyIcon {
+  inline-size: 1.75em;
+  max-inline-size: 100%;
+  block-size: 1.25em;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Unknown rider never stops the timer, but it is not the main action: a heavy ink outline. */
+.capture button.unknown {
+  border-width: 2px;
+  font-weight: 800;
+}
+
+.recent {
+  /* Capped in pixels, so enlarged text widens the rows rather than the indent. */
+  padding-left: min(var(--space-5), 32px);
+}
+
+.recent li {
+  padding-block: var(--space-1);
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.recent li + li {
+  margin-top: 0;
+}
+
+.recent :global(.bib) {
+  font-size: var(--text-lg);
 }
 
 .unknowns li + li {
@@ -36,7 +175,7 @@
 
 .actions button {
   padding: 0.5rem 1rem;
-  background: var(--color-accent, #0b5d4b);
+  background: var(--color-accent);
   color: var(--color-on-accent);
   font: inherit;
   font-weight: 600;
@@ -44,20 +183,10 @@
 
 .actions button:disabled {
   background: var(--color-disabled);
-  color: var(--color-muted, #46544f);
+  color: var(--color-muted);
 }
 
 .capture :focus-visible {
-  outline: 3px solid var(--color-focus, #1d4ed8);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
-}
-
-.keypad {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-.keypad button {
-  padding-inline: 0.25rem;
 }

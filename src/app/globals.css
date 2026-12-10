@@ -43,6 +43,8 @@
 
   --radius: 0.375rem;
   --shadow-pressed: inset 0 2px 4px rgb(0 0 0 / 0.25);
+  /* Page side gutter, capped in pixels so enlarged text goes to the content, not the margins. */
+  --page-gutter: min(1.5rem, 24px);
   --target-min: 44px;
   --target-console: 56px;
 
@@ -306,7 +308,7 @@ body {
 main {
   max-width: 44rem;
   margin-inline: auto;
-  padding: clamp(1.5rem, 5vw, 3.5rem) var(--space-4) var(--space-5);
+  padding: clamp(1.5rem, 5vw, 3.5rem) var(--page-gutter) var(--space-5);
 }
 
 /* Staff screens are tools: the title names the page without pushing the work below the fold. */
@@ -355,6 +357,16 @@ a {
   text-underline-offset: 0.2em;
 }
 
+/* Read by screen readers and kept in the text, but not drawn. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* A bib anywhere in the app reads as a small race number: white panel, ink outline, club-blue band. */
 .bib {
   display: inline-block;
@@ -369,6 +381,9 @@ a {
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   text-align: center;
+  /* A long bib wraps inside its panel rather than pushing a narrow page sideways. */
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 
 .stack {

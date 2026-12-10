@@ -213,7 +213,8 @@ test('a keypad key darkens in place, a disabled key does not, and the digit stil
   const surface = await tokenColor(page, '--color-surface');
   await digit.scrollIntoViewIfNeeded();
   const before = await paint(digit);
-  expect(before.background).toBe('rgba(0, 0, 0, 0)');
+  // Keypad keys rest on the page ground, like the blank cells of a number board.
+  expect(before.background).toBe(await tokenColor(page, '--color-bg'));
   expect(before.filter).toBe('none');
   const point = await pointerDown(page, digit, 2);
   const during = await paint(digit);
@@ -233,7 +234,7 @@ test('a keypad key darkens in place, a disabled key does not, and the digit stil
   await other.hover();
   expect((await paint(other)).background).toBe(surface);
   await page.mouse.move(0, 0);
-  expect((await paint(other)).background).toBe('rgba(0, 0, 0, 0)');
+  expect((await paint(other)).background).toBe(before.background);
 });
 
 test('the white end-wave control keeps dark text on a light fill when hovered @smoke', async ({ page }) => {
@@ -339,13 +340,14 @@ test.describe('touch screen', () => {
     const keypad = capture.getByRole('group', { name: 'Bib keypad' });
     await expect(keypad).toBeVisible();
     const digit = keypad.getByRole('button', { name: '1', exact: true });
-    expect((await paint(digit)).background).toBe('rgba(0, 0, 0, 0)');
+    const resting = (await paint(digit)).background;
+    expect(resting).toBe('rgb(238, 240, 242)');
     await digit.hover();
-    expect((await paint(digit)).background).toBe('rgba(0, 0, 0, 0)');
+    expect((await paint(digit)).background).toBe(resting);
     await digit.tap();
     await expect(capture.getByRole('textbox', { name: 'Bib number' })).toHaveValue('1');
     const afterTap = await paint(digit);
-    expect(afterTap.background).toBe('rgba(0, 0, 0, 0)');
+    expect(afterTap.background).toBe(resting);
     expect(afterTap.filter).toBe('none');
     expect(afterTap.boxShadow).toBe('none');
 
