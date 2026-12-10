@@ -39,4 +39,5 @@ test('a promoter saves CSV fields, adds a field by hand, and proceeds to rider i
   await page.getByRole('button', { name: 'Create event', exact: true }).click();
   await page.getByRole('button', { name: 'Retry event creation' }).click();
   await expect(page.getByRole('link', { name: 'Import riders' })).toHaveAttribute('href', /^\/admin\/import\?event=[\da-f-]+$/);
+  await expect(page.getByRole('link', { name: 'Manage visibility' })).toHaveAttribute('href', /^\/admin\/events\/visibility\?event=[\da-f-]+$/);
 });

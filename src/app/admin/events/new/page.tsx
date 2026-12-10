@@ -24,6 +24,7 @@ export default function NewEventPage() {
   return (
     <main>
       <h1>Create an event</h1>
+      {session && <p><Link href="/admin/events/visibility">Manage event visibility</Link></p>}
       {!client ? <p>Event setup isn’t configured.</p>
         : session === undefined ? <p role="status">Checking staff sign-in…</p>
         : !session ? <p><Link href="/sign-in">Sign in to create an event</Link></p>
@@ -107,7 +108,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     }
   }
 
-  if (saved) return <p role="status">Event created. <Link href={`/admin/import?event=${saved}`}>Import riders</Link></p>;
+  if (saved) return <p role="status">Event created. <Link href={`/admin/import?event=${saved}`}>Import riders</Link> · <Link href={`/admin/events/visibility?event=${saved}`}>Manage visibility</Link></p>;
   if (!organizations) return <p role="status">Loading organizations…</p>;
   if (!organizations.length) return <p role="status">{message || 'You aren’t assigned to create events for an organization.'}</p>;
 
