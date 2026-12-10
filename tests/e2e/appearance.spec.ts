@@ -145,3 +145,16 @@ test('on a phone the app bar is one row, and the keyboard visits it in reading o
   expect(Math.max(...rowTops) - Math.min(...rowTops)).toBeLessThanOrEqual(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+test('on a phone the last tab scrolls fully clear of the edge fade', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/review');
+  const tabs = page.getByRole('navigation', { name: 'Tools' });
+  await tabs.evaluate((nav) => { nav.scrollLeft = nav.scrollWidth; });
+  const clear = await tabs.evaluate((nav) => {
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    const last = nav.querySelector('li:last-child a')!.getBoundingClientRect();
+    return nav.getBoundingClientRect().right - fade - last.right;
+  });
+  expect(clear).toBeGreaterThanOrEqual(0);
+});
