@@ -916,6 +916,9 @@ test.describe('freeze endpoint', () => {
         clock_offset_ms, source, state, device_id, operator_id
       ) values ('${randomUUID()}', 1, '${randomUUID()}', '${wave}', 31, ${gunMs + 5_000}, ${gunMs + 5_000},
         0, 'manual', 'accepted', '${device}', '${officialId}');
+      -- Laps already confirmed before approval: the new DNF makes this confirmation stale.
+      insert into public.race_confirmations (race_id, observer_name, confirmed_by, ruling_watermark)
+      select '${wave}', 'Fixture Observer', '${officialId}', timing_private.current_ruling_watermark('${wave}'::uuid);
     `);
 
     const preview = await freezeResponse(request, wave, { token: 'official' });
@@ -939,6 +942,7 @@ test.describe('freeze endpoint', () => {
       join public.race_confirmations as confirmation on confirmation.id = snapshot.confirmation_id
       where snapshot.race_id = '${wave}' and snapshot.seq = 1;
     `)).toBe('1 Confirmed by approving the results');
+    expect(psql(`select count(*) from public.race_confirmations where race_id = '${wave}'`)).toBe('2');
   });
 
   test('approving renews a stale lap confirmation and replay keeps the ruled result', async ({ request }) => {

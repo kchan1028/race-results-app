@@ -46,7 +46,8 @@ function approvalDefaults(inputs: Inputs, crossings: { bib: number | null }[]) {
     ...inputs.rulings.filter(({ entry_id }) => !dnfIds.has(entry_id)),
     ...dnf.map(({ entry_id }) => ({ entry_id, kind: 'dnf' as const, laps_down: null, pull_lap: null, pull_order: null })),
   ];
-  const confirmLaps = inputs.discipline === 'criterium' && inputs.lapConfirmation !== 'current';
+  // New DNFs change the rulings, so they also renew a confirmation that was current before.
+  const confirmLaps = inputs.discipline === 'criterium' && (inputs.lapConfirmation !== 'current' || dnf.length > 0);
   return { dnf, rulings, confirmLaps };
 }
 
