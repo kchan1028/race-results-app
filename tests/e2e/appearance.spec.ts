@@ -15,6 +15,8 @@ const darkOnAccent = 'rgb(13, 16, 21)';
 async function openWithTools(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole('navigation', { name: 'Tools' }).getByRole('link')).toHaveCount(5);
+  // The strip centres the current tool from a resize observer, which reports within the next frame.
+  await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
 }
 
 async function saveDarkPreference(page: Page) {
@@ -164,8 +166,10 @@ test('on a phone the last tab scrolls fully clear of the edge fade', async ({ pa
   await page.setViewportSize({ width: 320, height: 640 });
   await openWithTools(page, '/review');
   const tabs = page.getByRole('navigation', { name: 'Tools' });
-  await tabs.evaluate((nav) => { nav.scrollLeft = nav.scrollWidth; });
+  // Scroll and measure in one step: the strip re-centres the current tool when the tools first
+  // render, which could otherwise undo the scroll between two separate calls.
   const clear = await tabs.evaluate((nav) => {
+    nav.scrollLeft = nav.scrollWidth;
     const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
     const last = nav.querySelector('li:last-child a')!.getBoundingClientRect();
     return nav.getBoundingClientRect().right - fade - last.right;
