@@ -1,6 +1,7 @@
 // @covers src/app/time/**
 // @covers src/client/outbox/**
 // @covers src/app/status-icon.tsx
+// @covers src/app/globals.css
 import { expect, test, type Page } from '@playwright/test';
 
 const operatorId = '00000000-0000-4000-8000-000000000001';
@@ -795,8 +796,27 @@ test('each unknown crossing shows its wave time so the timer can tell them apart
 
   const unknowns = page.getByRole('region', { name: 'Unknown crossings on this device' });
   await expect(unknowns.getByRole('listitem')).toHaveText([/Wave time 0:01:00\.34/, /Wave time 0:01:00\.00/]);
-  await expect(unknowns.getByRole('button', { name: 'Mark crossing 1 at 0:01:00.00 as unresolved sprint' })).toBeVisible();
+  const sprint = unknowns.getByRole('button', { name: 'Mark crossing 1 at 0:01:00.00 as unresolved sprint' });
+  await expect(sprint).toBeVisible();
   await expect(unknowns.getByRole('button', { name: 'Mark crossing 2 at 0:01:00.34 as unresolved sprint' })).toBeVisible();
+  // A real pointer tints this secondary action with the page surface, not the filled-button hover.
+  const before = await sprint.evaluate((node) => getComputedStyle(node).backgroundColor);
+  await sprint.hover();
+  const hovered = await sprint.evaluate((node) => {
+    const fill = getComputedStyle(node).backgroundColor;
+    const root = getComputedStyle(document.documentElement);
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = root.getPropertyValue('--color-surface').trim();
+    document.body.append(probe);
+    const surface = getComputedStyle(probe).backgroundColor;
+    probe.style.backgroundColor = root.getPropertyValue('--color-accent-strong').trim();
+    const accentStrong = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { fill, surface, accentStrong };
+  });
+  expect(hovered.fill).toBe(hovered.surface);
+  expect(hovered.fill).not.toBe(hovered.accentStrong);
+  expect(hovered.fill).not.toBe(before);
 });
 
 test('an unknown crossing before the gun shows a negative wave time, not the gun itself', async ({ page }) => {

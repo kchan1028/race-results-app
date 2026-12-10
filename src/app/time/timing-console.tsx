@@ -268,13 +268,6 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
             ) : showCapture ? (
               <>
                 {assignment.role === 'replacement' && <p>This phone is the approved timer for this wave.</p>}
-                <EndWaveControl
-                  key={`end:${operatorId}:${assignment.race_id}:${assignment.device_id}`}
-                  scope={{ raceId: assignment.race_id, deviceId: assignment.device_id, operatorId }}
-                  queueRevision={queueRevision}
-                  onQueued={() => { void sync.current?.flush(); }}
-                  allowRecord={() => phoneMayRecord(assignment.role, assignment.device_id)}
-                />
                 <CaptureForm
                   panelLabel={`${assignment.event_name} · ${assignment.wave_name}`}
                   key={`${operatorId}:${assignment.race_id}:${assignment.device_id}`}
@@ -290,6 +283,13 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
                     clockOffsetMs: timing.offsetMs,
                     gunTimeMs: assignment.gun_time_ms,
                   }}
+                />
+                <EndWaveControl
+                  key={`end:${operatorId}:${assignment.race_id}:${assignment.device_id}`}
+                  scope={{ raceId: assignment.race_id, deviceId: assignment.device_id, operatorId }}
+                  queueRevision={queueRevision}
+                  onQueued={() => { void sync.current?.flush(); }}
+                  allowRecord={() => phoneMayRecord(assignment.role, assignment.device_id)}
                 />
               </>
             ) : phoneReady ? (
