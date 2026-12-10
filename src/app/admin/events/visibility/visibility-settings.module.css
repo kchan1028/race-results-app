@@ -1,0 +1,51 @@
+.panel {
+  max-inline-size: 40rem;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border-block-start: 4px solid var(--color-band);
+}
+
+.panel fieldset {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.panel legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  font-weight: 800;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-min);
+  padding: var(--space-2);
+}
+
+.panel fieldset .choice {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+}
+
+.panel fieldset .choice + .choice {
+  margin-block-start: var(--space-2);
+}
+
+.panel fieldset .choice:has(:checked) {
+  border-color: var(--color-focus);
+}
+
+.choice input {
+  min-block-size: 0;
+  margin: 0;
+}
+
+.choice small {
+  display: block;
+  color: var(--color-muted);
+  font-weight: 400;
+}
