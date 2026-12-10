@@ -198,6 +198,7 @@ test('a server outage after a refusal does not bring back the tools saved before
   await page.goto('/sign-in');
   const tabs = page.getByRole('navigation', { name: 'Tools', exact: true });
   await expect(tabs.getByRole('link')).toHaveText(['Start']);
+  expect(await page.evaluate(() => sessionStorage.getItem('race-results-staff-tools'))).toContain('start');
 
   status = 401;
   await page.reload();
@@ -206,7 +207,10 @@ test('a server outage after a refusal does not bring back the tools saved before
 
   // A 5xx falls back to the saved copy, which the refusal must already have discarded.
   status = 503;
+  const retry = page.waitForResponse((response) =>
+    response.url().endsWith('/rpc/list_my_staff_tools') && response.status() === 503);
   await page.getByRole('button', { name: 'Retry loading tools' }).click();
+  await retry;
   await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Staff tools' })).toHaveCount(0);
   await expect(tabs.getByRole('link')).toHaveCount(0);
