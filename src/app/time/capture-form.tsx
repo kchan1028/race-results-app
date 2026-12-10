@@ -1,5 +1,7 @@
 'use client';
 
+import type { CSSProperties } from 'react';
+
 import { useEffect, useRef, useState } from 'react';
 import { openTimingOutbox, undoWindowMs, type PendingTimingWrite } from '../../client/outbox';
 import styles from './capture-form.module.css';
@@ -208,6 +210,8 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, 
       }}>
         <label htmlFor="capture-bib">Bib number</label>
         <input id="capture-bib" ref={input} inputMode="none" value={bib}
+          // The numerals shrink as digits are added, so the whole bib always shows before it is recorded.
+          style={{ '--bib-digits': Math.max(bib.length, 3) } as CSSProperties}
           onChange={(event) => setBib(event.target.value)}
           onKeyDown={(event) => {
             if (event.key.toLowerCase() !== 'm' || event.ctrlKey || event.metaKey || event.altKey

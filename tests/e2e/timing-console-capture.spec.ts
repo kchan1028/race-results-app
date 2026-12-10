@@ -1158,3 +1158,17 @@ test('a bib in progress ignores the Undo shortcut, and Cmd+Z drops only the late
   expect(rows[2]).not.toHaveProperty('deviceSeq');
   expect(rows[0]).not.toHaveProperty('captureId');
 });
+
+test('the longest valid bib shows in full on a narrow phone before it is recorded', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await signInTimer(page);
+  await stubTiming(page, [juniorWave], 0);
+  await page.goto('/time/fixture-wave');
+  const bib = page.getByRole('region', { name: 'Record a crossing' }).getByRole('textbox', { name: 'Bib number' });
+  for (const value of ['7', '2147483647']) {
+    await bib.fill(value);
+    // The numerals fit the field, so nothing scrolls out of sight.
+    expect(await bib.evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
