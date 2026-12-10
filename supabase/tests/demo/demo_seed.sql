@@ -1,4 +1,5 @@
--- Checks the demo race weekend (supabase/demo/demo-seed.sql) after it has been loaded.
+-- Checks the demo race weekend (supabase/demo/demo-seed.sql) on the clean schema-test database.
+-- Not run by scripts/local-demo-data.sh: a local Twilight import would rightly change these counts.
 do $$
 declare
   club_id constant uuid := md5('demo:club')::uuid;

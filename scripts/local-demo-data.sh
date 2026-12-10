@@ -9,7 +9,6 @@ db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_race-results-app$') \
   || { echo "The local stack isn’t running. Run: scripts/local-stack-start.sh" >&2; exit 1; }
 
 docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 --single-transaction -U postgres -d postgres < supabase/demo/demo-seed.sql > /dev/null
-docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/tests/demo/demo_seed.sql > /dev/null
 
 cat <<'DONE'
 Loaded the demo weekend for Demo Cycling Club:
