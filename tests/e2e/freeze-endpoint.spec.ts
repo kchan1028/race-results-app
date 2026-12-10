@@ -895,18 +895,22 @@ test.describe('freeze endpoint', () => {
     const category = randomUUID();
     const finisher = randomUUID();
     const missing = randomUUID();
+    const removed = randomUUID();
+    const removedCrossing = randomUUID();
     const device = randomUUID();
     psql(`
       insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
       select '${wave}', event_id, 'Approval crit wave', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
       insert into public.categories (id, race_id, name) values ('${category}', '${wave}', 'A');
       with riders as (
-        insert into public.riders (name) values ('Fixture Finisher'), ('Fixture Missing') returning id, name
+        insert into public.riders (name) values ('Fixture Finisher'), ('Fixture Missing'), ('Fixture Removed')
+        returning id, name
       )
       insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
-      select case riders.name when 'Fixture Finisher' then '${finisher}'::uuid else '${missing}'::uuid end,
+      select case riders.name when 'Fixture Finisher' then '${finisher}'::uuid
+          when 'Fixture Missing' then '${missing}'::uuid else '${removed}'::uuid end,
         wave.event_id, wave.id, '${category}', riders.id,
-        case riders.name when 'Fixture Finisher' then 31 else 32 end
+        case riders.name when 'Fixture Finisher' then 31 when 'Fixture Missing' then 32 else 33 end
       from riders cross join public.races as wave where wave.id = '${wave}';
       insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
       values ('${wave}', 1, ${gunMs}, 'starter_phone', '${officialId}');
@@ -915,7 +919,15 @@ test.describe('freeze endpoint', () => {
         crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
         clock_offset_ms, source, state, device_id, operator_id
       ) values ('${randomUUID()}', 1, '${randomUUID()}', '${wave}', 31, ${gunMs + 5_000}, ${gunMs + 5_000},
+        0, 'manual', 'accepted', '${device}', '${officialId}'),
+        ('${removedCrossing}', 1, '${randomUUID()}', '${wave}', 33, ${gunMs + 6_000}, ${gunMs + 6_000},
         0, 'manual', 'accepted', '${device}', '${officialId}');
+      -- Bib 33's only crossing is removed by an official, so it has no finish either.
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, deleted, official_removal_reason
+      ) values ('${removedCrossing}', 2, '${randomUUID()}', '${wave}', 33, ${gunMs + 6_000}, ${gunMs + 6_000},
+        0, 'manual', 'accepted', '${device}', '${officialId}', true, 'Fixture duplicate');
       -- Laps already confirmed before approval: the new DNF makes this confirmation stale.
       insert into public.race_confirmations (race_id, observer_name, confirmed_by, ruling_watermark)
       select '${wave}', 'Fixture Observer', '${officialId}', timing_private.current_ruling_watermark('${wave}'::uuid);
@@ -925,17 +937,18 @@ test.describe('freeze endpoint', () => {
     expect(preview.status).toBe(200);
     expect(preview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
     expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 32, status: 'DNF' }));
-    expect(psql(`select count(*) from public.entry_rulings where entry_id in ('${finisher}', '${missing}')`)).toBe('0');
+    expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 33, status: 'DNF' }));
+    expect(psql(`select count(*) from public.entry_rulings where entry_id in ('${finisher}', '${missing}', '${removed}')`)).toBe('0');
 
     const frozen = await freezeResponse(request, wave, { token: 'official', reviewedInput: preview.body.revision });
     expect(frozen.status).toBe(201);
     expect(frozen.body.results).toEqual(preview.body.results);
     expect(psql(`
       select string_agg(entry.bib || ' ' || ruling.version || ' ' || ruling.kind || ' ' || ruling.source
-        || ' ' || (ruling.made_by = '${officialId}')::text, ',')
+        || ' ' || (ruling.made_by = '${officialId}')::text, ',' order by entry.bib)
       from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
       where entry.race_id = '${wave}';
-    `)).toBe('32 1 dnf judge true');
+    `)).toBe('32 1 dnf judge true,33 1 dnf judge true');
     expect(psql(`
       select (snapshot.rulings_watermark ->> '${missing}') || ' ' || confirmation.observer_name
       from public.result_snapshots as snapshot

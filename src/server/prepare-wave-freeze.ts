@@ -33,13 +33,13 @@ function scoreFrozenInputs(
   return computeCriteriumResults({ ...inputs, lapCount: inputs.lapCount });
 }
 
-// Approving records DNF for each rider with no finish and no ruling, and for a criterium confirms the
-// laps as shown. The preview shows results with these defaults applied, so the official reviews them.
-function approvalDefaults(inputs: Inputs, crossings: { bib: number | null }[]) {
-  const finished = new Set(crossings.map(({ bib }) => bib));
+// Approving records DNF for each rider the results engine leaves without a result and with no ruling,
+// and for a criterium confirms the laps as shown. The preview shows results with these defaults applied,
+// so the official reviews them. `placed` is the bibs the engine scored, or null when it can't score yet.
+function approvalDefaults(inputs: Inputs, placed: ReadonlySet<number> | null) {
   const latest = new Map(inputs.rulings.map((ruling) => [ruling.entry_id, ruling]));
-  const dnf = inputs.scoringRoster
-    .filter(({ entry_id, bib }) => !finished.has(bib) && (latest.get(entry_id)?.kind ?? 'clear') === 'clear')
+  const dnf = placed === null ? [] : inputs.scoringRoster
+    .filter(({ entry_id, bib }) => !placed.has(bib) && (latest.get(entry_id)?.kind ?? 'clear') === 'clear')
     .map(({ entry_id }) => ({ entry_id, version: ((latest.get(entry_id) as { version?: number } | undefined)?.version ?? 0) + 1 }));
   const dnfIds = new Set(dnf.map(({ entry_id }) => entry_id));
   const rulings = [
@@ -67,12 +67,29 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     if (reviewedInput !== undefined && reviewedInput !== revision) return { status: 'changed' } as const;
 
     const crossings = scoringCrossingsInDeviceWindows(raceId, inputs.crossings, inputs.devices);
-    const defaults = approvalDefaults(inputs, crossings);
     const waveBibs = new Set(inputs.scoringRoster.map(({ bib }) => bib));
+    const crossingsToFix = selectCrossingsToFix(raceId, waveBibs, crossings).length;
+
+    // Officials must review the calculated rows before submitting the exact input revision.
+    // Score once with the recorded rulings to find who has no result, then with the defaults applied.
+    let defaults = approvalDefaults(inputs, null);
+    let results = null;
+    if (crossingsToFix === 0 && inputs.gunTime) {
+      const score = (rulings: Inputs['rulings']) => scoreFrozenInputs(engineVersion, {
+        roster: inputs.scoringRoster, crossings, rulings, lapCount: inputs.lapCount, gunTimeMs: inputs.gunTime!.epochMs,
+      });
+      try {
+        defaults = approvalDefaults(inputs, new Set(score(inputs.rulings).map(({ bib }) => bib)));
+        results = score(defaults.rulings);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return { status: 'invalid-results' } as const;
+      }
+    }
     const readiness = raceReadiness({
       discipline: inputs.discipline,
       gunTimeMs: inputs.gunTime?.epochMs ?? null,
-      crossingsToFix: selectCrossingsToFix(raceId, waveBibs, crossings).length,
+      crossingsToFix,
       riderResultsReviewed: reviewedInput !== undefined,
       lapConfirmation: defaults.confirmLaps ? 'current' : inputs.lapConfirmation,
       deviceEvidence: inputs.deviceEvidence,
@@ -80,22 +97,6 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
       officialResultsLoaded: false,
     });
 
-    // Officials must review the calculated rows before submitting the exact input revision.
-    let results = null;
-    if (!readiness.freezeBlockers.includes('crossings') && inputs.gunTime) {
-      try {
-        results = scoreFrozenInputs(engineVersion, {
-          roster: inputs.scoringRoster,
-          crossings,
-          rulings: defaults.rulings,
-          lapCount: inputs.lapCount,
-          gunTimeMs: inputs.gunTime.epochMs,
-        });
-      } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return { status: 'invalid-results' } as const;
-      }
-    }
     const preview = { revision, readiness, results, snapshotSeq: inputs.head };
     if (reviewedInput === undefined) return { status: 'preview', ...preview } as const;
     if (!readiness.canFreeze || results === null) return { status: 'blocked', ...preview } as const;
