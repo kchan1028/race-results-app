@@ -76,9 +76,9 @@
   border-bottom: 2px solid var(--color-text);
   border-radius: 0;
   background: var(--color-surface);
-  /* The design size, or smaller when the entered digits need it: a heavy Archivo digit is about
-     0.62em wide, and the field's own padding is 2rem. */
-  font-size: min(clamp(3.75rem, 14vw, 6.5rem), calc((100cqi - 2rem) / (var(--bib-digits, 3) * 0.64)));
+  /* The design size, or smaller when the entered digits need it (a heavy Archivo digit is about
+     0.62em wide, and the field's own padding is 2rem), but never below a readable 1.75rem. */
+  font-size: max(1.75rem, min(clamp(3.75rem, 14vw, 6.5rem), calc((100cqi - 2rem) / (var(--bib-digits, 3) * 0.64))));
   font-weight: var(--weight-number);
   letter-spacing: -0.04em;
   line-height: 1;

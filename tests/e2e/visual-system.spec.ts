@@ -321,6 +321,8 @@ test('the timing strip, bib field and hold ring use the new hairline, border and
   const bib = page.getByRole('textbox', { name: 'Bib number' });
   // The bib is printed on the race-number panel: no box, an ink rule underneath.
   await expect(bib).toHaveCSS('border-top-width', '0px');
+  await expect(bib).toHaveCSS('border-bottom-width', '2px');
+  await expect(bib).toHaveCSS('border-bottom-style', 'solid');
   await expect(bib).toHaveCSS('border-bottom-color', ink);
   await expect(bib).toHaveCSS('background-color', surface);
 
@@ -336,6 +338,8 @@ test('the timing strip, bib field and hold ring use the new hairline, border and
   await expect(strip).toHaveCSS('background-color', darkGround);
   await expect(page.getByText('Fixture Criterium', { exact: true })).toHaveCSS('color', darkMuted);
   // At night the printed bib keeps its rule underneath, now in the night ink.
+  await expect(bib).toHaveCSS('border-bottom-width', '2px');
+  await expect(bib).toHaveCSS('border-bottom-style', 'solid');
   await expect(bib).toHaveCSS('border-bottom-color', darkInk);
   await expect(bib).toHaveCSS('background-color', darkSurface);
   const nightRing = await end.evaluate((button) => getComputedStyle(button, '::before').backgroundImage);
