@@ -1,6 +1,17 @@
 // @covers src/app/review/handoff/**
 // @covers src/app/review/page.tsx
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function sharedRadius(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.borderRadius = getComputedStyle(document.documentElement).getPropertyValue('--radius');
+    document.body.append(probe);
+    const radius = getComputedStyle(probe).borderTopLeftRadius;
+    probe.remove();
+    return radius;
+  });
+}
 
 const currentPhone = '10000000-0000-4000-8000-000000000001';
 
@@ -41,6 +52,14 @@ test('an official approves the id shown on the replacement phone @smoke', async 
 
   await page.goto('/review/handoff');
   const approve = page.getByRole('button', { name: 'Approve replacement' });
+  // The wave field and the phone id use the shared corner radius, not a separate 0.5rem.
+  const radius = await sharedRadius(page);
+  const wave = page.getByLabel('Wave');
+  const phone = page.getByLabel('Replacement phone id');
+  await expect(wave).toHaveCSS('border-top-left-radius', radius);
+  await expect(wave).toHaveCSS('border-bottom-right-radius', radius);
+  await expect(phone).toHaveCSS('border-top-left-radius', radius);
+  await expect(phone).toHaveCSS('border-bottom-right-radius', radius);
   await expect(approve).toBeDisabled();
   await page.getByLabel('Wave').selectOption('wave-a');
   await expect(page.getByText(currentPhone)).toBeVisible();
