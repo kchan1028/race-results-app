@@ -1,7 +1,7 @@
 // @covers src/app/**
 import { expect, test } from '@playwright/test';
 
-test('the app home page loads on a narrow screen @smoke', async ({ page }) => {
+test('the homepage offers event search on a narrow screen @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
@@ -10,10 +10,8 @@ test('the app home page loads on a narrow screen @smoke', async ({ page }) => {
   await expect(page.getByRole('main')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Race Results App' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Race Results App' })).toBeVisible();
-  await expect(page.getByText('The timing console is in development')).toBeVisible();
-  await expect(
-    page.getByText('The timing console is in development for the Berkeley Omnium trial.'),
-  ).toBeVisible();
+  await expect(page.getByRole('search', { name: 'Find events' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Events', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
@@ -22,8 +20,19 @@ test('the app home page fits a desktop window', async ({ page }) => {
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: 'Race Results App' })).toBeVisible();
-  await expect(
-    page.getByText('The timing console is in development for the Berkeley Omnium trial.'),
-  ).toBeVisible();
+  await expect(page.getByRole('search', { name: 'Find events' })).toBeVisible();
+  await page.getByLabel('Search events').fill('Redwood');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/\/\?q=Redwood/);
+  await expect(page.getByLabel('Search events')).toHaveValue('Redwood');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+});
+
+test('the shared event directory keeps its own search URLs and rejects invalid event links', async ({ page, request }) => {
+  await page.goto('/events?q=Redwood');
+  await expect(page.getByLabel('Search events')).toHaveValue('Redwood');
+  await page.getByLabel('Search events').fill('Road');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/\/events\?q=Road/);
+  expect((await request.get('/e/invalid-event')).status()).toBe(404);
 });

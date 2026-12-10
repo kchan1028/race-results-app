@@ -1,0 +1,116 @@
+.public-page .event-meta {
+  display: block;
+  margin-block: var(--space-1) 0;
+  color: var(--color-muted);
+}
+.event-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem 11rem auto;
+  align-items: end;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+  padding: var(--space-3);
+  border-block-start: 4px solid var(--color-text);
+  background: var(--color-surface);
+}
+.event-search label {
+  display: block;
+  margin-block-end: var(--space-2);
+}
+.event-search input,
+.event-search select {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.public-page .directory-list {
+  max-inline-size: none;
+  background: var(--color-surface);
+}
+.directory-list a {
+  align-items: center;
+  column-gap: var(--space-3);
+  padding-inline-start: var(--space-3);
+}
+.directory-list .destination-name {
+  display: block;
+  color: var(--color-text);
+}
+.directory-list a:hover {
+  background: var(--color-bg);
+}
+.directory-list .directory-event {
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+}
+.directory-date {
+  max-inline-size: 3.5rem;
+  text-align: center;
+  border: 1px solid var(--color-rule);
+  border-block-start: 3px solid var(--color-band);
+  padding: var(--space-1);
+}
+.directory-date small,
+.directory-list .directory-date strong {
+  display: block;
+  line-height: 1.1;
+}
+.directory-list .directory-date strong {
+  font-size: 1.65rem;
+  font-weight: 900;
+}
+.directory-date small {
+  text-transform: uppercase;
+}
+.public-page .result-tag {
+  display: inline-block;
+  justify-self: start;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-muted);
+  background: var(--color-check-wash);
+  padding: var(--space-1) var(--space-2);
+}
+.public-page .result-tag[data-published='true'] {
+  color: var(--color-attention);
+  background: var(--color-attention-wash);
+}
+.public-back,
+.directory-pages a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
+.directory-pages {
+  margin-block-start: var(--space-3);
+}
+.public-event-title {
+  border-block-start: 4px solid var(--color-band);
+  padding: var(--space-3);
+  background: var(--color-surface);
+}
+.public-event-title .result-tag {
+  margin-block-start: var(--space-2);
+}
+@media (max-width: 40rem) {
+  .event-search {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  .event-search > :first-child, .event-search button {
+    grid-column: 1 / -1;
+  }
+  .directory-list .directory-event {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+  .directory-event .directory-date {
+    grid-row: span 2;
+  }
+  .directory-event .result-tag {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 24rem) {
+  .event-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

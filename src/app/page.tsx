@@ -1,8 +1,13 @@
-export default function Home() {
+import { EventDirectory, type EventFilters } from './(public)/event-directory';
+import './(public)/public-results.css';
+
+export const dynamic = 'force-dynamic';
+
+export default function Home({ searchParams }: { searchParams: Promise<EventFilters> }) {
   return (
-    <main>
+    <main className="public-page wide">
       <h1>Race Results App</h1>
-      <p>The timing console is in development for the Berkeley Omnium trial.</p>
+      <EventDirectory searchParams={searchParams} path="/" />
     </main>
   );
 }

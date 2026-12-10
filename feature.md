@@ -14,6 +14,7 @@ A one-page summary of what exists and what is planned. It summarizes [product.md
 | Event visibility | Event owners and club admins can publish an event page, set Public or Private, and release or withdraw a frozen snapshot. | Implemented | [Public event design](docs/designs/public-event-results.md) |
 | Private results comparison | Assigned officials can map and preview a CSV or paste result rows, then compare them with a frozen road or criterium snapshot. | Implemented | [product.md](product.md#scope-of-the-first-release) |
 | Public event search and results | Visitors can search public events and browse results without signing in. New events default to Public. An event owner or admin can make the event and its results private. | Planned | [Public event and results design](docs/designs/public-event-results.md) |
+| Public event directory | Visitors can search published events on the homepage or at `/events`, then open the event schedule without signing in. | Implemented | [Public event design](docs/designs/public-event-results.md) |
 | Live results | Public results, official sign-off and CSV export in Phase 1.5 | Planned | [product.md](product.md#results-p0) |
 | Series standings | Points tables, tie-breaks, multipliers | Planned | [product.md](product.md#series-p1-phase-15) |
 | Computer vision | Slit-scan photo finish, bib recognition, review queue | Planned | [product.md](product.md#phase-2-computer-vision-requirements-p2) |
