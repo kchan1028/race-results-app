@@ -20,7 +20,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: restoreTheme }} /></head>
       <body>
-        <header className="theme-bar"><ThemeToggle /></header>
+        <div className="theme-bar"><ThemeToggle /></div>
         {children}
       </body>
     </html>
