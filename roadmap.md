@@ -43,6 +43,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Wave wrap-up readiness rules | Implemented | [Readiness tests](tests/unit/race-readiness.test.mjs) |
 | Registration import function (organizer only, all or nothing) | Implemented | [Import database tests](supabase/tests/import_event_entries.sql) |
 | Organizer event list for registration import | Implemented | [Import database tests](supabase/tests/import_event_entries.sql) |
+| Role access and privacy check before a real rider import ([launch criteria](product.md#launch-criteria)) | Verified (2026-12-10) | [API exposure test](supabase/tests/api_role_exposure.sql), [rider field tests](supabase/tests/rider_private_fields.sql), checked on the [local Supabase stack](docs/runbooks/local-setup.md#run-the-whole-app-locally) |
 | Private rider licence and birth year, organizer role | Implemented | [Rider fields tests](supabase/tests/rider_private_fields.sql) |
 | Registration CSV preview (rider import, no storage yet) | Implemented | [Import tests](tests/unit/registration-import.test.mjs) |
 | Rider import preview and organizer save screen (`/admin/import`) | Implemented | [Screen tests](tests/e2e/rider-import-screen.spec.ts) |

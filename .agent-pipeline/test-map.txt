@@ -106,6 +106,7 @@ supabase/migrations/20261207110000_timing_assignment_device_role.sql=tests/e2e/o
 supabase/migrations/20261209183000_record_paper_finish_count.sql=tests/e2e/timing-official-review.spec.ts
 supabase/migrations/20261209194000_remove_official_crossing.sql=tests/e2e/timing-official-review.spec.ts
 supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts
+supabase/tests/api_role_exposure.sql=tests/e2e/api-role-exposure.spec.ts
 supabase/tests/approve_timing_device_handoff.sql=tests/e2e/device-wave-events.spec.ts
 supabase/tests/fixtures/schema-bootstrap.sql=tests/e2e/device-wave-events.spec.ts
 supabase/tests/list_open_device_handoffs.sql=tests/e2e/open-device-handoffs.spec.ts

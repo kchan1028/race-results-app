@@ -1,6 +1,6 @@
 # Security policy
 
-Status: The local scaffold serves an informational home page. Sign-in and payments are Planned. The database can store [private staff assignments](docs/data-model.md#event-staff-assignments) by account ID, and local tests use synthetic accounts and race data.
+Status: Staff sign in with an emailed 6-digit code, and every staff tool (timing, start, review, replacement approval, rider import, event setup) needs that sign-in. There are no public pages and no payments. The app runs only locally for now ([roadmap](roadmap.md#critical-risks-and-decision-points)), with synthetic accounts and race data. The browser's API roles reach the database only through tables with row-level security and the reviewed functions that the [API exposure test](supabase/tests/api_role_exposure.sql) pins; nothing they can call returns licence numbers or birth years.
 
 ## Supported versions
 
