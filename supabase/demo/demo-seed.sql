@@ -188,18 +188,25 @@ on conflict do nothing;
 -- The weekend has been raced: each Hills and Streets wave has a timing device, a gun time and an
 -- accepted finish crossing for each finisher, so Wave review shows a finish order. About one rider
 -- in twelve has no crossing (a DNF to rule on). Twilight stays untimed for a live timing demo.
--- Only the seed's own waves and entries are timed, so a rerun never times a wave or rider added by hand.
+-- Only the seed's own waves and entries are timed, and only a wave with no gun time and no crossings
+-- when the load starts, so a rerun never touches a wave someone has started or timed by hand.
 -- A wave keeps the device it already has (scripts/local-staff.sh may have added one first).
+create temp table demo_untimed as
+select wave.id from public.races as wave
+where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
+  and not exists (select from public.race_starts where race_id = wave.id)
+  and not exists (select from public.crossings where race_id = wave.id);
+
 insert into public.race_devices (race_id, device_id, role, active_from_ms)
 select wave.id, md5('demo:device:' || wave.id)::uuid, 'primary', 0
 from public.races as wave
-where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
+where wave.id in (select id from demo_untimed)
 on conflict do nothing;
 
 insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
 select wave.id, 1, wave.scheduled_start_ms + 60000, 'starter_phone', md5('demo:starter')::uuid
 from public.races as wave
-where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
+where wave.id in (select id from demo_untimed)
 on conflict do nothing;
 
 -- Road waves string out over minutes; criterium waves finish in a bunch sprint.
@@ -217,19 +224,16 @@ from (
       row_number() over (partition by entry.race_id order by md5('demo:finish:' || entry.race_id || ':' || entry.rider_id)) as place
     from public.entries as entry
     join public.races as wave on wave.id = entry.race_id
-    -- Time finishes from the wave's latest gun time, in case an official corrected it.
-    join lateral (select gun_ms from public.race_starts where race_id = wave.id order by version desc limit 1) as start on true
+    join public.race_starts as start on start.race_id = wave.id and start.version = 1
     join public.race_devices as device on device.race_id = wave.id and device.role = 'primary'
-    where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
-      -- Only the seed's own entries, exactly as seeded, and only in a wave with no
-      -- crossings yet, so a finish someone recorded by hand never gets a synthetic duplicate.
+    where wave.id in (select id from demo_untimed)
+      -- Only the seed's own entries, exactly as seeded.
       and exists (select from demo_entries as seeded
         where (seeded.race_id, seeded.rider_id, seeded.category_id, seeded.bib)
           = (entry.race_id, entry.rider_id, entry.category_id, entry.bib))
-      and not exists (select from public.crossings as recorded where recorded.race_id = wave.id)
       and ('x' || substr(md5('demo:dnf:' || entry.race_id || ':' || entry.rider_id), 1, 4))::bit(16)::int % 12 <> 0
   ) as finisher
 ) as timed
 on conflict do nothing;
 
-drop table demo_events, demo_waves, demo_categories, demo_pools, demo_riders, demo_entries;
+drop table demo_events, demo_waves, demo_categories, demo_pools, demo_riders, demo_entries, demo_untimed;
