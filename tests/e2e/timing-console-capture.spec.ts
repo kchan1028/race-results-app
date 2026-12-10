@@ -343,7 +343,7 @@ test('a clock within 200 ms stays in the status bar without a warning @smoke', a
   await stubTiming(page, [{ ...juniorWave, gun_time_ms: now - 5_000 }], now + 200);
   await page.goto('/time/fixture-wave');
 
-  const status = page.locator('header');
+  const status = page.locator('main header');
   await expect(status.getByRole('heading', { level: 1, name: 'Junior wave' })).toBeVisible();
   const facts = status.getByText('Fixture Criterium', { exact: true }).locator('xpath=..');
   await expect(facts.getByText('Wave time 0:00:05')).toBeVisible();
@@ -379,7 +379,7 @@ test('offline and a paused sync warn inside the pinned status with an icon', asy
   await capture.getByRole('button', { name: 'Unknown rider' }).click();
   await expect(capture.getByRole('status')).toHaveText('Unknown rider saved on this device.');
 
-  const status = page.locator('header');
+  const status = page.locator('main header');
   const offline = status.getByRole('status');
   await expect(offline).toHaveText('Offline. Captures stay on this device.');
   await expect(offline.locator('svg[aria-hidden="true"]')).toHaveCount(1);
@@ -413,7 +413,7 @@ test('with a clock warning and a paused sync, the pinned status leaves most of a
   // A four-digit offset is the longest warning line a drifting phone usually shows.
   await stubTiming(page, [juniorWave], now - 1205);
   await page.goto('/time/fixture-wave');
-  const status = page.locator('header');
+  const status = page.locator('main header');
   await expect(status.getByText(/Clock offset \d+ ms\. Check the device clock\./)).toBeVisible();
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Unknown rider' }).click();
@@ -434,7 +434,7 @@ test('the wave list keeps the page title and does not pin a status bar', async (
   await page.goto('/time');
   await expect(page.getByRole('heading', { level: 1, name: 'Timing console' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Fixture Criterium · Junior wave' })).toBeVisible();
-  await expect(page.locator('header')).toHaveCount(0);
+  await expect(page.locator('main header')).toHaveCount(0);
   await expect(page.getByText(/^Clock offset /)).toHaveCount(0);
   await expect(page.getByText(/^Wave time/)).toHaveCount(0);
 });
@@ -451,7 +451,8 @@ test('a control focused after scrolling is never hidden under the pinned status'
   await undo.scrollIntoViewIfNeeded();
   // Put the end-wave control just under the pinned strip, where it would be covered.
   await end.evaluate((button) => {
-    const header = document.querySelector('header')!;
+    // The pinned wave status, not the app bar above the page.
+    const header = document.querySelector('main header')!;
     window.scrollBy(0, button.getBoundingClientRect().top - header.getBoundingClientRect().bottom + 20);
   });
   await end.focus();

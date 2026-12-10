@@ -163,7 +163,7 @@ test('lists, tables and fields share the staff measure @smoke', async ({ page })
   const section = page.getByRole('region', { name: 'fixture-export.csv' });
   await expect(section).toHaveCSS('margin-top', '32px');
 
-  const problems = page.getByRole('list');
+  const problems = page.getByRole('main').getByRole('list');
   await expect(problems).toHaveCSS('margin-top', '0px');
   await expect(problems).toHaveCSS('padding-left', '24px');
   await expect(problems).toHaveCSS('line-height', '24px');

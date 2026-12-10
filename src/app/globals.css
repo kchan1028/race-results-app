@@ -89,16 +89,218 @@ body {
   margin: 0;
 }
 
-.theme-bar {
-  display: flex;
-  justify-content: flex-end;
-  max-width: 44rem;
-  margin-inline: auto;
-  padding: var(--space-2) var(--space-4) 0;
+/* App bar: a white panel with the club-blue band along its foot, like the top of a race number. */
+.app-bar {
+  position: relative;
+  background: var(--color-surface);
+  border-bottom: 4px solid var(--color-band);
 }
 
-.theme-bar button[aria-pressed='true'] {
-  background: var(--color-done-wash);
+.app-bar-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-4);
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 0 var(--space-4);
+}
+
+.app-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  color: var(--color-text);
+  font-weight: var(--weight-number);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.app-mark-panel {
+  fill: var(--color-surface);
+  stroke: var(--color-text);
+  stroke-width: 2;
+}
+
+.app-mark-band {
+  fill: var(--color-band);
+}
+
+.app-tabs ul {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-tabs li + li {
+  margin: 0;
+}
+
+.app-tabs a,
+.app-bar-end a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 var(--space-3);
+  color: var(--color-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The current tool reads in ink with a heavy rule, the way a chosen tab sits on the band. */
+.app-tabs a[aria-current='page'],
+.app-bar-end a[aria-current='page'] {
+  color: var(--color-text);
+  box-shadow: inset 0 -4px 0 var(--color-text);
+}
+
+.app-bar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+}
+
+.theme-toggle-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* On, the switch is filled in ink, whatever the pointer is doing. */
+.theme-toggle[aria-pressed='true'],
+.theme-toggle[aria-pressed='true']:hover {
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+.theme-toggle[aria-pressed='true'] .theme-toggle-icon {
+  fill: currentColor;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-3);
+  top: var(--space-2);
+  z-index: 1;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+#content:focus {
+  outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-tabs a:hover,
+  .app-bar-end a:hover {
+    color: var(--color-text);
+    background: var(--color-bg);
+  }
+}
+
+/* Drawn icons beside the Account and theme words; on a phone the icons stand alone. */
+.app-account {
+  gap: var(--space-2);
+}
+
+.app-account-icon {
+  display: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* On a phone the bar stays one row in reading order: the mark, the tabs (which scroll inside
+   their own space when they do not fit), then Account and the theme switch as icons. The words
+   stay as the names screen readers and voice control use. */
+@media (max-width: 40rem) {
+  .app-bar-inner {
+    flex-wrap: nowrap;
+    gap: 0;
+    padding-inline: var(--space-2);
+  }
+
+  .app-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* A soft fade at the edge says the tabs continue when the row scrolls; the app bar keeps a
+       focused tab clear of it. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+  }
+
+  /* Trailing room as wide as the fade, so the last tab scrolls fully clear of it. */
+  .app-tabs ul {
+    gap: 0;
+    width: max-content;
+    padding-right: 1.75rem;
+  }
+
+  .app-tabs a,
+  .app-bar-end a {
+    min-height: 48px;
+    padding-inline: 0.4rem;
+  }
+
+  .app-mark {
+    min-height: 48px;
+    padding-inline: var(--space-1) var(--space-2);
+  }
+
+  .app-bar-end {
+    gap: var(--space-1);
+  }
+
+  .app-account {
+    min-width: var(--target-min);
+    justify-content: center;
+  }
+
+  /* Tabs fill the scroller's height, so their focus outline sits inside them, never clipped. */
+  .app-tabs a:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .app-account-icon {
+    display: block;
+  }
+
+  .theme-toggle {
+    min-width: var(--target-min);
+    padding-inline: var(--space-2);
+    justify-content: center;
+  }
+
+  .app-bar-label,
+  .theme-toggle-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 main {
@@ -276,7 +478,7 @@ button:active:not(:disabled) {
     background: var(--color-accent-strong);
   }
 
-  button.secondary:hover:not(:disabled) {
+  button.secondary:hover:not(:disabled):not([aria-pressed='true']) {
     background: var(--color-surface);
   }
 

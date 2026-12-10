@@ -1,4 +1,5 @@
 // @covers src/app/layout.tsx
+// @covers src/app/app-bar.tsx
 // @covers src/app/globals.css
 // @covers src/app/theme-*.ts*
 // @covers src/app/time/**/*.module.css
@@ -21,7 +22,10 @@ test('the night theme is opt-in and follows staff across pages and reloads', asy
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(root).toHaveCSS('color-scheme', 'light');
 
-  await page.keyboard.press('Tab');
+  // The skip link and the tool tabs come first; keep tabbing until the switch has focus.
+  for (let step = 0; step < 12 && !(await toggle.evaluate((node) => node === document.activeElement)); step += 1) {
+    await page.keyboard.press('Tab');
+  }
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveCSS('outline-width', '3px');
   await page.keyboard.press('Space');
@@ -40,11 +44,14 @@ test('the night theme is opt-in and follows staff across pages and reloads', asy
   await expect(root).toHaveCSS('color-scheme', 'light');
 });
 
-test('the theme toggle does not create a page header or banner landmark', async ({ page }) => {
+test('the app bar is the one banner, holding the tools and the theme switch', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Dark mode' })).toBeVisible();
-  await expect(page.locator('header')).toHaveCount(0);
-  await expect(page.getByRole('banner')).toHaveCount(0);
+  const banner = page.getByRole('banner');
+  await expect(banner).toHaveCount(1);
+  await expect(banner.getByRole('navigation', { name: 'Tools' })).toBeVisible();
+  await expect(banner.getByRole('button', { name: 'Dark mode' })).toBeVisible();
+  // Page content adds no header of its own on the home page.
+  await expect(page.locator('main header')).toHaveCount(0);
 });
 
 test('dark mode works for the current page when local storage is blocked', async ({ page }) => {
@@ -108,7 +115,7 @@ test('the timing console uses dark colours for the bib field and accent buttons'
   const bib = capture.getByRole('textbox', { name: 'Bib number' });
   await expect(bib).toHaveCSS('background-color', darkSurface);
   // The theme toggle must not add a second header above the pinned wave status.
-  const headers = page.locator('header');
+  const headers = page.locator('main header');
   await expect(headers).toHaveCount(1);
   await expect(headers.getByRole('heading', { name: 'Junior wave' })).toBeVisible();
   await expect(headers.getByRole('button', { name: 'Dark mode' })).toHaveCount(0);
@@ -117,4 +124,115 @@ test('the timing console uses dark colours for the bib field and accent buttons'
   const sprint = page.getByRole('button', { name: /as unresolved sprint$/ }).first();
   await expect(sprint).toHaveCSS('background-color', darkAccent);
   await expect(sprint).toHaveCSS('color', darkOnAccent);
+});
+
+test('on a phone the app bar is one row, and the keyboard visits it in reading order', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/review');
+  const visited: { name: string; top: number; clearOfFade: boolean }[] = [];
+  for (let step = 0; step < 9; step += 1) {
+    await page.keyboard.press('Tab');
+    visited.push(await page.evaluate(() => {
+      const element = document.activeElement as HTMLElement;
+      const name = (element.getAttribute('aria-label') ?? element.textContent ?? '').trim();
+      const box = element.getBoundingClientRect();
+      // A focused tab must sit fully inside the strip and clear of its 1.5rem edge fade.
+      const strip = element.closest('.app-tabs')?.getBoundingClientRect();
+      const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+      const clearOfFade = !strip || (box.left >= strip.left - 0.5 && box.right <= strip.right - fade + 0.5);
+      return { name, top: Math.round(box.top), clearOfFade };
+    }));
+  }
+  expect(visited.filter((item) => !item.clearOfFade).map((item) => item.name)).toEqual([]);
+  expect(visited.map((item) => item.name)).toEqual([
+    'Skip to content', 'Race Results', 'Time', 'Start', 'Review', 'Events', 'Import', 'Account', 'Dark mode',
+  ]);
+  // Everything after the skip link sits in the bar's single row.
+  const rowTops = new Set(visited.slice(1).map((item) => item.top));
+  expect(Math.max(...rowTops) - Math.min(...rowTops)).toBeLessThanOrEqual(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('on a phone the last tab scrolls fully clear of the edge fade', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/review');
+  const tabs = page.getByRole('navigation', { name: 'Tools' });
+  await tabs.evaluate((nav) => { nav.scrollLeft = nav.scrollWidth; });
+  const clear = await tabs.evaluate((nav) => {
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    const last = nav.querySelector('li:last-child a')!.getBoundingClientRect();
+    return nav.getBoundingClientRect().right - fade - last.right;
+  });
+  expect(clear).toBeGreaterThanOrEqual(0);
+});
+
+test('on a phone the current tool is in view and its focus outline is not clipped', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/admin/import');
+  // Centring the tab scrolls only the strip, never the page.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const tabs = page.getByRole('navigation', { name: 'Tools' });
+  const current = tabs.getByRole('link', { name: 'Import' });
+  await expect(current).toHaveAttribute('aria-current', 'page');
+  // Fully inside the tab strip, clear of the 1.5rem edge fade.
+  await expect.poll(() => current.evaluate((link) => {
+    const strip = link.closest('nav')!.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    return tab.left >= strip.left && tab.right <= strip.right - fade;
+  })).toBe(true);
+  await current.focus();
+  await expect(current).toHaveCSS('outline-offset', '-3px');
+});
+
+test('narrowing an open page brings the current tool back into view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto('/admin/import');
+  await page.setViewportSize({ width: 320, height: 640 });
+  const current = page.getByRole('navigation', { name: 'Tools' }).getByRole('link', { name: 'Import' });
+  await expect.poll(() => current.evaluate((link) => {
+    const strip = link.closest('nav')!.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    return tab.left >= strip.left && tab.right <= strip.right - fade;
+  })).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('narrowing the page keeps a focused tab in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto('/admin/import');
+  const time = page.getByRole('navigation', { name: 'Tools' }).getByRole('link', { name: 'Time' });
+  await time.focus();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(time).toBeFocused();
+  await expect.poll(() => time.evaluate((link) => {
+    const strip = link.closest('nav')!.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    return tab.left >= strip.left - 0.5 && tab.right <= strip.right - fade + 0.5;
+  })).toBe(true);
+});
+
+test('pressing a partly hidden phone tab does not slide it away before release', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/time');
+  const strip = page.getByRole('navigation', { name: 'Tools' });
+  const importTab = strip.getByRole('link', { name: 'Import' });
+  // Scroll so only the first 20 px of Import show at the strip's right edge.
+  const point = await strip.evaluate((nav) => {
+    const link = [...nav.querySelectorAll('a')].find((a) => a.textContent === 'Import')!;
+    const stripBox = nav.getBoundingClientRect();
+    nav.scrollLeft += link.getBoundingClientRect().left - (stripBox.right - 20);
+    const tab = link.getBoundingClientRect();
+    return { x: tab.left + 6, y: tab.top + tab.height / 2 };
+  });
+  const pressed = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.textContent, point);
+  expect(pressed).toBe('Import');
+  const before = await strip.evaluate((nav) => nav.scrollLeft);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  expect(await strip.evaluate((nav) => nav.scrollLeft)).toBe(before);
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/admin\/import$/);
 });

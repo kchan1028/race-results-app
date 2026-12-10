@@ -27,5 +27,13 @@ export function ThemeToggle() {
     }
   }
 
-  return <button type="button" className="secondary" aria-pressed={dark} onClick={toggle}>Dark mode</button>;
+  return (
+    <button type="button" className="secondary theme-toggle" aria-pressed={dark} onClick={toggle}>
+      {/* A drawn moon; on a phone it stands alone and the words stay as the button's name. */}
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" className="theme-toggle-icon">
+        <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+      </svg>
+      <span className="theme-toggle-label">Dark mode</span>
+    </button>
+  );
 }

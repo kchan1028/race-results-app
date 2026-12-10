@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import localFont from 'next/font/local';
-import { ThemeToggle } from './theme-toggle';
+import { AppBar } from './app-bar';
 import { themeStorageKey } from './theme-preference';
 import './globals.css';
 
@@ -30,8 +30,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={archivo.variable} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: restoreTheme }} /></head>
       <body>
-        <div className="theme-bar"><ThemeToggle /></div>
-        {children}
+        <AppBar />
+        {/* The skip link lands here, on the page content after the bar. */}
+        <div id="content" tabIndex={-1}>{children}</div>
       </body>
     </html>
   );

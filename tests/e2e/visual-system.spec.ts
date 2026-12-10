@@ -207,9 +207,10 @@ test('a bib is a race number in daylight and at night @smoke', async ({ page }) 
 
   const signIn = page.getByRole('link', { name: 'Staff sign-in' });
   await expect(signIn).toHaveCSS('color', darkLink);
-  await expect(toggle).toHaveCSS('color', darkInk);
+  // Switched on, the toggle is filled in ink with surface-coloured words.
+  await expect(toggle).toHaveCSS('color', darkSurface);
   await expect(toggle).toHaveCSS('border-top-color', darkInk);
-  await expect(toggle).toHaveCSS('background-color', darkDoneWash);
+  await expect(toggle).toHaveCSS('background-color', darkInk);
 
   const night = await bibPaint(page);
   expect(night.background).toBe(darkSurface);

@@ -89,7 +89,7 @@ test('a prepared wave reloads offline and can record another crossing @smoke', a
   await bib.press('Enter');
   await expect(capture.getByRole('status')).toHaveText('Bib 101 saved on this device.');
   await expect(page.getByText('1 waiting to sync')).toBeVisible();
-  await expect(page.getByRole('listitem')).toHaveText(['Bib 101']);
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText(['Bib 101']);
   expect(hits.count).toBe(readsAfterPrepare);
 });
 
