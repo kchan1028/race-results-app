@@ -21,7 +21,10 @@ test('the night theme is opt-in and follows staff across pages and reloads', asy
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(root).toHaveCSS('color-scheme', 'light');
 
-  await page.keyboard.press('Tab');
+  // The skip link and the tool tabs come first; keep tabbing until the switch has focus.
+  for (let step = 0; step < 12 && !(await toggle.evaluate((node) => node === document.activeElement)); step += 1) {
+    await page.keyboard.press('Tab');
+  }
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveCSS('outline-width', '3px');
   await page.keyboard.press('Space');
@@ -40,11 +43,14 @@ test('the night theme is opt-in and follows staff across pages and reloads', asy
   await expect(root).toHaveCSS('color-scheme', 'light');
 });
 
-test('the theme toggle does not create a page header or banner landmark', async ({ page }) => {
+test('the app bar is the one banner, holding the tools and the theme switch', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Dark mode' })).toBeVisible();
-  await expect(page.locator('header')).toHaveCount(0);
-  await expect(page.getByRole('banner')).toHaveCount(0);
+  const banner = page.getByRole('banner');
+  await expect(banner).toHaveCount(1);
+  await expect(banner.getByRole('navigation', { name: 'Tools' })).toBeVisible();
+  await expect(banner.getByRole('button', { name: 'Dark mode' })).toBeVisible();
+  // Page content adds no header of its own on the home page.
+  await expect(page.locator('main header')).toHaveCount(0);
 });
 
 test('dark mode works for the current page when local storage is blocked', async ({ page }) => {
@@ -108,7 +114,7 @@ test('the timing console uses dark colours for the bib field and accent buttons'
   const bib = capture.getByRole('textbox', { name: 'Bib number' });
   await expect(bib).toHaveCSS('background-color', darkSurface);
   // The theme toggle must not add a second header above the pinned wave status.
-  const headers = page.locator('header');
+  const headers = page.locator('main header');
   await expect(headers).toHaveCount(1);
   await expect(headers.getByRole('heading', { name: 'Junior wave' })).toBeVisible();
   await expect(headers.getByRole('button', { name: 'Dark mode' })).toHaveCount(0);

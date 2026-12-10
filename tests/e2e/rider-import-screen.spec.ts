@@ -23,7 +23,7 @@ test('a promoter previews a registration CSV with problems marked and no contact
 
   await expect(page.getByRole('heading', { name: 'fixture-export.csv' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('3 riders · 3 problems to fix');
-  await expect(page.getByRole('listitem')).toHaveText([
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText([
     'Row 4 has no category.',
     'Row 4 repeats bib 102 from row 3.',
     'Row 4 repeats licence F100001 from row 2.',
@@ -130,7 +130,7 @@ test('a row with the wrong number of columns is left out of the table', async ({
   await page.goto('/admin/import');
   await choose(page, 'short.csv', 'Name,Category,Bib\nAna Rider,Women,11\nBea Rider,Men\n');
   await expect(page.getByRole('status')).toHaveText('1 rider · 1 problem to fix');
-  await expect(page.getByRole('listitem')).toHaveText(['Row 3 has 2 columns but the header has 3. It was left out.']);
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText(['Row 3 has 2 columns but the header has 3. It was left out.']);
   const rows = page.getByRole('row');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText(['2', '11', 'Ana Rider', '—', 'Women', '—', '—', 'OK'].join(''));
@@ -143,7 +143,7 @@ test('an empty file shows no riders and no error', async ({ page }) => {
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'empty.csv' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('0 riders · no problems found');
-  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(0);
   await expect(page.getByRole('row')).toHaveCount(1);
 });
 
@@ -234,7 +234,7 @@ test('a long value in a problem message wraps instead of widening the page', asy
   await page.goto('/admin/import');
   const licence = 'L'.repeat(120);
   await choose(page, 'long.csv', `Name,Category,License Number\nAna,W,${licence}\nBen,W,${licence}\n`);
-  await expect(page.getByRole('listitem')).toContainText('repeats licence');
+  await expect(page.getByRole('main').getByRole('listitem')).toContainText('repeats licence');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
@@ -279,7 +279,7 @@ test('every problem row says Fix and a good row between them stays OK', async ({
   );
 
   await expect(page.getByRole('status')).toHaveText('3 riders · 3 problems to fix');
-  await expect(page.getByRole('listitem')).toHaveText([
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText([
     'Row 2 has no rider name.',
     'Row 4 has bib "x7"; use a whole number above 0.',
     "Row 4 has a birth year or date that can't be read.",

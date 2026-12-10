@@ -141,7 +141,7 @@ test('a press darkens the main button without moving it, and hover tints a fine 
   const hovers = rules.filter((rule) => rule.selector.includes(':hover') && rule.selector.includes('button'));
   expect(hovers.map((rule) => rule.selector).sort()).toEqual([
     '::file-selector-button:hover',
-    'button.secondary:hover:not(:disabled)',
+    'button.secondary:hover:not(:disabled):not([aria-pressed="true"])',
     'button:hover:not(:disabled)',
   ]);
   for (const rule of hovers) {
