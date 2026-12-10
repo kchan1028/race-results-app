@@ -696,7 +696,8 @@ test.describe('freeze endpoint', () => {
     expect(preview.body.status).toBe('preview');
     expect(preview.body.results).toBeNull();
     expect(preview.body.snapshotSeq).toBe(0);
-    expect(preview.body.readiness?.freezeBlockers).toEqual(['gun_time', 'rider_results', 'lap_confirmation']);
+    // Approving confirms criterium laps as shown, so lap confirmation no longer blocks.
+    expect(preview.body.readiness?.freezeBlockers).toEqual(['gun_time', 'rider_results']);
 
     const blocked = await freezeResponse(request, emptyWaveId, {
       token: 'official',
@@ -706,7 +707,7 @@ test.describe('freeze endpoint', () => {
     expect(blocked.body.status).toBe('blocked');
     expect(blocked.body.results).toBeNull();
     expect(blocked.body.readiness?.canFreeze).toBe(false);
-    expect(blocked.body.readiness?.freezeBlockers).toEqual(['gun_time', 'lap_confirmation']);
+    expect(blocked.body.readiness?.freezeBlockers).toEqual(['gun_time']);
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${emptyWaveId}'`)).toBe('0');
 
     const road = await freezeResponse(request, roadWaveId, { token: 'official' });
@@ -889,7 +890,58 @@ test.describe('freeze endpoint', () => {
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${invalidWaveId}'`)).toBe('0');
   });
 
-  test('a stale confirmation blocks the freeze and replay keeps the ruled result', async ({ request }) => {
+  test('approving records DNF for a rider with no finish and no ruling, and confirms the laps', async ({ request }) => {
+    const wave = randomUUID();
+    const category = randomUUID();
+    const finisher = randomUUID();
+    const missing = randomUUID();
+    const device = randomUUID();
+    psql(`
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      select '${wave}', event_id, 'Approval crit wave', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
+      insert into public.categories (id, race_id, name) values ('${category}', '${wave}', 'A');
+      with riders as (
+        insert into public.riders (name) values ('Fixture Finisher'), ('Fixture Missing') returning id, name
+      )
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select case riders.name when 'Fixture Finisher' then '${finisher}'::uuid else '${missing}'::uuid end,
+        wave.event_id, wave.id, '${category}', riders.id,
+        case riders.name when 'Fixture Finisher' then 31 else 32 end
+      from riders cross join public.races as wave where wave.id = '${wave}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${wave}', 1, ${gunMs}, 'starter_phone', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms) values ('${wave}', '${device}', 'primary', ${gunMs});
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values ('${randomUUID()}', 1, '${randomUUID()}', '${wave}', 31, ${gunMs + 5_000}, ${gunMs + 5_000},
+        0, 'manual', 'accepted', '${device}', '${officialId}');
+    `);
+
+    const preview = await freezeResponse(request, wave, { token: 'official' });
+    expect(preview.status).toBe(200);
+    expect(preview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
+    expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 32, status: 'DNF' }));
+    expect(psql(`select count(*) from public.entry_rulings where entry_id in ('${finisher}', '${missing}')`)).toBe('0');
+
+    const frozen = await freezeResponse(request, wave, { token: 'official', reviewedInput: preview.body.revision });
+    expect(frozen.status).toBe(201);
+    expect(frozen.body.results).toEqual(preview.body.results);
+    expect(psql(`
+      select string_agg(entry.bib || ' ' || ruling.version || ' ' || ruling.kind || ' ' || ruling.source
+        || ' ' || (ruling.made_by = '${officialId}')::text, ',')
+      from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
+      where entry.race_id = '${wave}';
+    `)).toBe('32 1 dnf judge true');
+    expect(psql(`
+      select (snapshot.rulings_watermark ->> '${missing}') || ' ' || confirmation.observer_name
+      from public.result_snapshots as snapshot
+      join public.race_confirmations as confirmation on confirmation.id = snapshot.confirmation_id
+      where snapshot.race_id = '${wave}' and snapshot.seq = 1;
+    `)).toBe('1 Confirmed by approving the results');
+  });
+
+  test('approving renews a stale lap confirmation and replay keeps the ruled result', async ({ request }) => {
     const ruledResults = [
       {
         bib: 21,
@@ -935,45 +987,27 @@ test.describe('freeze endpoint', () => {
     expect(stalePreview.status).toBe(200);
     expect(stalePreview.body.status).toBe('preview');
     expect(stalePreview.body.results).toEqual(ruledResults);
-    expect(stalePreview.body.readiness?.canFreeze).toBe(false);
-    expect(stalePreview.body.readiness?.freezeBlockers).toEqual(['rider_results', 'stale_lap_confirmation']);
+    // Approving renews a stale lap confirmation, so only the official's review is still needed.
+    expect(stalePreview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
 
-    const staleFreeze = await freezeResponse(request, rulingWaveId, {
+    const frozen = await freezeResponse(request, rulingWaveId, {
       token: 'official',
       reviewedInput: stalePreview.body.revision,
     });
-    expect(staleFreeze.status).toBe(409);
-    expect(staleFreeze.cacheControl).toBe('private, no-store');
-    expect(staleFreeze.body.status).toBe('blocked');
-    expect(staleFreeze.body.results).toEqual(ruledResults);
-    expect(staleFreeze.body.readiness?.freezeBlockers).toEqual(['stale_lap_confirmation']);
-    expect(psql(`select count(*) from public.result_snapshots where race_id = '${rulingWaveId}'`)).toBe('0');
-
-    const freshConfirmationId = randomUUID();
-    psql(`
-      insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
-      select '${freshConfirmationId}', '${rulingWaveId}', 'Fixture Observer', '${officialId}',
-        timing_private.current_ruling_watermark('${rulingWaveId}'::uuid);
-    `);
-
-    const preview = await freezeResponse(request, rulingWaveId, { token: 'official' });
-    expect(preview.status).toBe(200);
-    expect(preview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
-    const frozen = await freezeResponse(request, rulingWaveId, {
-      token: 'official',
-      reviewedInput: preview.body.revision,
-    });
     expect(frozen.status).toBe(201);
+    expect(frozen.cacheControl).toBe('private, no-store');
     expect(frozen.body.snapshotSeq).toBe(1);
     expect(frozen.body.results).toEqual(ruledResults);
     expect(psql(`
       select rulings_watermark ->> '${rulingEntryBId}'
-        || ' ' || confirmation_id::text
+        || ' ' || confirmation.observer_name
+        || ' ' || (confirmation.confirmed_by = '${officialId}')::text
         || ' ' || created_after_official_load::text
         || ' ' || engine_version
-      from public.result_snapshots
-      where race_id = '${rulingWaveId}' and seq = 1;
-    `)).toBe(`1 ${freshConfirmationId} false criterium-finish-v1`);
+      from public.result_snapshots as snapshot
+      join public.race_confirmations as confirmation on confirmation.id = snapshot.confirmation_id
+      where snapshot.race_id = '${rulingWaveId}' and snapshot.seq = 1;
+    `)).toBe('1 Confirmed by approving the results true false criterium-finish-v1');
 
     psql(`
       insert into public.entry_rulings (

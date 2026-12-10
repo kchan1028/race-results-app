@@ -33,6 +33,23 @@ function scoreFrozenInputs(
   return computeCriteriumResults({ ...inputs, lapCount: inputs.lapCount });
 }
 
+// Approving records DNF for each rider with no finish and no ruling, and for a criterium confirms the
+// laps as shown. The preview shows results with these defaults applied, so the official reviews them.
+function approvalDefaults(inputs: Inputs, crossings: { bib: number | null }[]) {
+  const finished = new Set(crossings.map(({ bib }) => bib));
+  const latest = new Map(inputs.rulings.map((ruling) => [ruling.entry_id, ruling]));
+  const dnf = inputs.scoringRoster
+    .filter(({ entry_id, bib }) => !finished.has(bib) && (latest.get(entry_id)?.kind ?? 'clear') === 'clear')
+    .map(({ entry_id }) => ({ entry_id, version: ((latest.get(entry_id) as { version?: number } | undefined)?.version ?? 0) + 1 }));
+  const dnfIds = new Set(dnf.map(({ entry_id }) => entry_id));
+  const rulings = [
+    ...inputs.rulings.filter(({ entry_id }) => !dnfIds.has(entry_id)),
+    ...dnf.map(({ entry_id }) => ({ entry_id, kind: 'dnf' as const, laps_down: null, pull_lap: null, pull_order: null })),
+  ];
+  const confirmLaps = inputs.discipline === 'criterium' && inputs.lapConfirmation !== 'current';
+  return { dnf, rulings, confirmLaps };
+}
+
 export async function prepareWaveFreeze(raceId: string, officialId: string, reviewedInput?: string) {
   return withFreezeTransaction(async (tx) => {
     const read = await tx.query<{ inputs: Inputs | null }>(
@@ -49,13 +66,14 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     if (reviewedInput !== undefined && reviewedInput !== revision) return { status: 'changed' } as const;
 
     const crossings = scoringCrossingsInDeviceWindows(raceId, inputs.crossings, inputs.devices);
+    const defaults = approvalDefaults(inputs, crossings);
     const waveBibs = new Set(inputs.scoringRoster.map(({ bib }) => bib));
     const readiness = raceReadiness({
       discipline: inputs.discipline,
       gunTimeMs: inputs.gunTime?.epochMs ?? null,
       crossingsToFix: selectCrossingsToFix(raceId, waveBibs, crossings).length,
       riderResultsReviewed: reviewedInput !== undefined,
-      lapConfirmation: inputs.lapConfirmation,
+      lapConfirmation: defaults.confirmLaps ? 'current' : inputs.lapConfirmation,
       deviceEvidence: inputs.deviceEvidence,
       hasFrozenSnapshot: inputs.head > 0,
       officialResultsLoaded: false,
@@ -68,7 +86,7 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
         results = scoreFrozenInputs(engineVersion, {
           roster: inputs.scoringRoster,
           crossings,
-          rulings: inputs.rulings,
+          rulings: defaults.rulings,
           lapCount: inputs.lapCount,
           gunTimeMs: inputs.gunTime.epochMs,
         });
@@ -81,6 +99,9 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     if (reviewedInput === undefined) return { status: 'preview', ...preview } as const;
     if (!readiness.canFreeze || results === null) return { status: 'blocked', ...preview } as const;
 
+    await tx.query('select timing_private.apply_approval_defaults($1, $2, $3::jsonb, $4)', [
+      raceId, officialId, JSON.stringify(defaults.dnf), defaults.confirmLaps,
+    ]);
     const saved = await tx.query<{ seq: number }>(
       'select timing_private.append_freeze($1, $2, $3) as seq', [raceId, officialId, engineVersion],
     );

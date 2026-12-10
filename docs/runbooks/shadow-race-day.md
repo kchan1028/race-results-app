@@ -27,7 +27,7 @@ Club timing staff use the app to record and compare a private set of results. On
 
 1. End the wave on each timing phone. Keep each device available until it reports that all its crossings are synced. Record the phone’s count on paper if it cannot report. Each phone’s count covers its own crossings.
 2. On **Wave review**, open **Record a paper finish count** and enter the phone’s count if it could not report. Check for outstanding fixes and missing device counts. A missing or mismatched count makes the comparison unverified. Keep the affected phone and investigate the difference.
-3. Enter any rider rulings with their source. For a criterium, open **Rider rulings**, review the lap exceptions, and confirm them with the observer’s name.
+3. Enter any rider rulings with their source, such as DNS, DQ or pulled. Riders with no finish and no ruling show as DNF and are recorded that way when the wave is approved. For a criterium, approving also confirms the laps as shown.
 4. Confirm the start time and freeze the shadow results. Then enter or import the official results and run the comparison. Keep real results files out of the repository.
 5. Record the verdict and any explained differences under the [comparison criteria](../designs/club-mvp-shadow-mode.md#success-criteria). Keep the shadow comparison private.
 
