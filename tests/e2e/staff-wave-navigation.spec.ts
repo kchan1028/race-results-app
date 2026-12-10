@@ -75,8 +75,10 @@ for (const [tool, tab, labels] of [
     const tabs = page.getByRole('navigation', { name: 'Tools', exact: true });
     await expect(accountTools).toHaveCount(0);
     await expect(tabs.getByRole('link')).toHaveCount(0);
+    const retry = page.getByRole('button', { name: 'Retry loading tools' });
+    await expect(retry).toBeVisible();
     available = true;
-    await page.getByRole('button', { name: 'Retry loading tools' }).click();
+    await retry.click();
     await expect(accountTools.getByRole('link')).toHaveText([...labels]);
     await expect(tabs.getByRole('link')).toHaveText([tab]);
 
