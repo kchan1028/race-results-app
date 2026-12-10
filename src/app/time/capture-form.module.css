@@ -105,7 +105,8 @@
   border: 1px solid var(--color-border);
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: 1.75rem;
+  /* Sized to the keypad, so digits fit their keys at any text size. */
+  font-size: min(1.75rem, 11cqi);
   font-weight: var(--weight-number);
 }
 
@@ -140,7 +141,8 @@
 }
 
 .recent {
-  padding-left: var(--space-5);
+  /* Capped in pixels, so enlarged text widens the rows rather than the indent. */
+  padding-left: min(var(--space-5), 32px);
 }
 
 .recent li {

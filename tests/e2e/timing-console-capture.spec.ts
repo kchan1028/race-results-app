@@ -1170,7 +1170,7 @@ test('the longest valid bib shows in full on a narrow phone before it is recorde
     // The numerals fit the field, so nothing scrolls out of sight.
     expect(await bib.evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
   }
-  // With the phone's text enlarged (a 32 px default), the longest valid bib still fits.
+  // With the phone's text at 200% (a 32 px default, the WCAG 1.4.4 resize target), the longest valid bib still fits.
   await page.addStyleTag({ content: 'html { font-size: 32px; }' });
   await bib.fill('2147483647');
   expect(await bib.evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
@@ -1186,6 +1186,21 @@ test('the longest valid bib shows in full on a narrow phone before it is recorde
     const icon = button.querySelector('svg')!.getBoundingClientRect();
     return icon.left >= key.left && icon.right <= key.right;
   })).toBe(true);
+  // Recording that bib at this size keeps the page from scrolling sideways, chip and all.
+  await bib.press('Enter');
+  await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Bib 2147483647']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  // At 200% text (the WCAG 1.4.4 resize target) every digit also stays inside its key.
+  expect(await keys.evaluateAll((buttons) => buttons.every((button) => {
+    const key = button.getBoundingClientRect();
+    const glyphs = [...button.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+    return glyphs.every((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const ink = range.getBoundingClientRect();
+      return ink.left >= key.left - 0.5 && ink.right <= key.right + 0.5;
+    });
+  }))).toBe(true);
   // Enlarged text never makes the main word key smaller than the default 16 px.
   const record = page.getByRole('button', { name: 'Record bib' });
   expect(parseFloat(await record.evaluate((button) => getComputedStyle(button).fontSize))).toBeGreaterThanOrEqual(16);

@@ -381,6 +381,9 @@ a {
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   text-align: center;
+  /* A long bib wraps inside its panel rather than pushing a narrow page sideways. */
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 
 .stack {
