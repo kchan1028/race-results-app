@@ -12,19 +12,19 @@
   min-inline-size: 0;
   min-block-size: var(--target-console, 56px);
   box-sizing: border-box;
-  border: 1px solid var(--color-border, #6b7773);
-  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
   padding-inline: 0.75rem;
   font: inherit;
 }
 
 .placement button {
-  background: var(--color-accent, #0b5d4b);
+  background: var(--color-accent);
   color: var(--color-on-accent);
 }
 
 .placement :focus-visible {
-  outline: 3px solid var(--color-focus, #1d4ed8);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -64,7 +64,7 @@ details[open] > .reviewSummary::after {
   margin: 0;
   padding: 0;
   list-style: none;
-  border-block: 1px solid var(--color-rule, #d5dbd8);
+  border-block: 1px solid var(--color-rule);
   font-variant-numeric: tabular-nums;
 }
 
@@ -79,7 +79,7 @@ details[open] > .reviewSummary::after {
 
 .check + .check {
   margin-top: 0;
-  border-top: 1px solid var(--color-rule, #d5dbd8);
+  border-top: 1px solid var(--color-rule);
 }
 
 .checkIcon {
@@ -110,13 +110,13 @@ details[open] > .reviewSummary::after {
 
 .check[data-state='todo'] .checkIcon,
 .check[data-state='todo'] .checkState {
-  background: var(--color-attention-wash, #fbefd9);
-  color: var(--color-attention, #7a4100);
+  background: var(--color-attention-wash);
+  color: var(--color-attention);
 }
 
 /* Advisory: worth a look, but it does not block freezing, so it stays neutral rather than amber. */
 .check[data-state='check'] .checkIcon,
 .check[data-state='check'] .checkState {
-  background: var(--color-check-wash, #e9ecea);
-  color: var(--color-muted, #46544f);
+  background: var(--color-check-wash);
+  color: var(--color-muted);
 }
