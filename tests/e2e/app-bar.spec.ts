@@ -90,6 +90,36 @@ test('after sign-in the bar names the account instead of Sign in @smoke', async 
   await expect(account.locator('.app-account-icon')).toBeVisible();
 });
 
+test('the bar names the account while staff tools are still loading', async ({ page }) => {
+  await rememberSession(page, 'official@example.test');
+  let toolsRequested = false;
+  let releaseTools = () => {};
+  const toolsHeld = new Promise<void>((resolve) => {
+    releaseTools = resolve;
+  });
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', async (route) => {
+    toolsRequested = true;
+    await toolsHeld;
+    await route.fulfill({ json: ['review'] });
+  });
+  await page.goto('/');
+  const banner = page.getByRole('banner');
+  const account = banner.getByRole('link', { name: 'official@example.test' });
+  await expect(account).toBeVisible();
+  await expect(account).toHaveAttribute('href', '/sign-in');
+  await expect(account).not.toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => toolsRequested).toBe(true);
+  await expect(tools(page).getByRole('link')).toHaveCount(0);
+  await expect(banner.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+  await expect(banner.getByRole('link', { name: 'Account' })).toHaveCount(0);
+
+  releaseTools();
+  await expect(tools(page).getByRole('link')).toHaveText(['Review']);
+  await expect(account).toBeVisible();
+  await expect(account).not.toHaveAttribute('aria-current', 'page');
+  await expect(banner.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+});
+
 test('a signed-in account with no address is named Account', async ({ page }) => {
   await rememberSession(page, null);
   await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['review'] }));
