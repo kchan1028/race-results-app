@@ -306,3 +306,29 @@ test('signed-in staff keep their tools when opening the event directory', async 
   await expect(nav.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Event setup' })).toHaveAttribute('href', '/admin/events/new');
 });
+
+test('an event page marks the public Events tab current and keeps staff tools @smoke', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  await page.goto('/e/00000000-0000-4000-8000-000000000000');
+  const nav = tools(page);
+  await expect(nav.getByRole('link')).toHaveText(['Events', 'Time', 'Start', 'Review', 'Event setup', 'Import']);
+  await expect(nav.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute('href', '/events');
+  await expect(nav.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+});
+
+test('signed-out visitors on the event directory see Events as the current tab', async ({ page }) => {
+  await page.goto('/events');
+  const nav = tools(page);
+  await expect(nav.getByRole('link')).toHaveText(['Events']);
+  await expect(nav.getByRole('link', { name: 'Events' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('signed-in staff on a staff page get no public Events tab and keep the Events setup label', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  await page.goto('/time');
+  const nav = tools(page);
+  await expect(nav.getByRole('link')).toHaveText(['Time', 'Start', 'Review', 'Events', 'Import']);
+  await expect(nav.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/admin/events/new');
+  await expect(nav.getByRole('link', { name: 'Event setup' })).toHaveCount(0);
+});

@@ -29,6 +29,7 @@ test('an event admin publishes a public draft, releases a frozen result, then ma
   await page.goto('/admin/events/visibility');
   await expect(page.getByRole('radio', { name: 'Public', exact: true })).toBeChecked();
   await expect(page.getByText('Public event page is hidden.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View public page' })).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Publish event page' }).check();
   await page.getByRole('button', { name: 'Save visibility' }).click();
   await expect(page.getByText('Public event page is visible.')).toBeVisible();
@@ -39,6 +40,7 @@ test('an event admin publishes a public draft, releases a frozen result, then ma
   await page.getByRole('radio', { name: 'Private', exact: true }).check();
   await page.getByRole('button', { name: 'Save visibility' }).click();
   await expect(page.getByText('Public event page is hidden.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View public page' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Withdraw results' }).click();
   await expect(page.getByText('Results have not been released.')).toBeVisible();
 
