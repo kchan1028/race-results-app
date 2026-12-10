@@ -44,6 +44,7 @@ src/app/review/page.tsx=tests/e2e/replacement-approval-screen.spec.ts
 src/app/sign-in/**=tests/e2e/staff-sign-in.spec.ts
 src/app/sign-in/sign-in-form.tsx=tests/e2e/link-and-ruled-rows.spec.ts
 src/app/sign-in/sign-in-form.tsx=tests/e2e/staff-wave-navigation.spec.ts
+src/app/staff-tools.tsx=tests/e2e/app-bar.spec.ts
 src/app/staff-tools.tsx=tests/e2e/staff-wave-navigation.spec.ts
 src/app/start/**=tests/e2e/starter-phone-capture.spec.ts
 src/app/status-icon.tsx=tests/e2e/rider-import-screen.spec.ts
