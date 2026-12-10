@@ -576,3 +576,29 @@ test('a signed-out visitor sees a sign-in link and no file chooser on the import
   await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
   await expect(page.getByRole('table')).toHaveCount(0);
 });
+
+test('the import screen shows no file chooser while sign-in is still being checked', async ({ page }) => {
+  // An expired stored session makes the app refresh it before it knows who is signed in.
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-expired-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1_000) - 60,
+    user: { id: '00000000-0000-4000-8000-000000000102', aud: 'authenticated' },
+  })));
+  let requested = false;
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/auth/v1/token**', async (route) => {
+    requested = true;
+    await held;
+    await route.fulfill({ status: 400, json: { error: 'invalid_grant', error_description: 'Invalid Refresh Token' } });
+  });
+  await page.goto('/admin/import');
+  await expect.poll(() => requested).toBe(true);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('status')).toHaveText('Checking sign-in…');
+  await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
+  answer();
+  await expect(main.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
+});
