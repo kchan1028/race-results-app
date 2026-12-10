@@ -1,4 +1,5 @@
 // @covers src/app/layout.tsx
+// @covers src/app/app-bar.tsx
 // @covers src/app/globals.css
 // @covers src/app/theme-*.ts*
 // @covers src/app/time/**/*.module.css
