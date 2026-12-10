@@ -126,3 +126,70 @@ test('signed-in staff with no assignments are told to ask the organizer and see 
   await expect(page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('link')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
+
+async function signInAs(page: import('@playwright/test').Page, userId: string) {
+  await page.addInitScript((id) => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id, aud: 'authenticated', email: 'volunteer@example.test' },
+  })), userId);
+}
+
+test('a refused staff tool request does not reopen tools saved earlier @smoke', async ({ page }) => {
+  await signInAs(page, 'fixture-volunteer');
+  let status = 200;
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => status === 200
+    ? route.fulfill({ json: ['time'] })
+    : route.fulfill({ status, json: { message: 'Not allowed' } }));
+  await page.goto('/sign-in');
+  const tabs = page.getByRole('navigation', { name: 'Tools', exact: true });
+  await expect(tabs.getByRole('link')).toHaveText(['Time']);
+
+  // The server answered and refused, so a revoked assignment must not come back from the saved copy.
+  status = 403;
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Staff tools' })).toHaveCount(0);
+  await expect(tabs.getByRole('link')).toHaveCount(0);
+});
+
+test('tools saved for another account are not shown when the server cannot be reached', async ({ page }) => {
+  await signInAs(page, 'fixture-volunteer');
+  await page.addInitScript(() => sessionStorage.setItem('race-results-staff-tools',
+    JSON.stringify({ userId: 'fixture-other-official', tools: ['review'] })));
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) =>
+    route.fulfill({ status: 503, json: { message: 'Unavailable' } }));
+  await page.goto('/sign-in');
+  await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Staff tools' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('link')).toHaveCount(0);
+});
+
+test('an offline phone reopens saved tools without asking the server, and refreshes them when back online', async ({ page, context }) => {
+  await signInAs(page, 'fixture-volunteer');
+  let tools = ['start'];
+  let requests = 0;
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => {
+    requests += 1;
+    return route.fulfill({ json: tools });
+  });
+  await page.goto('/sign-in');
+  const tabs = page.getByRole('navigation', { name: 'Tools', exact: true });
+  await expect(tabs.getByRole('link')).toHaveText(['Start']);
+
+  // Coming back online asks the server again and shows the current assignment.
+  tools = ['time'];
+  await context.setOffline(true);
+  await context.setOffline(false);
+  await expect(tabs.getByRole('link')).toHaveText(['Time']);
+
+  // A reload that starts offline uses the saved copy and sends no request.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }));
+  const before = requests;
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: 'Staff tools' }).getByRole('link'))
+    .toHaveText(['Time a wave', 'Show this phone’s id']);
+  await expect(tabs.getByRole('link')).toHaveText(['Time']);
+  expect(requests).toBe(before);
+});
