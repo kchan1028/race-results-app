@@ -71,8 +71,11 @@ export function AppBar() {
 
 function placeTabs(strip: HTMLElement) {
   const stripBox = strip.getBoundingClientRect();
-  const focused = document.activeElement instanceof HTMLElement && strip.contains(document.activeElement)
-    ? document.activeElement
+  // Only keyboard focus moves the strip: scrolling under a pointer press could slide the tab away
+  // from the finger before it lifts and cancel the navigation.
+  const active = document.activeElement;
+  const focused = active instanceof HTMLElement && strip.contains(active) && active.matches(':focus-visible')
+    ? active
     : null;
   if (focused) {
     const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;

@@ -212,3 +212,18 @@ test('narrowing the page keeps a focused tab in view', async ({ page }) => {
     return tab.left >= strip.left - 0.5 && tab.right <= strip.right - fade + 0.5;
   })).toBe(true);
 });
+
+test('pressing a partly hidden phone tab does not slide it away before release', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/time');
+  const strip = page.getByRole('navigation', { name: 'Tools' });
+  const before = await strip.evaluate((nav) => nav.scrollLeft);
+  const importTab = strip.getByRole('link', { name: 'Import' });
+  const box = (await importTab.boundingBox())!;
+  const stripBox = (await strip.boundingBox())!;
+  // Press the visible sliver at the strip's edge and hold, as a slow tap would.
+  await page.mouse.move(Math.min(box.x + 4, stripBox.x + stripBox.width - 30), box.y + box.height / 2);
+  await page.mouse.down();
+  expect(await strip.evaluate((nav) => nav.scrollLeft)).toBe(before);
+  await page.mouse.up();
+});
