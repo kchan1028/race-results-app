@@ -92,3 +92,31 @@ for (const [tool, tab, labels] of [
     await expect(tabs.getByRole('link')).toHaveText([tab]);
   });
 }
+
+async function signInWithTools(page: import('@playwright/test').Page, tools: string[]) {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'fixture-staff', aud: 'authenticated', email: 'staff@example.test' },
+  })));
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: tools }));
+  await page.goto('/sign-in');
+}
+
+test('an organizer sees event and rider import tools, and no race-day tools', async ({ page }) => {
+  await signInWithTools(page, ['events', 'import']);
+  const accountTools = page.getByRole('navigation', { name: 'Staff tools' });
+  await expect(accountTools.getByRole('link')).toHaveText(['Create an event', 'Import riders']);
+  await expect(accountTools.getByRole('link', { name: 'Import riders' })).toHaveAttribute('href', '/admin/import');
+  await expect(accountTools.getByRole('link', { name: 'Create an event' })).toHaveAttribute('href', '/admin/events/new');
+  await expect(page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('link')).toHaveText(['Events', 'Import']);
+});
+
+test('signed-in staff with no assignments are told to ask the organizer and see no tool tabs', async ({ page }) => {
+  await signInWithTools(page, []);
+  await expect(page.getByText('You have no staff assignments. Ask the event organizer to assign you a role.')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Staff tools' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('link')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+});

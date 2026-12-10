@@ -337,3 +337,15 @@ test('the finish screen explains an undo while reporting the original capture co
   await page.reload();
   await expect(result).toBeVisible();
 });
+
+test('the finish screen adds no undo note when nothing was undone', async ({ page, context }) => {
+  const { end } = await openAssignedWave(page);
+  await context.setOffline(true);
+  const bib = page.getByLabel('Bib number');
+  await bib.fill('101');
+  await bib.press('Enter');
+  await expect(page.getByText('Bib 101 saved on this device.')).toBeVisible();
+  await end.click({ delay: 1_050 });
+  await expect(page.getByRole('status').filter({ hasText: 'Wave ended.' })).toHaveText('Wave ended. Recorded 1 crossing.');
+  await expect(page.getByText(/undone/)).toHaveCount(0);
+});
