@@ -184,17 +184,18 @@ on conflict do nothing;
 -- The weekend has been raced: each Hills and Streets wave has a timing device, a gun time and an
 -- accepted finish crossing for each finisher, so Wave review shows a finish order. About one rider
 -- in twelve has no crossing (a DNF to rule on). Twilight stays untimed for a live timing demo.
+-- Only the seed's own waves and riders are timed, so a rerun never times a wave or rider added by hand.
 -- A wave keeps the device it already has (scripts/local-staff.sh may have added one first).
 insert into public.race_devices (race_id, device_id, role, active_from_ms)
 select wave.id, md5('demo:device:' || wave.id)::uuid, 'primary', 0
 from public.races as wave
-where wave.event_id in (md5('demo:event:hills')::uuid, md5('demo:event:streets')::uuid)
+where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
 on conflict do nothing;
 
 insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
 select wave.id, 1, wave.scheduled_start_ms + 60000, 'starter_phone', md5('demo:starter')::uuid
 from public.races as wave
-where wave.event_id in (md5('demo:event:hills')::uuid, md5('demo:event:streets')::uuid)
+where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
 on conflict do nothing;
 
 -- Road waves string out over minutes; criterium waves finish in a bunch sprint.
@@ -214,7 +215,8 @@ from (
     join public.races as wave on wave.id = entry.race_id
     join public.race_starts as start on start.race_id = wave.id and start.version = 1
     join public.race_devices as device on device.race_id = wave.id and device.role = 'primary'
-    where wave.event_id in (md5('demo:event:hills')::uuid, md5('demo:event:streets')::uuid)
+    where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
+      and entry.rider_id in (select rider_id from demo_riders)
       and ('x' || substr(md5('demo:dnf:' || entry.race_id || ':' || entry.rider_id), 1, 4))::bit(16)::int % 12 <> 0
   ) as finisher
 ) as timed

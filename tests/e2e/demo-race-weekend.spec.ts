@@ -243,7 +243,9 @@ test('the demo weekend matches the loader and the database check @smoke', () => 
   expect(entriesInsert).toContain("wave.event_key = 'hills'");
   expect(entriesInsert).toContain("wave.event_key = 'streets'");
   expect(entriesInsert).not.toContain('twilight');
-  expect(insertBody(seed, 'public.crossings')).not.toContain('twilight');
+  const crossingsInsert = insertBody(seed, 'public.crossings');
+  expect(crossingsInsert).toContain("from demo_waves where event_key <> 'twilight'");
+  expect(crossingsInsert).toContain('entry.rider_id in (select rider_id from demo_riders)');
 });
 
 test('the twilight import previews cleanly and half its riders already raced @smoke', () => {
