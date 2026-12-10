@@ -13,6 +13,9 @@
   border-block-start: 4px solid var(--color-text);
   background: var(--color-surface);
 }
+.event-search.rider-search {
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
+}
 .event-search label {
   display: block;
   margin-block-end: var(--space-2);
@@ -42,6 +45,9 @@
 .directory-list .directory-event {
   grid-template-columns: 4rem minmax(0, 1fr) auto;
 }
+.directory-list .directory-wave {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
 .directory-date {
   max-inline-size: 3.5rem;
   text-align: center;
@@ -70,9 +76,13 @@
   background: var(--color-check-wash);
   padding: var(--space-1) var(--space-2);
 }
-.public-page .result-tag[data-published='true'] {
+.public-page .result-tag[data-published='true'],
+.public-provisional {
   color: var(--color-attention);
   background: var(--color-attention-wash);
+}
+.public-provisional {
+  padding: var(--space-2) var(--space-3);
 }
 .public-back,
 .directory-pages a {
@@ -91,11 +101,36 @@
 .public-event-title .result-tag {
   margin-block-start: var(--space-2);
 }
+.public-finish-order {
+  table-layout: fixed;
+  width: 100%;
+  background: var(--color-surface);
+  font-variant-numeric: tabular-nums;
+}
+.public-finish-order :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-inline: var(--space-2);
+}
+.public-finish-order th:first-child {
+  width: 3.2rem;
+}
+.public-finish-order th:last-child {
+  width: 7rem;
+}
+.public-finish-order tr > :last-child {
+  text-align: right;
+}
+.rider-detail {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
 @media (max-width: 40rem) {
-  .event-search {
+  .event-search, .event-search.rider-search {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   }
-  .event-search > :first-child, .event-search button {
+  .event-search > :first-child, .event-search button, .rider-search > div {
     grid-column: 1 / -1;
   }
   .directory-list .directory-event {
@@ -107,10 +142,16 @@
   .directory-event .result-tag {
     grid-column: 2;
   }
+  .directory-list .directory-wave {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .public-finish-order th:last-child {
+    width: 5rem;
+  }
 }
 
 @media (max-width: 24rem) {
-  .event-search {
+  .event-search:not(.rider-search) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

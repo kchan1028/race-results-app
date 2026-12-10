@@ -13,3 +13,9 @@ export function EventDetails({ event }: { event: PublicEvent }) {
 export function ResultStatus({ available }: { available: boolean }) {
   return <span className="result-tag" data-published={available}>{available ? 'Provisional results' : 'Results pending'}</span>;
 }
+
+export function elapsedTime(milliseconds: number | null) {
+  if (milliseconds === null) return '—';
+  const seconds = Math.floor(milliseconds / 1_000);
+  return `${Math.floor(seconds / 3_600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}

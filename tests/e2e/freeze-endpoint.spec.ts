@@ -1,3 +1,4 @@
+// @covers src/server/public-results.ts
 // @covers src/app/api/waves/**/freeze/route.ts
 // @covers src/server/prepare-wave-freeze.ts
 // @covers src/server/staff-session.ts
@@ -562,6 +563,34 @@ test.describe('freeze endpoint', () => {
     `)) as { liveBibs: number[]; frozenBibs: number[] };
     expect(stored.liveBibs).toEqual([8, 70]);
     expect(stored.frozenBibs).toEqual([7]);
+
+    const eventId = psql(`select event_id from public.races where id = '${waveId}'`);
+    const publicUrl = `${driverOrigin}/public-wave?event=${eventId}&wave=${waveId}`;
+    expect((await request.get(publicUrl)).status()).toBe(404);
+    psql(`update public.events set published = true where id = '${eventId}';`);
+    const unreleased = await request.get(publicUrl);
+    expect(unreleased.status()).toBe(200);
+    const unreleasedBody = await unreleased.json();
+    expect(unreleasedBody.rows).toBeNull();
+    expect(unreleasedBody.wave).toMatchObject({ id: waveId, has_results: false });
+    expect(JSON.stringify(unreleasedBody)).not.toContain('Fixture rider');
+    expect((await request.get(`${driverOrigin}/public-wave?event=${eventId}&wave=${randomUUID()}`)).status()).toBe(404);
+    psql(`update public.races set published_snapshot_seq = 1 where id = '${waveId}';`);
+    const publicResult = await request.get(publicUrl);
+    expect(publicResult.status()).toBe(200);
+    expect((await publicResult.json()).rows).toEqual([{
+      bib: 7, name: 'Fixture rider', team: null, place: 1, categoryId, status: 'OK',
+      time: 5_000, gap: null, lapsDown: 0,
+    }]);
+    psql(`update public.riders set hide_from_public_results = true where id = '${riderId}';`);
+    expect((await (await request.get(publicUrl)).json()).rows).toEqual([]);
+    psql(`update public.events set public_visibility = false where id = '${eventId}';`);
+    expect((await request.get(publicUrl)).status()).toBe(404);
+    psql(`
+      update public.events set published = false, public_visibility = true where id = '${eventId}';
+      update public.races set published_snapshot_seq = null where id = '${waveId}';
+      update public.riders set hide_from_public_results = false where id = '${riderId}';
+    `);
 
     const live = await freezeResponse(request, waveId, { token: 'official' });
     expect(live.status).toBe(200);

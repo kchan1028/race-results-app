@@ -103,6 +103,7 @@ src/client/supabase.ts=tests/e2e/staff-sign-in.spec.ts
 src/server/compare-official-wave.ts=tests/e2e/freeze-endpoint.spec.ts
 src/server/freeze-database.ts=tests/e2e/freeze-transaction.spec.ts
 src/server/prepare-wave-freeze.ts=tests/e2e/freeze-endpoint.spec.ts
+src/server/public-results.ts=tests/e2e/freeze-endpoint.spec.ts
 src/server/public-results.ts=tests/e2e/public-event-directory.spec.ts
 src/server/staff-session.ts=tests/e2e/freeze-endpoint.spec.ts
 src/shared/diff/criterium-comparison.ts=tests/e2e/criterium-comparison-smoke.spec.ts
