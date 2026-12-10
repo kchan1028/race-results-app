@@ -276,6 +276,11 @@ body {
     justify-content: center;
   }
 
+  /* Tabs fill the scroller's height, so their focus outline sits inside them, never clipped. */
+  .app-tabs a:focus-visible {
+    outline-offset: -3px;
+  }
+
   .app-account-icon {
     display: block;
   }

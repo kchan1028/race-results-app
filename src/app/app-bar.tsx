@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 import { ThemeToggle } from './theme-toggle';
 
 // The tools staff move between. Each tab owns the routes that belong to its job.
@@ -15,6 +16,13 @@ const tools = [
 
 export function AppBar() {
   const path = usePathname() ?? '/';
+  const tabs = useRef<HTMLElement>(null);
+
+  // On a narrow phone the tabs scroll; bring the current tool into view so it is never off-screen.
+  useEffect(() => {
+    tabs.current?.querySelector('a[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [path]);
+
   return (
     <header className="app-bar">
       <a className="skip-link" href="#content">Skip to content</a>
@@ -27,7 +35,7 @@ export function AppBar() {
           </svg>
           <span className="app-bar-label">Race Results</span>
         </Link>
-        <nav aria-label="Tools" className="app-tabs">
+        <nav aria-label="Tools" className="app-tabs" ref={tabs}>
           <ul>
             {tools.map((tool) => (
               <li key={tool.href}>

@@ -158,3 +158,20 @@ test('on a phone the last tab scrolls fully clear of the edge fade', async ({ pa
   });
   expect(clear).toBeGreaterThanOrEqual(0);
 });
+
+test('on a phone the current tool is in view and its focus outline is not clipped', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/admin/import');
+  const tabs = page.getByRole('navigation', { name: 'Tools' });
+  const current = tabs.getByRole('link', { name: 'Import' });
+  await expect(current).toHaveAttribute('aria-current', 'page');
+  // Fully inside the tab strip, clear of the 1.5rem edge fade.
+  await expect.poll(() => current.evaluate((link) => {
+    const strip = link.closest('nav')!.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    return tab.left >= strip.left && tab.right <= strip.right - fade;
+  })).toBe(true);
+  await current.focus();
+  await expect(current).toHaveCSS('outline-offset', '-3px');
+});
