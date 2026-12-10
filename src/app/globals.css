@@ -252,7 +252,8 @@ body {
   /* Trailing room as wide as the fade, so the last tab scrolls fully clear of it. */
   .app-tabs ul {
     gap: 0;
-    padding-right: 1.5rem;
+    width: max-content;
+    padding-right: 1.75rem;
   }
 
   .app-tabs a,
