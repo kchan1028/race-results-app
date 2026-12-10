@@ -18,10 +18,27 @@ export function AppBar() {
   const path = usePathname() ?? '/';
   const tabs = useRef<HTMLElement>(null);
 
-  // On a narrow phone the tabs scroll; bring the current tool into view so it is never off-screen.
+  // On a narrow phone the tabs scroll; centre the current tool in the strip so it is never off-screen.
+  // Only the strip scrolls, so a restored page position or a #fragment target is left alone.
   useEffect(() => {
-    tabs.current?.querySelector('a[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    const strip = tabs.current;
+    const current = strip?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!strip || !current) return;
+    const stripBox = strip.getBoundingClientRect();
+    const tabBox = current.getBoundingClientRect();
+    strip.scrollLeft += tabBox.left + tabBox.width / 2 - (stripBox.left + stripBox.width / 2);
   }, [path]);
+
+  // Keep a focused tab fully clear of the strip's edge fade (1.5rem), scrolling only the strip.
+  function keepFocusedTabClear(event: React.FocusEvent<HTMLElement>) {
+    const strip = tabs.current;
+    if (!strip || !(event.target instanceof HTMLElement)) return;
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    const stripBox = strip.getBoundingClientRect();
+    const tabBox = event.target.getBoundingClientRect();
+    if (tabBox.right > stripBox.right - fade) strip.scrollLeft += tabBox.right - (stripBox.right - fade);
+    else if (tabBox.left < stripBox.left) strip.scrollLeft -= stripBox.left - tabBox.left;
+  }
 
   return (
     <header className="app-bar">
@@ -35,7 +52,7 @@ export function AppBar() {
           </svg>
           <span className="app-bar-label">Race Results</span>
         </Link>
-        <nav aria-label="Tools" className="app-tabs" ref={tabs}>
+        <nav aria-label="Tools" className="app-tabs" ref={tabs} onFocus={keepFocusedTabClear}>
           <ul>
             {tools.map((tool) => (
               <li key={tool.href}>

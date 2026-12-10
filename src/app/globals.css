@@ -245,7 +245,8 @@ body {
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
-    /* A soft fade at the edge says the tabs continue when the row scrolls. */
+    /* A soft fade at the edge says the tabs continue when the row scrolls; the app bar keeps a
+       focused tab clear of it. */
     mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
   }
 

@@ -128,15 +128,21 @@ test('the timing console uses dark colours for the bib field and accent buttons'
 test('on a phone the app bar is one row, and the keyboard visits it in reading order', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/review');
-  const visited: { name: string; top: number }[] = [];
+  const visited: { name: string; top: number; clearOfFade: boolean }[] = [];
   for (let step = 0; step < 9; step += 1) {
     await page.keyboard.press('Tab');
     visited.push(await page.evaluate(() => {
       const element = document.activeElement as HTMLElement;
       const name = (element.getAttribute('aria-label') ?? element.textContent ?? '').trim();
-      return { name, top: Math.round(element.getBoundingClientRect().top) };
+      const box = element.getBoundingClientRect();
+      // A focused tab must sit fully inside the strip and clear of its 1.5rem edge fade.
+      const strip = element.closest('.app-tabs')?.getBoundingClientRect();
+      const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+      const clearOfFade = !strip || (box.left >= strip.left - 0.5 && box.right <= strip.right - fade + 0.5);
+      return { name, top: Math.round(box.top), clearOfFade };
     }));
   }
+  expect(visited.filter((item) => !item.clearOfFade).map((item) => item.name)).toEqual([]);
   expect(visited.map((item) => item.name)).toEqual([
     'Skip to content', 'Race Results', 'Time', 'Start', 'Review', 'Events', 'Import', 'Account', 'Dark mode',
   ]);
@@ -162,6 +168,8 @@ test('on a phone the last tab scrolls fully clear of the edge fade', async ({ pa
 test('on a phone the current tool is in view and its focus outline is not clipped', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/admin/import');
+  // Centring the tab scrolls only the strip, never the page.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   const tabs = page.getByRole('navigation', { name: 'Tools' });
   const current = tabs.getByRole('link', { name: 'Import' });
   await expect(current).toHaveAttribute('aria-current', 'page');
