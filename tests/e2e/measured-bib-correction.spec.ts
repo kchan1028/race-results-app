@@ -1,4 +1,5 @@
 // @covers src/app/time/**/review/bib-correction-form.tsx
+// @covers src/app/time/**/review/wave-review.module.css
 // @covers supabase/migrations/20261205125000_correct_measured_bib.sql
 import { expect, test } from '@playwright/test';
 
@@ -33,10 +34,37 @@ test('an official assigns a measured crossing to the right bib without changing 
   const summary = page.getByText('Correct a measured bib', { exact: true });
   // A drawn chevron replaces the browser's disclosure triangle and turns over when the section opens.
   const chevron = () => summary.evaluate((node) => getComputedStyle(node, '::after').transform);
+  const angle = (transform: string) => {
+    const values = transform.match(/matrix\(([^)]+)\)/);
+    if (!values) return null;
+    const [a, b] = values[1].split(',').map((part) => Number(part));
+    return Math.round((Math.atan2(b, a) * 180) / Math.PI);
+  };
+  await expect(summary).toHaveCSS('font-weight', '700');
   expect(await summary.evaluate((node) => getComputedStyle(node).listStyleType)).toBe('none');
+  const drawn = await summary.evaluate((node) => {
+    const style = getComputedStyle(node, '::after');
+    const fontSize = parseFloat(getComputedStyle(node).fontSize);
+    return {
+      square: style.width === style.height && Math.abs(parseFloat(style.width) - fontSize * 0.5) < 0.5,
+      borderRightWidth: style.borderRightWidth,
+      borderBottomWidth: style.borderBottomWidth,
+      borderRightStyle: style.borderRightStyle,
+      borderBottomStyle: style.borderBottomStyle,
+    };
+  });
+  expect(drawn).toEqual({
+    square: true,
+    borderRightWidth: '2px',
+    borderBottomWidth: '2px',
+    borderRightStyle: 'solid',
+    borderBottomStyle: 'solid',
+  });
   const closed = await chevron();
   await summary.click();
   expect(await chevron()).not.toBe(closed);
+  expect(angle(closed)).toBe(45);
+  expect(angle(await chevron())).toBe(-135);
   const form = page.getByRole('form', { name: 'Correct a measured bib' });
   await form.getByLabel('Measured crossing').selectOption({ label: 'Crossing 1 · Unknown rider · 2.000 s' });
   await form.getByLabel('Corrected bib').fill('101');
