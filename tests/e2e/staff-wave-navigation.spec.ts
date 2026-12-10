@@ -188,3 +188,38 @@ test('an offline phone reopens saved tools without asking the server, and refres
   await expect(tabs.getByRole('link')).toHaveText(['Time']);
   expect(requests).toBe(before);
 });
+
+test('a server outage after a refusal does not bring back the tools saved before it', async ({ page }) => {
+  await signInAs(page, 'fixture-volunteer');
+  let status = 200;
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => status === 200
+    ? route.fulfill({ json: ['start'] })
+    : route.fulfill({ status, json: { message: 'Refused or unavailable' } }));
+  await page.goto('/sign-in');
+  const tabs = page.getByRole('navigation', { name: 'Tools', exact: true });
+  await expect(tabs.getByRole('link')).toHaveText(['Start']);
+
+  status = 401;
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('race-results-staff-tools'))).toBeNull();
+
+  // A 5xx falls back to the saved copy, which the refusal must already have discarded.
+  status = 503;
+  await page.getByRole('button', { name: 'Retry loading tools' }).click();
+  await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Staff tools' })).toHaveCount(0);
+  await expect(tabs.getByRole('link')).toHaveCount(0);
+});
+
+test('tools saved for another account are not shown when the server is down', async ({ page }) => {
+  await signInAs(page, 'fixture-volunteer');
+  await page.addInitScript(() => sessionStorage.setItem('race-results-staff-tools',
+    JSON.stringify({ userId: 'fixture-other-official', tools: ['review'] })));
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) =>
+    route.fulfill({ status: 503, json: { message: 'Unavailable' } }));
+  await page.goto('/sign-in');
+  await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Staff tools' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('link')).toHaveCount(0);
+});
