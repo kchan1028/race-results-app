@@ -154,7 +154,7 @@ test('on a phone the app bar is one row, and the keyboard visits it in reading o
   }
   expect(visited.filter((item) => !item.clearOfFade).map((item) => item.name)).toEqual([]);
   expect(visited.map((item) => item.name)).toEqual([
-    'Skip to content', 'Race Results', 'Time', 'Start', 'Review', 'Events', 'Import', 'Account', 'Dark mode',
+    'Skip to content', 'Race Results', 'Time', 'Start', 'Review', 'Events', 'Import', 'Sign in', 'Dark mode',
   ]);
   // Everything after the skip link sits in the bar's single row.
   const rowTops = new Set(visited.slice(1).map((item) => item.top));

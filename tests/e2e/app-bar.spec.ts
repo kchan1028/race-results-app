@@ -1,6 +1,7 @@
 // @covers src/app/app-bar.tsx
 // @covers src/app/layout.tsx
 // @covers src/app/globals.css
+// @covers src/app/staff-tools.tsx
 import { expect, test, type Page } from '@playwright/test';
 
 const ink = 'rgb(11, 11, 12)';
@@ -47,9 +48,9 @@ test('a wave review belongs to Review, and other time routes stay on Time @smoke
   }
 });
 
-test('Account is current only on sign-in, and the mark returns home', async ({ page }) => {
+test('Sign in is current only on sign-in, and the mark returns home', async ({ page }) => {
   await page.goto('/start');
-  const account = page.getByRole('banner').getByRole('link', { name: 'Account' });
+  const account = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
   await expect(account).not.toHaveAttribute('aria-current', 'page');
   await account.click();
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -60,6 +61,27 @@ test('Account is current only on sign-in, and the mark returns home', async ({ p
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Race Results App' })).toBeVisible();
   await expect(account).not.toHaveAttribute('aria-current', 'page');
+});
+
+test('after sign-in the bar names the account instead of Sign in @smoke', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'fixture-official', aud: 'authenticated', email: 'official@example.test' },
+  })));
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['review'] }));
+  await page.goto('/review');
+  const banner = page.getByRole('banner');
+  const account = banner.getByRole('link', { name: 'official@example.test' });
+  await expect(account).toBeVisible();
+  await expect(account).toHaveAttribute('href', '/sign-in');
+  await expect(banner.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+
+  // On a phone the address is hidden behind the drawn person but stays the link's name.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(account).toBeVisible();
+  await expect(account.locator('.app-account-icon')).toBeVisible();
 });
 
 test('the skip link moves focus to the page content', async ({ page }) => {

@@ -193,10 +193,10 @@ test('a code request that finishes after another tab signs in keeps the signed-i
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 
-test('the homepage opens staff sign-in through Account @smoke', async ({ page }) => {
+test('the homepage opens staff sign-in through the Sign in link @smoke', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('main').locator('a[href="/sign-in"]')).toHaveCount(0);
-  await page.getByRole('banner').getByRole('link', { name: 'Account' }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
   await expect(page).toHaveTitle('Staff sign-in · Race Results App');
   await expect(page.getByRole('heading', { level: 1, name: 'Staff sign-in' })).toBeVisible();
   await expect(page.getByText('For starters, timers and officials. We email you a 6‑digit code. There is no password.')).toBeVisible();
