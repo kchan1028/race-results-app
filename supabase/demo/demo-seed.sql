@@ -184,7 +184,7 @@ on conflict do nothing;
 -- The weekend has been raced: each Hills and Streets wave has a timing device, a gun time and an
 -- accepted finish crossing for each finisher, so Wave review shows a finish order. About one rider
 -- in twelve has no crossing (a DNF to rule on). Twilight stays untimed for a live timing demo.
--- Only the seed's own waves and riders are timed, so a rerun never times a wave or rider added by hand.
+-- Only the seed's own waves and entries are timed, so a rerun never times a wave or rider added by hand.
 -- A wave keeps the device it already has (scripts/local-staff.sh may have added one first).
 insert into public.race_devices (race_id, device_id, role, active_from_ms)
 select wave.id, md5('demo:device:' || wave.id)::uuid, 'primary', 0
@@ -216,7 +216,12 @@ from (
     join public.race_starts as start on start.race_id = wave.id and start.version = 1
     join public.race_devices as device on device.race_id = wave.id and device.role = 'primary'
     where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
-      and entry.rider_id in (select rider_id from demo_riders)
+      -- Only the seed's own entries (each rider in their category's wave), and only in a wave with no
+      -- crossings yet, so a finish someone recorded by hand never gets a synthetic duplicate.
+      and exists (select from demo_riders as rider join demo_waves as seeded using (category)
+        where rider.rider_id = entry.rider_id and seeded.event_key <> 'twilight'
+          and entry.category_id = md5('demo:category:' || seeded.event_key || ':' || seeded.category)::uuid)
+      and not exists (select from public.crossings as recorded where recorded.race_id = wave.id)
       and ('x' || substr(md5('demo:dnf:' || entry.race_id || ':' || entry.rider_id), 1, 4))::bit(16)::int % 12 <> 0
   ) as finisher
 ) as timed
