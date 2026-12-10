@@ -53,6 +53,17 @@ A row includes `bib` and `status`. Where available, send `place`, `laps_down`, `
 
 With Docker and Supabase CLI 2.120.0, run `scripts/test-race-schema.sh --types > /tmp/race-database.ts` to generate TypeScript from the current migration set. The command creates a disposable Postgres database on a randomly assigned loopback port and removes it when the command exits. It reads no hosted credentials.
 
+## Run the whole app locally
+
+The app can run end to end on one machine against a local Supabase stack, with real Supabase sign-in, the migrations and the [synthetic seed](../../supabase/seed.sql). Nothing is deployed. You need Docker and the Supabase CLI.
+
+1. Run `scripts/local-stack-start.sh`. On a Linux host it needs Docker Engine 28.0 or later (older engines let hosts on the same network reach ports published to 127.0.0.1); Docker Desktop on macOS is not affected. The loopback-only check covers Docker Desktop on macOS and standard Linux setups; it does not cover a Linux host whose Docker daemon has direct routing enabled, where peers with a route to the bridge network can reach container addresses directly. It runs `supabase start` on a Docker network that publishes every port on 127.0.0.1 only; plain `supabase start` publishes them on all network interfaces, where anyone on the same network could read sign-in codes. The first start downloads the Supabase images. This project uses ports 55420 to 55429, so it can run beside another project's local stack on the default ports. The stack applies every migration and loads the seed.
+2. Run `scripts/local-staff.sh you@example.test` with any email. Self sign-up is off on the local stack, as staff sign-in expects, so this script is how accounts are made. It creates that sign-in account and makes it timer, official, organizer and starter on every local event, and organizer of every organization. It also registers a timing device on each wave and binds it to that account. A wave has one active timing device with one timer, so a second account gets the other roles but not the timing of waves the first account already times; the script lists those waves. It refuses to run against anything but a local stack, and running it again changes nothing.
+3. Copy the three lines it prints into an untracked `.env.local`, then run `npm run build && npm start -- -H 127.0.0.1`, which serves the app on this machine only at `http://127.0.0.1:3000`.
+4. Sign in at `/sign-in` with that email. The 6-digit code arrives in the local inbox the script prints (Mailpit, `http://127.0.0.1:55424`), not in a real mailbox.
+
+From there the timing console, Start a wave, Review a wave, rider import and event setup all use the local database. `supabase stop` stops the stack and keeps its data; `supabase db reset` starts again from the migrations and seed. The sign-in email template is in [supabase/templates/magic-link.html](../../supabase/templates/magic-link.html); a hosted project needs the same template (see [Configuration](#configuration)).
+
 ## Common problems
 
 See [troubleshooting.md](troubleshooting.md).

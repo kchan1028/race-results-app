@@ -14,6 +14,7 @@ Status: Implemented (adopted 2026-11-30). How changes to Race Results App are te
 | Timing sync unit tests | `node --test tests/unit/timing-sync.test.mjs` |
 | Full test suite | `npm test` |
 | Full check (predeployment) | `npm run check` |
+| Whole app on a local Supabase stack (manual) | `scripts/local-stack-start.sh`, `scripts/local-staff.sh <email>`, then `npm run build && npm start -- -H 127.0.0.1` ([steps](../runbooks/local-setup.md#run-the-whole-app-locally)) |
 | Browser tests for one file | `npx playwright test tests/e2e/<file>.spec.ts` |
 | Full browser suite (predeployment) | `npx playwright test` |
 | Relative links and heading anchors in tracked Markdown | `node scripts/check-doc-links.mjs` |
