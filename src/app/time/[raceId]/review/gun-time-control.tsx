@@ -100,7 +100,10 @@ export function GunTimeControl({ raceId, gunTimeMs, context, frozen, onChanged }
     <section aria-labelledby="gun-time-heading">
       <h2 id="gun-time-heading">Gun time</h2>
       {savedTime && (
-        <p>Saved <time className="numeric" dateTime={new Date(gunTimeMs!).toISOString()}>{savedTime.replace('T', ' ')}</time>
+        // The saved start sets every wave time on this page, so its time of day reads as a large figure.
+        <p className={styles.gunSaved}>Saved <time className="numeric" dateTime={new Date(gunTimeMs!).toISOString()}>
+          {savedTime.slice(0, 10)} <strong>{savedTime.slice(11)}</strong>
+        </time>
           {context.source && ` · ${sourceLabels[context.source]}`}
         </p>
       )}
