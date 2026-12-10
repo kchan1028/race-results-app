@@ -239,13 +239,14 @@ test('the demo weekend matches the loader and the database check @smoke', () => 
   expect(seed.toLowerCase()).not.toContain('delete from');
   expect(seed.toLowerCase()).not.toMatch(/\bupdate public\./);
 
-  const entriesInsert = insertBody(seed, 'public.entries');
-  expect(entriesInsert).toContain("wave.event_key = 'hills'");
-  expect(entriesInsert).toContain("wave.event_key = 'streets'");
-  expect(entriesInsert).not.toContain('twilight');
+  const startList = seed.slice(seed.indexOf('create temp table demo_entries'), seed.indexOf('insert into public.entries'));
+  expect(insertBody(seed, 'public.entries')).toContain('from demo_entries');
+  expect(startList).toContain("wave.event_key = 'hills'");
+  expect(startList).toContain("wave.event_key = 'streets'");
+  expect(startList).not.toContain('twilight');
   const crossingsInsert = insertBody(seed, 'public.crossings');
   expect(crossingsInsert).toContain("from demo_waves where event_key <> 'twilight'");
-  expect(crossingsInsert).toContain('where rider.rider_id = entry.rider_id');
+  expect(crossingsInsert).toContain('from demo_entries as seeded');
   expect(crossingsInsert).toContain('not exists (select from public.crossings as recorded where recorded.race_id = wave.id)');
 });
 

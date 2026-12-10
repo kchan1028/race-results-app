@@ -169,16 +169,20 @@ from demo_riders
 on conflict (id) do nothing;
 
 -- Bibs are the wave number times 100 plus the rider's place on the wave's start list.
-insert into public.entries (event_id, race_id, category_id, rider_id, bib, team)
-select md5('demo:event:' || wave.event_key)::uuid, md5('demo:wave:' || wave.event_key || ':' || wave.wave_no)::uuid,
-  md5('demo:category:' || wave.event_key || ':' || wave.category)::uuid, rider.rider_id,
-  wave.wave_no * 100 + row_number() over (partition by wave.event_key, wave.wave_no order by pool.sort_order, rider.position),
+-- demo_entries is the seed's exact start list; the timing below uses it too.
+create temp table demo_entries as
+select md5('demo:event:' || wave.event_key)::uuid as event_id, md5('demo:wave:' || wave.event_key || ':' || wave.wave_no)::uuid as race_id,
+  md5('demo:category:' || wave.event_key || ':' || wave.category)::uuid as category_id, rider.rider_id,
+  wave.wave_no * 100 + row_number() over (partition by wave.event_key, wave.wave_no order by pool.sort_order, rider.position) as bib,
   rider.team
 from demo_waves as wave
 join demo_pools as pool using (category)
 join demo_riders as rider using (category)
 where (wave.event_key = 'hills' and rider.position <= wave.field_size)
-   or (wave.event_key = 'streets' and rider.position > pool.pool_size - wave.field_size)
+   or (wave.event_key = 'streets' and rider.position > pool.pool_size - wave.field_size);
+
+insert into public.entries (event_id, race_id, category_id, rider_id, bib, team)
+select event_id, race_id, category_id, rider_id, bib, team from demo_entries
 on conflict do nothing;
 
 -- The weekend has been raced: each Hills and Streets wave has a timing device, a gun time and an
@@ -216,15 +220,15 @@ from (
     join public.race_starts as start on start.race_id = wave.id and start.version = 1
     join public.race_devices as device on device.race_id = wave.id and device.role = 'primary'
     where wave.id in (select md5('demo:wave:' || event_key || ':' || wave_no)::uuid from demo_waves where event_key <> 'twilight')
-      -- Only the seed's own entries (each rider in their category's wave), and only in a wave with no
+      -- Only the seed's own entries, exactly as seeded, and only in a wave with no
       -- crossings yet, so a finish someone recorded by hand never gets a synthetic duplicate.
-      and exists (select from demo_riders as rider join demo_waves as seeded using (category)
-        where rider.rider_id = entry.rider_id and seeded.event_key <> 'twilight'
-          and entry.category_id = md5('demo:category:' || seeded.event_key || ':' || seeded.category)::uuid)
+      and exists (select from demo_entries as seeded
+        where (seeded.race_id, seeded.rider_id, seeded.category_id, seeded.bib)
+          = (entry.race_id, entry.rider_id, entry.category_id, entry.bib))
       and not exists (select from public.crossings as recorded where recorded.race_id = wave.id)
       and ('x' || substr(md5('demo:dnf:' || entry.race_id || ':' || entry.rider_id), 1, 4))::bit(16)::int % 12 <> 0
   ) as finisher
 ) as timed
 on conflict do nothing;
 
-drop table demo_events, demo_waves, demo_categories, demo_pools, demo_riders;
+drop table demo_events, demo_waves, demo_categories, demo_pools, demo_riders, demo_entries;
