@@ -248,9 +248,10 @@ test('a right-click, a release outside the control, or a blur does not end the w
   await end.focus();
   await page.keyboard.down('Enter');
   await expect(end).toHaveAttribute('data-holding', 'true');
-  await page.keyboard.press('Tab');
+  // The end control comes after the capture area, so moving back lands on its last enabled control.
+  await page.keyboard.press('Shift+Tab');
   await page.keyboard.up('Enter');
-  await expect(end).not.toBeFocused();
+  await expect(page.getByRole('button', { name: 'Unknown rider' })).toBeFocused();
   await expectHoldDidNotEnd(page, end);
   expect(writes).toHaveLength(0);
 });
@@ -324,5 +325,10 @@ test('ending the wave sits below the capture area with an ink outline', async ({
   if (!recordBox || !endBox) throw new Error('Record bib or End wave has no box');
   expect(endBox.y).toBeGreaterThan(recordBox.y + recordBox.height);
   // The end control is drawn with an ink outline, not a filled button that competes with Record bib.
-  expect(await end.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe('2px');
+  const look = await end.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { border: style.borderTopWidth, fill: style.backgroundColor, ink: style.borderTopColor };
+  });
+  expect(look.border).toBe('2px');
+  expect(look.fill).not.toBe(look.ink);
 });
