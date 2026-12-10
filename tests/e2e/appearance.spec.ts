@@ -1,0 +1,120 @@
+// @covers src/app/layout.tsx
+// @covers src/app/globals.css
+// @covers src/app/theme-*.ts*
+// @covers src/app/time/**/*.module.css
+import { expect, test, type Page } from '@playwright/test';
+
+const darkBackground = 'rgb(16, 25, 22)';
+const darkSurface = 'rgb(27, 39, 34)';
+const darkAccent = 'rgb(136, 219, 190)';
+const darkOnAccent = 'rgb(18, 35, 28)';
+
+async function saveDarkPreference(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('race-results-theme', 'dark'));
+}
+
+test('the night theme is opt-in and follows staff across pages and reloads', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const toggle = page.getByRole('button', { name: 'Dark mode' });
+  const root = page.locator('html');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+
+  await page.keyboard.press('Tab');
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveCSS('outline-width', '3px');
+  await page.keyboard.press('Space');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/admin/events/new');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await expect(page.getByRole('heading', { name: 'Create an event' })).toBeVisible();
+  expect(await root.evaluate((element) => element.scrollWidth)).toBe(320);
+
+  await toggle.click();
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+});
+
+test('the theme toggle does not create a page header or banner landmark', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Dark mode' })).toBeVisible();
+  await expect(page.locator('header')).toHaveCount(0);
+  await expect(page.getByRole('banner')).toHaveCount(0);
+});
+
+test('dark mode works for the current page when local storage is blocked', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Storage is blocked', 'SecurityError'); },
+    });
+  });
+  await page.goto('/');
+  const toggle = page.getByRole('button', { name: 'Dark mode' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+});
+
+test('a saved dark preference is applied before the app scripts run @smoke', async ({ page }) => {
+  await saveDarkPreference(page);
+  // Block the app bundles so only the inline restore script in the page head can set the theme.
+  await page.route('**/_next/static/**/*.js', (route) => route.abort());
+  await page.goto('/');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await expect(page.locator('html')).toHaveCSS('background-color', darkBackground);
+});
+
+test('turning dark mode on saves it under the theme key and repaints the page', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).not.toHaveCSS('background-color', darkBackground);
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  await expect(page.locator('html')).toHaveCSS('background-color', darkBackground);
+  expect(await page.evaluate(() => localStorage.getItem('race-results-theme'))).toBe('dark');
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('race-results-theme'))).toBe('light');
+});
+
+test('the timing console uses dark colours for the bib field and accent buttons', async ({ page }) => {
+  await saveDarkPreference(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({
+      access_token: 'fixture-access-token',
+      refresh_token: 'fixture-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated' },
+    }));
+  });
+  await page.route('**/rest/v1/rpc/list_my_timing_assignments', (route) => route.fulfill({ json: [{
+    race_id: 'fixture-wave',
+    device_id: 'fixture-device',
+    event_name: 'Fixture Criterium',
+    wave_name: 'Junior wave',
+    active_from_ms: 0,
+    role: 'primary',
+  }] }));
+  await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: Date.now() }));
+  await page.route('**/rest/v1/crossings?*', (route) => route.abort('connectionreset'));
+
+  await page.goto('/time');
+  await page.getByRole('link', { name: 'Fixture Criterium · Junior wave' }).click();
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const bib = capture.getByRole('textbox', { name: 'Bib number' });
+  await expect(bib).toHaveCSS('background-color', darkSurface);
+  // The theme toggle must not add a second header above the pinned wave status.
+  const headers = page.locator('header');
+  await expect(headers).toHaveCount(1);
+  await expect(headers.getByRole('heading', { name: 'Junior wave' })).toBeVisible();
+  await expect(headers.getByRole('button', { name: 'Dark mode' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Unknown rider' }).click();
+  const sprint = page.getByRole('button', { name: /as unresolved sprint$/ }).first();
+  await expect(sprint).toHaveCSS('background-color', darkAccent);
+  await expect(sprint).toHaveCSS('color', darkOnAccent);
+});

@@ -4,6 +4,7 @@ A one-page summary of what exists and what is planned. It summarizes [product.md
 
 | Feature | What it does | Status | Requirement |
 |---|---|---|---|
+| Appearance | Staff can switch to dark mode from any screen. Light mode is the default. The browser remembers the choice. | Implemented | [product.md](product.md#quality-requirements) |
 | Events and start lists | Club promoters can create an event, enter fields by hand or load a field CSV, and continue to rider import. Assigned organizers can also import riders into seeded events. Printable start lists are planned for Phase 1.5. | In progress | [product.md](product.md#events-p0) |
 | Staff sign-in | Staff sign in with an emailed 6-digit code and can open the starter, timing, phone id, review, or replacement approval tools. The review index lists waves for the official’s assigned events. | Implemented | [product.md](product.md#roles-p0) |
 | Starter phone | Assigned starters open Start a wave after signing in, select a wave, and tap Record gun time. | Implemented | [product.md](product.md#timing-console-p0) |

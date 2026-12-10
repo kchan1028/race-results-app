@@ -62,7 +62,7 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 
 ### Visual
 
-- High-contrast light theme by default (sunlight). Dark theme option for night races.
+- Light mode is the default for outdoor use. The **Dark mode** toggle at the top of each screen lets staff choose the night theme, and the browser remembers the choice.
 - Keypad tap targets 56px minimum; no thin or light-grey text anywhere on this screen.
 - Tabular numerals for all times and bibs.
 
@@ -72,7 +72,7 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 - [ ] 10 Mark presses in 3 s all record with distinct timestamps; none lost.
 - [ ] Airplane mode for 30 min, 50 crossings recorded, reconnect: all 50 sync once, no duplicates.
 - [ ] No modal, spinner or blocking network call is reachable from the keypad flow.
-- [ ] Passes WCAG AA contrast in the light theme.
+- [ ] Passes WCAG AA contrast in both themes.
 
 ## Lap counter (crits)
 

@@ -19,7 +19,6 @@
   min-inline-size: 0;
   inline-size: 100%;
   font-size: 3rem;
-  background: #fff;
 }
 
 .unknowns li + li {
@@ -38,13 +37,13 @@
 .actions button {
   padding: 0.5rem 1rem;
   background: var(--color-accent, #0b5d4b);
-  color: #fff;
+  color: var(--color-on-accent);
   font: inherit;
   font-weight: 600;
 }
 
 .actions button:disabled {
-  background: #e5e9e5;
+  background: var(--color-disabled);
   color: var(--color-muted, #46544f);
 }
 

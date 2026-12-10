@@ -10,6 +10,10 @@
   --color-accent-strong: #084a3c;
   --color-on-accent: #ffffff;
   --color-error: #a4161a;
+  --color-error-wash: #fdecec;
+  --color-selection: #cfe5dd;
+  --color-disabled: #e5e9e5;
+  --color-hold-track: #d8dfdb;
   --color-focus: #1d4ed8;
   --color-rule: #d5dbd8;
   --color-done-wash: #e3f1ec;
@@ -41,13 +45,48 @@
   caret-color: var(--color-accent);
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #101916;
+  --color-surface: #1b2722;
+  --color-text: #edf6f0;
+  --color-muted: #b6c8bf;
+  --color-border: #798e84;
+  --color-accent: #88dbbe;
+  --color-accent-strong: #a6e9d1;
+  --color-on-accent: #12231c;
+  --color-error: #ffb1ad;
+  --color-error-wash: #402526;
+  --color-selection: #2b5947;
+  --color-disabled: #283630;
+  --color-hold-track: #50665b;
+  --color-focus: #9fc1ff;
+  --color-rule: #35483f;
+  --color-done-wash: #203d31;
+  --color-attention: #f6cf83;
+  --color-attention-wash: #3d301d;
+  --color-check-wash: #27362f;
+}
+
 ::selection {
-  background: #cfe5dd;
+  background: var(--color-selection);
   color: var(--color-text);
 }
 
 body {
   margin: 0;
+}
+
+.theme-bar {
+  display: flex;
+  justify-content: flex-end;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: var(--space-2) var(--space-4) 0;
+}
+
+.theme-bar button[aria-pressed='true'] {
+  background: var(--color-done-wash);
 }
 
 main {
@@ -335,7 +374,7 @@ td {
 
 /* Problem rows say "Fix" in words; the tint only supports it. */
 tr.flagged {
-  background: #fdecec;
+  background: var(--color-error-wash);
 }
 
 tr.flagged td:last-child {

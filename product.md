@@ -144,7 +144,7 @@ Store raw crossings, never stored places ([ADR 0002](docs/decisions/0002-results
 | Data integrity | Crossings are append-only; nothing is hard-deleted after an event goes Provisional |
 | Security | Role-based access (owner, organizer, starter, timer, official, public); timers sign in, the public does not |
 | Privacy | Public pages show only name, team and category; licence numbers and birth years stay private; a rider can ask to be hidden |
-| Accessibility | WCAG 2.2 AA on every screen ([ACCESSIBILITY.md](ACCESSIBILITY.md)); the timing console is readable in direct sun (high contrast, large tap targets) |
+| Accessibility | WCAG 2.2 AA on every screen ([ACCESSIBILITY.md](ACCESSIBILITY.md)); the timing console uses high-contrast light mode by default, with large tap targets for outdoor use. Staff can switch to dark mode for night races |
 | Retention | Results archived permanently with stable URLs |
 
 The spec asked for WCAG 2.1 AA; this brief keeps the repository's 2.2 AA target, which includes 2.1 AA.
