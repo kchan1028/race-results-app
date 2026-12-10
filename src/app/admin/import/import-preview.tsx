@@ -108,7 +108,7 @@ export function ImportPreview() {
                   return (
                     <tr key={entry.row} className={flagged ? 'flagged' : undefined}>
                       <td className="numeric-cell">{entry.row}</td>
-                      <td className="numeric-cell">{entry.bib ?? '—'}</td>
+                      <td className="numeric-cell">{entry.bib == null ? '—' : <span className="bib">{entry.bib}</span>}</td>
                       <td>{entry.name || '—'}</td>
                       <td>{entry.team ?? '—'}</td>
                       <td>{entry.category || '—'}</td>

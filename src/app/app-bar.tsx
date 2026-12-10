@@ -22,7 +22,7 @@ export function AppBar() {
     || (access.state === 'ready' && access.tools.includes(tool)));
   const tabs = useRef<HTMLElement>(null);
 
-  // On a narrow phone the tabs scroll inside their strip, which fades at its right edge (1.5rem).
+  // On a narrow phone the tabs scroll inside their strip, which fades at its right edge (1.5rem), and at its left edge once scrolled.
   // One rule places the strip: a tab with keyboard focus is kept fully clear of the fade; otherwise
   // the current tool is centred. It runs on each page, whenever the strip changes size (a rotated
   // phone, a narrowed window) and when focus moves. Only the strip scrolls, so a restored page
@@ -30,10 +30,17 @@ export function AppBar() {
   useEffect(() => {
     const strip = tabs.current;
     if (!strip) return;
-    const resized = new ResizeObserver(() => placeTabs(strip));
+    // Once the strip has scrolled, its left edge fades too, so a tab cut by the edge reads as continuing.
+    const markScrolled = () => strip.toggleAttribute('data-scrolled', strip.scrollLeft > 0);
+    const resized = new ResizeObserver(() => { placeTabs(strip); markScrolled(); });
     placeTabs(strip);
+    markScrolled();
     resized.observe(strip);
-    return () => resized.disconnect();
+    strip.addEventListener('scroll', markScrolled, { passive: true });
+    return () => {
+      resized.disconnect();
+      strip.removeEventListener('scroll', markScrolled);
+    };
   }, [path, visibleTools.length]);
 
   return (
@@ -91,6 +98,10 @@ function revealKeyboardFocus(strip: HTMLElement, target: Element | null) {
   const stripBox = strip.getBoundingClientRect();
   const tabBox = target.getBoundingClientRect();
   if (tabBox.right > stripBox.right - fade) strip.scrollLeft += tabBox.right - (stripBox.right - fade);
-  else if (tabBox.left < stripBox.left) strip.scrollLeft -= stripBox.left - tabBox.left;
+  else {
+    // A scrolled strip fades at its left edge as well, so a tab is kept clear of that fade too.
+    const left = stripBox.left + (strip.scrollLeft > 0 ? fade : 0);
+    if (tabBox.left < left) strip.scrollLeft -= left - tabBox.left;
+  }
   return true;
 }

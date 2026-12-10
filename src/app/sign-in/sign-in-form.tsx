@@ -154,6 +154,7 @@ export function SignInForm() {
       {step.name === 'signed-in' && (
         <div className="stack">
           <p className="status">Signed in as <strong>{step.email}</strong></p>
+          <h2>Race-day tools</h2>
           {access.state === 'loading' && <p>Loading your staff tools…</p>}
           {access.state === 'failed' && (
             <div>

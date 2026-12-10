@@ -125,6 +125,8 @@ test('signed-in destinations are ruled links with a chevron and no underline @sm
   await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: Date.now() }));
 
   await page.goto('/sign-in');
+  // The signed-in page is the staff hub, so its tools carry a heading of their own.
+  await expect(page.getByRole('heading', { name: 'Race-day tools', level: 2 })).toBeVisible();
   const tools = page.getByRole('navigation', { name: 'Staff tools' });
   await expect(tools).toHaveClass(/link-rows/);
   await expect(tools).toHaveCSS('max-width', '640px');

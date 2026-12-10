@@ -1,6 +1,17 @@
 // @covers src/app/start/**
 // @covers supabase/migrations/20261205122000_starter_phone_capture.sql
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function sharedRadius(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.borderRadius = getComputedStyle(document.documentElement).getPropertyValue('--radius');
+    document.body.append(probe);
+    const radius = getComputedStyle(probe).borderTopLeftRadius;
+    probe.remove();
+    return radius;
+  });
+}
 
 test('a starter’s tap uses the calibrated clock and retries the same timestamp @smoke', async ({ page }) => {
   const now = Date.UTC(2030, 3, 7, 17);
@@ -28,6 +39,10 @@ test('a starter’s tap uses the calibrated clock and retries the same timestamp
   await page.goto('/start');
   const select = page.getByLabel('Wave');
   const record = page.getByRole('button', { name: 'Record gun time' });
+  // The wave field uses the shared corner radius, not a separate 0.5rem.
+  const radius = await sharedRadius(page);
+  await expect(select).toHaveCSS('border-top-left-radius', radius);
+  await expect(select).toHaveCSS('border-bottom-right-radius', radius);
   await expect(record).toBeDisabled();
   await select.selectOption('wave-b');
   await expect(record).toBeDisabled();
