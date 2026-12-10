@@ -43,7 +43,9 @@ The requirements below describe the broader product. Phase 1.5 adds time trials,
 1. An event has a name, date, venue, discipline, timezone and promoter.
 2. An event has races (start waves), each with a scheduled start, laps or distance, and the categories riding in it. Several categories can share one wave.
 3. Event states: Draft, Published, Live, Provisional, Official, Archived. The state drives public visibility and locking.
-4. A public event index by year, and a series index.
+4. A public event index searchable by event name, city or club, with year and discipline filters. A series index is also planned.
+5. Phase 1.5 events default to Public when created. An event owner or authorized event admin can set an event to Private. This setting controls the event and all its results. Private events are absent from public search and their public links return the same response as unknown links. Staff can still open them through the authenticated tools.
+6. Event and result status control what public visitors can see. Draft data stays in staff tools. Eligible Provisional and Official results display their status. Phase 1 shadow events and existing private events retain their private visibility.
 
 For Phase 1, a field is a start wave and its categories. A promoter can enter fields by hand or load them from a field CSV before saving the event. The event, fields, and creator’s event organizer assignment save together. The creator can then import a BikeReg rider CSV into those categories.
 
@@ -83,7 +85,7 @@ For Phase 1, a field is a start wave and its categories. A promoter can enter fi
 
 ### Roles (P0)
 
-Owners, organizers, starters, timers and officials sign in. Starters can record the first gun time for waves in their assigned event. Everyone else reads public pages without signing in.
+Owners, organizers, starters, timers and officials sign in. The Account page and app bar show tools for the signed-in account’s assignments. Starters can record the first gun time for waves in their assigned event. Everyone else reads public pages without signing in.
 
 Rider records belong to the organization that imported them, so one club's import can't create or change another club's riders. Linking a rider's history across clubs would need an explicit step (project owner decision, 2026-12-05).
 

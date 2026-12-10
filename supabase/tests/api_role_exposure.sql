@@ -76,10 +76,12 @@ begin
       'correct_measured_bib(uuid,uuid,integer,integer,uuid,text)',
       'create_organized_event(uuid,uuid,text,date,text,text,text,jsonb)',
       'import_event_entries(uuid,jsonb)',
+      'list_my_event_publication()',
       'list_my_event_setup_organizations()',
       'list_my_import_events()',
       'list_my_open_device_handoffs()',
       'list_my_review_waves()',
+      'list_my_staff_tools()',
       'list_my_starter_waves()',
       'list_my_timing_assignments()',
       'list_wave_entry_rulings(uuid)',
@@ -89,6 +91,8 @@ begin
       'record_race_start(uuid,integer,bigint,text)',
       'record_unmeasured_place(uuid,uuid,integer,uuid,integer,text)',
       'remove_official_crossing(uuid,uuid,integer,uuid,text)',
+      'set_event_publication(uuid,boolean,boolean)',
+      'set_wave_publication(uuid,integer)',
       'timing_server_epoch_ms()');
   if unexpected is not null then
     raise exception 'Signed-in staff can execute functions not reviewed here: %', unexpected;

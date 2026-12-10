@@ -252,6 +252,10 @@ body {
     mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
   }
 
+  .app-tabs[data-scrolled] {
+    mask-image: linear-gradient(to right, transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+  }
+
   /* Trailing room as wide as the fade, so the last tab scrolls fully clear of it. */
   .app-tabs ul {
     gap: 0;

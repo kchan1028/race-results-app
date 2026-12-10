@@ -3,22 +3,26 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { useStaffTools } from './staff-tools';
 import { ThemeToggle } from './theme-toggle';
 
 // The tools staff move between. Each tab owns the routes that belong to its job.
 const tools = [
-  { href: '/time', label: 'Time', owns: (path: string) => path.startsWith('/time') && !path.endsWith('/review') },
-  { href: '/start', label: 'Start', owns: (path: string) => path.startsWith('/start') },
-  { href: '/review', label: 'Review', owns: (path: string) => path.startsWith('/review') || path.endsWith('/review') },
-  { href: '/admin/events/new', label: 'Events', owns: (path: string) => path.startsWith('/admin/events') },
-  { href: '/admin/import', label: 'Import', owns: (path: string) => path.startsWith('/admin/import') },
+  { tool: 'time', href: '/time', label: 'Time', owns: (path: string) => path.startsWith('/time') && !path.endsWith('/review') },
+  { tool: 'start', href: '/start', label: 'Start', owns: (path: string) => path.startsWith('/start') },
+  { tool: 'review', href: '/review', label: 'Review', owns: (path: string) => path.startsWith('/review') || path.endsWith('/review') },
+  { tool: 'events', href: '/admin/events/new', label: 'Events', owns: (path: string) => path.startsWith('/admin/events') },
+  { tool: 'import', href: '/admin/import', label: 'Import', owns: (path: string) => path.startsWith('/admin/import') },
 ];
 
 export function AppBar() {
   const path = usePathname() ?? '/';
+  const access = useStaffTools();
+  const visibleTools = tools.filter(({ tool }) => access.state === 'signed-out'
+    || (access.state === 'ready' && access.tools.includes(tool)));
   const tabs = useRef<HTMLElement>(null);
 
-  // On a narrow phone the tabs scroll inside their strip, which fades at its right edge (1.5rem).
+  // On a narrow phone the tabs scroll inside their strip, which fades at its right edge (1.5rem), and at its left edge once scrolled.
   // One rule places the strip: a tab with keyboard focus is kept fully clear of the fade; otherwise
   // the current tool is centred. It runs on each page, whenever the strip changes size (a rotated
   // phone, a narrowed window) and when focus moves. Only the strip scrolls, so a restored page
@@ -26,11 +30,18 @@ export function AppBar() {
   useEffect(() => {
     const strip = tabs.current;
     if (!strip) return;
-    const resized = new ResizeObserver(() => placeTabs(strip));
+    // Once the strip has scrolled, its left edge fades too, so a tab cut by the edge reads as continuing.
+    const markScrolled = () => strip.toggleAttribute('data-scrolled', strip.scrollLeft > 0);
+    const resized = new ResizeObserver(() => { placeTabs(strip); markScrolled(); });
     placeTabs(strip);
+    markScrolled();
     resized.observe(strip);
-    return () => resized.disconnect();
-  }, [path]);
+    strip.addEventListener('scroll', markScrolled, { passive: true });
+    return () => {
+      resized.disconnect();
+      strip.removeEventListener('scroll', markScrolled);
+    };
+  }, [path, visibleTools.length]);
 
   return (
     <header className="app-bar">
@@ -46,7 +57,7 @@ export function AppBar() {
         </Link>
         <nav aria-label="Tools" className="app-tabs" ref={tabs} onFocus={(event) => tabs.current && revealKeyboardFocus(tabs.current, event.target)}>
           <ul>
-            {tools.map((tool) => (
+            {visibleTools.map((tool) => (
               <li key={tool.href}>
                 <Link href={tool.href} aria-current={tool.owns(path) ? 'page' : undefined}>{tool.label}</Link>
               </li>
@@ -87,6 +98,10 @@ function revealKeyboardFocus(strip: HTMLElement, target: Element | null) {
   const stripBox = strip.getBoundingClientRect();
   const tabBox = target.getBoundingClientRect();
   if (tabBox.right > stripBox.right - fade) strip.scrollLeft += tabBox.right - (stripBox.right - fade);
-  else if (tabBox.left < stripBox.left) strip.scrollLeft -= stripBox.left - tabBox.left;
+  else {
+    // A scrolled strip fades at its left edge as well, so a tab is kept clear of that fade too.
+    const left = stripBox.left + (strip.scrollLeft > 0 ? fade : 0);
+    if (tabBox.left < left) strip.scrollLeft -= left - tabBox.left;
+  }
   return true;
 }

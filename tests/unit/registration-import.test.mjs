@@ -94,3 +94,13 @@ test('birth dates count only as real dates and are never repeated in messages', 
   assert.deepEqual(entries.map(({ birthYear }) => birthYear), [null, null, null, null, null, null, 1990, 1990]);
   assert.equal(problems.some(({ message }) => values.some((value) => message.includes(value))), false);
 });
+
+test('the demo import file previews cleanly and keeps no contact details', () => {
+  const demo = readFileSync(new URL('../../supabase/demo/twilight-import.csv', import.meta.url), 'utf8');
+  const { entries, problems } = previewRegistrations(demo);
+  assert.deepEqual(problems, []);
+  assert.equal(entries.length, 46);
+  assert.deepEqual([...new Set(entries.map((entry) => entry.category))].sort(), ['Cat 3', 'Cat 4', 'Pro/1/2', 'Women Open']);
+  assert.ok(entries.every((entry) => /^D9\d{5}$/.test(entry.licence) && entry.bib !== null));
+  assert.ok(!JSON.stringify(entries).includes('@'));
+});

@@ -36,6 +36,8 @@ async function openAssignedWave(page: Page, options?: { acknowledgeWrites?: bool
   if (options?.waitUntilReady !== false) {
     await expect(page.getByText('0 waiting to sync')).toBeVisible();
     await expect(end).toBeEnabled();
+    // Ending the wave sits below the capture area, so a timer scrolls to it as these tests do.
+    await end.scrollIntoViewIfNeeded();
   }
   return { writes, end };
 }
@@ -246,9 +248,10 @@ test('a right-click, a release outside the control, or a blur does not end the w
   await end.focus();
   await page.keyboard.down('Enter');
   await expect(end).toHaveAttribute('data-holding', 'true');
-  await page.keyboard.press('Tab');
+  // The end control comes after the capture area, so moving back lands on its last enabled control.
+  await page.keyboard.press('Shift+Tab');
   await page.keyboard.up('Enter');
-  await expect(page.getByLabel('Bib number')).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Unknown rider' })).toBeFocused();
   await expectHoldDidNotEnd(page, end);
   expect(writes).toHaveLength(0);
 });
@@ -313,4 +316,79 @@ test('a failed reopen stays ended and shows the queue error', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Hold to end wave' })).toHaveCount(0);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ kind: 'end', entered_by: operatorId });
+});
+
+test('the finish screen explains an undo while reporting the original capture count', async ({ page, context }) => {
+  const { writes, end } = await openAssignedWave(page);
+  await context.setOffline(true);
+  const bib = page.getByLabel('Bib number');
+  for (const number of ['101', '102']) {
+    await bib.fill(number);
+    await bib.press('Enter');
+    await expect(page.getByText(`Bib ${number} saved on this device.`)).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Undo last crossing' }).click();
+  await expect(page.getByText('Undo saved on this device.')).toBeVisible();
+  await end.click({ delay: 1_050 });
+  const result = page.getByText('Wave ended. Recorded 2 crossings. 1 kept on this phone, 1 undone.');
+  await expect(result).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(page.getByText('Device report synced.')).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({ kind: 'end', crossing_count: 2, last_seq: 2 });
+  await page.reload();
+  await expect(result).toBeVisible();
+});
+
+test('the finish screen adds no undo note when nothing was undone', async ({ page, context }) => {
+  const { end } = await openAssignedWave(page);
+  await context.setOffline(true);
+  const bib = page.getByLabel('Bib number');
+  await bib.fill('101');
+  await bib.press('Enter');
+  await expect(page.getByText('Bib 101 saved on this device.')).toBeVisible();
+  await end.click({ delay: 1_050 });
+  await expect(page.getByRole('status').filter({ hasText: 'Wave ended.' })).toHaveText('Wave ended. Recorded 1 crossing.');
+  await expect(page.getByText(/undone/)).toHaveCount(0);
+});
+
+test('ending the wave sits below the capture area with an ink outline', async ({ page }) => {
+  const { end } = await openAssignedWave(page);
+  const record = page.getByRole('button', { name: 'Record bib' });
+  const capture = page.getByRole('region', { name: 'Record a crossing' });
+  const [recordBox, endBox, captureBox] = await Promise.all([
+    record.boundingBox(), end.boundingBox(), capture.boundingBox(),
+  ]);
+  if (!recordBox || !endBox || !captureBox) throw new Error('Record bib, End wave, or the capture area has no box');
+  expect(endBox.y).toBeGreaterThan(recordBox.y + recordBox.height);
+  // The end control is drawn with an ink outline, not a filled button that competes with Record bib.
+  const look = await end.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const root = getComputedStyle(document.documentElement);
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = root.getPropertyValue('--color-surface').trim();
+    probe.style.borderColor = root.getPropertyValue('--color-text').trim();
+    probe.style.borderRadius = root.getPropertyValue('--radius').trim();
+    probe.style.marginTop = 'var(--space-5)';
+    document.body.append(probe);
+    const expected = getComputedStyle(probe);
+    const result = {
+      border: style.borderTopWidth,
+      fill: style.backgroundColor,
+      ink: style.borderTopColor,
+      radius: style.borderTopLeftRadius,
+      surface: expected.backgroundColor,
+      text: expected.borderTopColor,
+      tokenRadius: expected.borderTopLeftRadius,
+      apart: parseFloat(expected.marginTop),
+    };
+    probe.remove();
+    return result;
+  });
+  expect(look.border).toBe('2px');
+  expect(look.fill).not.toBe(look.ink);
+  expect(look.fill).toBe(look.surface);
+  expect(look.ink).toBe(look.text);
+  expect(look.radius).toBe(look.tokenRadius);
+  expect(endBox.y - (captureBox.y + captureBox.height)).toBeGreaterThanOrEqual(look.apart - 1);
 });

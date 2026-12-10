@@ -17,6 +17,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Event staff assignment storage | Implemented | [Assignment migration and tests](docs/data-model.md#event-staff-assignments) |
 | Append-only crossing history | Implemented | [Crossing migration and test](docs/data-model.md#crossing-history) |
 | Dark mode | Implemented | [Appearance browser tests](tests/e2e/appearance.spec.ts) |
+| Event publication database rules | Implemented | [Publication SQL tests](supabase/tests/event_publication.sql) |
 | Basic promoter event and field setup | Implemented | [Setup browser test](tests/e2e/promoter-event-setup.spec.ts) |
 | Timing MVP (Phase 1) | Planned | |
 | Device finish evidence | Implemented | [Evidence migration and tests](docs/data-model.md#device-finish-evidence) |
@@ -27,7 +28,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Live device finish evidence status | Implemented | [Evidence rules and tests](docs/data-model.md#device-finish-evidence) |
 | Supabase timing write adapter | Implemented | [Mapping and retry tests](tests/unit/timing-sync.test.mjs) |
 | Staff links and assigned wave review index | Implemented | [Navigation browser tests](tests/e2e/staff-wave-navigation.spec.ts) |
-| Staff email-code sign-in | Implemented | [Sign-in browser tests](tests/e2e/staff-sign-in.spec.ts) |
+| Staff email-code sign-in and tools by role | Implemented | [Sign-in browser tests](tests/e2e/staff-sign-in.spec.ts) and [staff navigation tests](tests/e2e/staff-wave-navigation.spec.ts) |
 | Signed-in timing sync trigger | Implemented | [Sync trigger tests](tests/unit/signed-in-sync.test.mjs) |
 | Crossing device sequence storage | Implemented | [Device sequence schema and browser outbox](docs/data-model.md#crossing-device-sequence) |
 | Assigned official approval for a replacement timing device | Implemented: approval, open-wave list, phone id and approval screens, and recording only on the approved phone. A replaced phone that cannot reach the server may keep recording until its next assignment list; the owner decided on 2026-12-09 not to block offline recording for this, since frozen results ignore those crossings. | [Handoff SQL tests](supabase/tests/approve_timing_device_handoff.sql), [approval screen tests](tests/e2e/replacement-approval-screen.spec.ts), [approved-phone tests](tests/e2e/approved-phone-recording.spec.ts) |
@@ -90,7 +91,7 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 ## Phase 1.5: Series and federation exports
 
 - **Goal:** series standings and federation exports.
-- **Work (P1):** deliver the [features deferred from Phase 1](product.md#scope-of-the-first-release), series standings and federation exports. Confirm the USA Cycling upload format under OD-6.
+- **Work (P1):** deliver the [features deferred from Phase 1](product.md#scope-of-the-first-release), including [public event search, race result pages and event visibility settings](docs/designs/public-event-results.md), plus series standings and federation exports. Confirm the USA Cycling upload format under OD-6.
 - **Exit gate:** standings and exports Verified against a past series.
 
 ## Phase 2: Computer vision
