@@ -4,10 +4,10 @@
 // @covers src/app/time/**/*.module.css
 import { expect, test, type Page } from '@playwright/test';
 
-const darkBackground = 'rgb(16, 25, 22)';
-const darkSurface = 'rgb(27, 39, 34)';
-const darkAccent = 'rgb(136, 219, 190)';
-const darkOnAccent = 'rgb(18, 35, 28)';
+const darkBackground = 'rgb(13, 16, 21)';
+const darkSurface = 'rgb(22, 26, 33)';
+const darkAccent = 'rgb(241, 243, 246)';
+const darkOnAccent = 'rgb(13, 16, 21)';
 
 async function saveDarkPreference(page: Page) {
   await page.addInitScript(() => localStorage.setItem('race-results-theme', 'dark'));

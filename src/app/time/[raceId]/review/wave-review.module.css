@@ -82,8 +82,8 @@
 
 .check[data-state='done'] .checkIcon,
 .check[data-state='done'] .checkState {
-  background: var(--color-done-wash, #e3f1ec);
-  color: var(--color-accent, #0b5d4b);
+  background: var(--color-done-wash);
+  color: var(--color-done);
 }
 
 .check[data-state='todo'] .checkIcon,

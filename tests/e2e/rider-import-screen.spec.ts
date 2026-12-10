@@ -354,9 +354,9 @@ test('an organizer saves a clean preview to the chosen event and sees the counts
   await expect(savedStatus).toHaveAttribute('data-tone', 'done');
   await expect(savedStatus.locator('svg.status-icon')).toHaveAttribute('aria-hidden', 'true');
   await expect(savedStatus.locator('svg.status-icon path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
-  await expect(savedStatus).toHaveCSS('color', 'rgb(11, 93, 75)');
-  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 241, 236)');
-  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 93, 75)');
+  await expect(savedStatus).toHaveCSS('color', 'rgb(11, 92, 59)');
+  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 243, 234)');
+  await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 92, 59)');
   await expect(savedStatus.locator('svg.status-icon')).toHaveCSS('fill', 'none');
   await expect(save).toBeDisabled();
   expect(savedRequests).toEqual([{
@@ -489,11 +489,11 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   await expect(summary).toHaveAttribute('data-tone', 'attention');
   await expect(summary.locator('svg[aria-hidden="true"]')).toHaveCount(1);
   await expect(summary.locator('svg.status-icon path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
-  await expect(summary).toHaveCSS('color', 'rgb(122, 65, 0)');
+  await expect(summary).toHaveCSS('color', 'rgb(138, 59, 0)');
   await expect(summary).toHaveCSS('font-weight', '600');
-  await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(251, 239, 217)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(253, 240, 220)');
   // The mark is stroked in the same colour as the words. A wash with no stroke would still pass the checks above.
-  await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(122, 65, 0)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(138, 59, 0)');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('fill', 'none');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('width', '24px');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('height', '24px');
@@ -524,7 +524,7 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   await expect(summary).toHaveText('1 rider · no problems found');
   await expect(summary).toHaveAttribute('data-tone', 'done');
   await expect(summary.locator('svg.status-icon path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
-  await expect(summary).toHaveCSS('color', 'rgb(11, 93, 75)');
-  await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 241, 236)');
-  await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 93, 75)');
+  await expect(summary).toHaveCSS('color', 'rgb(11, 92, 59)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 243, 234)');
+  await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 92, 59)');
 });
