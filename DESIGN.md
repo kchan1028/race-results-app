@@ -19,32 +19,38 @@ Approved by the project owner on 2026-11-30 in the design review of the [club MV
 
 ## Colors
 
-| Token | Value | Use |
-|---|---|---|
-| `--color-bg` | `#f7f8f5` | Page background |
-| `--color-surface` | `#ffffff` | Inputs |
-| `--color-text` | `#172522` | Body text |
-| `--color-muted` | `#46544f` | Hints (about 7:1 on the background) |
-| `--color-border` | `#6b7773` | Input borders (at least 3:1) |
-| `--color-accent`, `--color-accent-strong` | `#0b5d4b`, `#084a3c` | Primary buttons and links; hover |
-| `--color-error` | `#a4161a` | Errors, always with the word "Error:" |
-| `--color-focus` | `#1d4ed8` | 3 px focus outline |
-| `--color-rule` | `#d5dbd8` | Hairline rules between list rows (decorative; the text carries meaning) |
-| `--color-done-wash` | `#e3f1ec` | Tint behind a Done status, with accent text (6.7:1) |
-| `--color-attention`, `--color-attention-wash` | `#7a4100`, `#fbefd9` | To do status text and its tint (7.1:1) |
-| `--color-check-wash` | `#e9ecea` | Tint behind an advisory Check status, with muted text (6.7:1) |
+Race Number direction, chosen by the project owner on 2026-12-10 (redesign in progress; the screen layouts follow in later changes): Tyvek-white panels on a cool grey ground, heavy black numerals, a club-blue band. Values live in [globals.css](src/app/globals.css).
 
-The **Dark mode** toggle at the top of every screen applies the night palette in [globals.css](src/app/globals.css). The browser remembers the choice. Dark mode uses deep green surfaces, mint actions, blue keyboard focus, and separate tints for errors, warnings, and saved states. Native form controls follow the selected theme.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--color-bg` | `#eef0f2` | `#0d1015` | Page ground |
+| `--color-surface` | `#ffffff` | `#161a21` | Panels, inputs, race numbers |
+| `--color-text` | `#0b0b0c` | `#f1f3f6` | Body text and numerals |
+| `--color-muted` | `#474c55` | `#b3bac6` | Hints (7.6:1 or better) |
+| `--color-border` | `#6b7079` | `#7d8695` | Input borders (at least 3:1) |
+| `--color-accent`, `--color-accent-strong` | `#0b0b0c`, `#2b2f36` | `#f1f3f6`, `#ffffff` | The main action is ink, like the numbers on a race panel; hover |
+| `--color-link` | `#1b47c9` | `#9db7ff` | Links |
+| `--color-band` | `#1f4fd8` | `#3d6af0` | Club-blue identity band, text caret, checkboxes |
+| `--color-done`, `--color-done-wash` | `#0b5c3b`, `#e3f3ea` | `#8fe0b4`, `#193528` | Done status text and its tint |
+| `--color-attention`, `--color-attention-wash` | `#8a3b00`, `#fdf0dc` | `#f6cf83`, `#3b2f1c` | To do and warnings, always with "!" |
+| `--color-check-wash` | `#e4e7eb` | `#232a33` | Advisory Check status tint |
+| `--color-error` | `#a4161a` | `#ffb1ad` | Errors, always with the word "Error:" |
+| `--color-focus` | `#1d4ed8` | `#9fc1ff` | 3 px focus outline |
+| `--color-rule` | `#d7dbe0` | `#2b313c` | Hairline rules between list rows |
+
+The **Dark mode** toggle applies the night palette; the browser remembers the choice.
 
 ## Typography
 
-System font stack (`--font-body`), weights 400 and 600 only. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem for section headings and, with tabular numerals, for codes and numbers (`.numeric`), `--text-xl` (1.75 to 2.5rem) for the page title. Staff screens are tools, so the title stays small enough to keep the work above the fold on a phone. Lists and tables use tabular numerals throughout.
+[Archivo](https://fonts.google.com/specimen/Archivo), self-hosted by Next at build time (`--font-archivo`), with the system stack as fallback. Race numbers and the figures staff read at a glance use the heavy display tier (`--weight-number`, 900); everything else is quiet 400 and 600 text, so the contrast between the two tiers carries the hierarchy. Sizes: `--text-sm` 0.875rem for hints, `--text-base` 1rem for body and inputs (16 px stops phones zooming in), `--text-lg` 1.25rem for section headings, `--text-xl` (1.75 to 2.5rem, weight 800) for the page title. Lists and tables use tabular numerals throughout.
+
+A bib anywhere in the app is set as a small race number (`.bib`): white panel, 2 px ink outline, club-blue top band, heavy numerals.
 
 Rhythm: a section heading (`h2`, `h3`) has more space above it (`--space-5`) than below (`--space-2`), and a `section` that follows other content starts with `--space-5`. Body text runs up to 65 characters wide.
 
 ## Spacing and size
 
-Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). Radius 0.5rem. Touch targets at least `--target-min` (44px); console controls `--target-console` (56px).
+Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). Radius 0.375rem (6 px), squarer like a race panel. Touch targets at least `--target-min` (44px); console controls `--target-console` (56px).
 
 ## Components
 

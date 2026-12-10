@@ -1,8 +1,9 @@
 // @covers src/app/globals.css
 import { expect, test, type Page } from '@playwright/test';
 
-const accent = 'rgb(11, 93, 75)';
-const ink = 'rgb(23, 37, 34)';
+// The browser's accent (caret, checkboxes) is the club blue; actions are ink.
+const accent = 'rgb(31, 79, 216)';
+const ink = 'rgb(11, 11, 12)';
 
 // A registration export with several row problems, so the preview renders a list and a table.
 const previewCsv = [
@@ -64,8 +65,8 @@ test('a phone keeps the staff title small and the first field on screen @smoke',
   await expect(email).toHaveCSS('padding-left', '16px');
   await expect(email).toHaveCSS('border-top-width', '1px');
   await expect(email).toHaveCSS('border-top-style', 'solid');
-  await expect(email).toHaveCSS('border-top-color', 'rgb(107, 119, 115)');
-  await expect(email).toHaveCSS('border-top-left-radius', '8px');
+  await expect(email).toHaveCSS('border-top-color', 'rgb(107, 112, 121)');
+  await expect(email).toHaveCSS('border-top-left-radius', '6px');
   await expect(email).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.locator('label[for="email"]')).toHaveCSS('margin-bottom', '-8px');
   await expect(page.locator('label[for="email"]')).toHaveCSS('font-weight', '600');
@@ -80,7 +81,7 @@ test('a phone keeps the staff title small and the first field on screen @smoke',
     const style = getComputedStyle(heading, '::selection');
     return { background: style.backgroundColor, color: style.color };
   });
-  expect(selection).toEqual({ background: 'rgb(207, 229, 221)', color: ink });
+  expect(selection).toEqual({ background: 'rgb(207, 220, 251)', color: ink });
 });
 
 test('the title and page padding grow with the window, then stop', async ({ page }) => {
@@ -135,19 +136,19 @@ test('lists, tables and fields share the staff measure @smoke', async ({ page })
     marginRight: '16px',
     paddingTop: '4px',
     paddingLeft: '16px',
-    color: accent,
+    color: ink,
     fontWeight: '600',
     borderTopWidth: '1px',
     borderTopStyle: 'solid',
-    borderTopColor: accent,
-    borderRadius: '6px',
+    borderTopColor: ink,
+    borderRadius: '4px',
     background: 'rgba(0, 0, 0, 0)',
     cursor: 'pointer',
   });
 
   await file.hover({ position: { x: 24, y: 22 } });
   const hovered = await file.evaluate((input) => getComputedStyle(input, '::file-selector-button').backgroundColor);
-  expect(hovered).toBe('rgb(247, 248, 245)');
+  expect(hovered).toBe('rgb(238, 240, 242)');
 
   await file.setInputFiles({ name: 'fixture-export.csv', mimeType: 'text/csv', buffer: Buffer.from(previewCsv) });
   const heading = page.getByRole('heading', { level: 2, name: 'fixture-export.csv' });
@@ -226,8 +227,8 @@ test('lists, tables and fields share the staff measure @smoke', async ({ page })
     selectFontSize: '16px',
     selectMinHeight: '44px',
     selectPadding: '8px 16px',
-    selectRadius: '8px',
-    selectBorder: '1px solid rgb(107, 119, 115)',
+    selectRadius: '6px',
+    selectBorder: '1px solid rgb(107, 112, 121)',
     textareaFontSize: '16px',
     textareaMinHeight: '96px',
     textareaLineHeight: '24px',

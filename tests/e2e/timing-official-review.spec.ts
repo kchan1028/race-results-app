@@ -46,17 +46,17 @@ test('an official checks wave evidence and places a rider without a time @smoke'
   await expect(deviceCheck).toHaveText('0 of 1 device reports matched Check');
   await expect(deviceCheck).toHaveAttribute('data-state', 'check');
   await expect(deviceCheck.locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
-  await expect(deviceCheck.locator('svg')).toHaveCSS('background-color', 'rgb(233, 236, 234)');
-  await expect(deviceCheck.locator('span').last()).toHaveCSS('color', 'rgb(70, 84, 79)');
-  await expect(deviceCheck.locator('span').last()).toHaveCSS('background-color', 'rgb(233, 236, 234)');
+  await expect(deviceCheck.locator('svg')).toHaveCSS('background-color', 'rgb(228, 231, 235)');
+  await expect(deviceCheck.locator('span').last()).toHaveCSS('color', 'rgb(71, 76, 85)');
+  await expect(deviceCheck.locator('span').last()).toHaveCSS('background-color', 'rgb(228, 231, 235)');
   await expect(page.getByText('Lap confirmation: missing')).toBeVisible();
   const lapCheck = page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem').filter({ hasText: 'Lap confirmation' });
   await expect(lapCheck).toHaveText('Lap confirmation: missing To do');
   await expect(lapCheck).toHaveAttribute('data-state', 'todo');
   await expect(lapCheck.locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
-  await expect(lapCheck.locator('svg')).toHaveCSS('background-color', 'rgb(251, 239, 217)');
-  await expect(lapCheck.locator('span').last()).toHaveCSS('color', 'rgb(122, 65, 0)');
-  await expect(lapCheck.locator('span').last()).toHaveCSS('background-color', 'rgb(251, 239, 217)');
+  await expect(lapCheck.locator('svg')).toHaveCSS('background-color', 'rgb(253, 240, 220)');
+  await expect(lapCheck.locator('span').last()).toHaveCSS('color', 'rgb(138, 59, 0)');
+  await expect(lapCheck.locator('span').last()).toHaveCSS('background-color', 'rgb(253, 240, 220)');
   const bibField = page.getByLabel('Rider bib');
   const save = page.getByRole('button', { name: 'Save placement' });
   expect((await bibField.boundingBox())?.height).toBeGreaterThanOrEqual(56);
@@ -314,10 +314,10 @@ test('a road wave shows device evidence, fix counts and ignores crossings that d
   await expect(wrapUp.nth(1)).toHaveAttribute('data-state', 'todo');
   await expect(wrapUp.nth(2)).toHaveAttribute('data-state', 'check');
   await expect(wrapUp.nth(2).locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
-  await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('color', 'rgb(70, 84, 79)');
-  await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('background-color', 'rgb(233, 236, 234)');
-  await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('color', 'rgb(122, 65, 0)');
-  await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('background-color', 'rgb(251, 239, 217)');
+  await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('color', 'rgb(71, 76, 85)');
+  await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('background-color', 'rgb(228, 231, 235)');
+  await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('color', 'rgb(138, 59, 0)');
+  await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('background-color', 'rgb(253, 240, 220)');
   await expect(page.getByText('Lap confirmation')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Finish evidence by device' }).getByRole('listitem')).toHaveText([
     'matched1 · Matched',
@@ -387,15 +387,15 @@ test('wrap-up checks stay a named list and mark each fact Done or To do @smoke',
     'true', 'true', 'true', 'true',
   ]);
   await expect(items.nth(0).locator('svg path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
-  await expect(items.nth(0).locator('svg')).toHaveCSS('background-color', 'rgb(227, 241, 236)');
+  await expect(items.nth(0).locator('svg')).toHaveCSS('background-color', 'rgb(227, 243, 234)');
   await expect(items.nth(2).locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
-  await expect(items.nth(2).locator('svg')).toHaveCSS('background-color', 'rgb(251, 239, 217)');
+  await expect(items.nth(2).locator('svg')).toHaveCSS('background-color', 'rgb(253, 240, 220)');
   const doneStatus = items.nth(0).locator('span').last();
   const todoStatus = items.nth(2).locator('span').last();
-  await expect(doneStatus).toHaveCSS('color', 'rgb(11, 93, 75)');
-  await expect(doneStatus).toHaveCSS('background-color', 'rgb(227, 241, 236)');
-  await expect(todoStatus).toHaveCSS('color', 'rgb(122, 65, 0)');
-  await expect(todoStatus).toHaveCSS('background-color', 'rgb(251, 239, 217)');
+  await expect(doneStatus).toHaveCSS('color', 'rgb(11, 92, 59)');
+  await expect(doneStatus).toHaveCSS('background-color', 'rgb(227, 243, 234)');
+  await expect(todoStatus).toHaveCSS('color', 'rgb(138, 59, 0)');
+  await expect(todoStatus).toHaveCSS('background-color', 'rgb(253, 240, 220)');
   expect((await items.nth(2).boundingBox())?.height).toBeGreaterThanOrEqual(44);
 });
 

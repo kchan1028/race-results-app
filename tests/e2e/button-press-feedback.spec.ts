@@ -250,10 +250,10 @@ test('the white end-wave control keeps dark text on a light fill when hovered @s
     const style = getComputedStyle(button);
     return { background: style.backgroundColor, color: style.color };
   });
-  expect(hovered.background).toBe('rgb(247, 248, 245)');
+  expect(hovered.background).toBe('rgb(238, 240, 242)');
   expect(hovered.background).toBe(pageBg);
   expect(hovered.background).not.toBe(accentStrong);
-  expect(hovered.color).toBe('rgb(23, 37, 34)');
+  expect(hovered.color).toBe('rgb(11, 11, 12)');
   expect(hovered.color).toBe(text);
   await page.mouse.move(0, 0);
   const resting = await paint(end);

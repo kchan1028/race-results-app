@@ -1,31 +1,39 @@
-/* Design tokens: see DESIGN.md. Light, high-contrast default for use in direct sun. */
+/* Design tokens: see DESIGN.md. Race Number: Tyvek-white panels on a cool grey ground, heavy black
+   numerals, a club-blue band. Light, high-contrast default for use in direct sun. */
 :root {
   color-scheme: light;
-  --color-bg: #f7f8f5;
+  --color-bg: #eef0f2;
   --color-surface: #ffffff;
-  --color-text: #172522;
-  --color-muted: #46544f;
-  --color-border: #6b7773;
-  --color-accent: #0b5d4b;
-  --color-accent-strong: #084a3c;
+  --color-text: #0b0b0c;
+  --color-muted: #474c55;
+  --color-border: #6b7079;
+  /* The main action is ink, like the numbers on a race panel; the club blue is the identity band. */
+  --color-accent: #0b0b0c;
+  --color-accent-strong: #2b2f36;
   --color-on-accent: #ffffff;
+  --color-link: #1b47c9;
+  --color-band: #1f4fd8;
+  --color-on-band: #ffffff;
   --color-error: #a4161a;
   --color-error-wash: #fdecec;
-  --color-selection: #cfe5dd;
-  --color-disabled: #e5e9e5;
-  --color-hold-track: #d8dfdb;
+  --color-selection: #cfdcfb;
+  --color-disabled: #e1e4e8;
+  --color-hold-track: #cdd2d9;
   --color-focus: #1d4ed8;
-  --color-rule: #d5dbd8;
-  --color-done-wash: #e3f1ec;
-  --color-attention: #7a4100;
-  --color-attention-wash: #fbefd9;
-  --color-check-wash: #e9ecea;
+  --color-rule: #d7dbe0;
+  --color-done: #0b5c3b;
+  --color-done-wash: #e3f3ea;
+  --color-attention: #8a3b00;
+  --color-attention-wash: #fdf0dc;
+  --color-check-wash: #e4e7eb;
 
-  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: var(--font-archivo), system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.25rem;
   --text-xl: clamp(1.75rem, 5vw, 2.5rem);
+  /* Race numbers: the one heavy display tier, kept for bibs and the figures staff read at a glance. */
+  --weight-number: 900;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -33,7 +41,7 @@
   --space-4: 1.5rem;
   --space-5: 2rem;
 
-  --radius: 0.5rem;
+  --radius: 0.375rem;
   --shadow-pressed: inset 0 2px 4px rgb(0 0 0 / 0.25);
   --target-min: 44px;
   --target-console: 56px;
@@ -41,31 +49,35 @@
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-body);
-  accent-color: var(--color-accent);
-  caret-color: var(--color-accent);
+  accent-color: var(--color-band);
+  caret-color: var(--color-band);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-bg: #101916;
-  --color-surface: #1b2722;
-  --color-text: #edf6f0;
-  --color-muted: #b6c8bf;
-  --color-border: #798e84;
-  --color-accent: #88dbbe;
-  --color-accent-strong: #a6e9d1;
-  --color-on-accent: #12231c;
+  --color-bg: #0d1015;
+  --color-surface: #161a21;
+  --color-text: #f1f3f6;
+  --color-muted: #b3bac6;
+  --color-border: #7d8695;
+  --color-accent: #f1f3f6;
+  --color-accent-strong: #ffffff;
+  --color-on-accent: #0d1015;
+  --color-link: #9db7ff;
+  --color-band: #3d6af0;
+  --color-on-band: #ffffff;
   --color-error: #ffb1ad;
-  --color-error-wash: #402526;
-  --color-selection: #2b5947;
-  --color-disabled: #283630;
-  --color-hold-track: #50665b;
+  --color-error-wash: #3f2224;
+  --color-selection: #2b3d6b;
+  --color-disabled: #232832;
+  --color-hold-track: #4a5262;
   --color-focus: #9fc1ff;
-  --color-rule: #35483f;
-  --color-done-wash: #203d31;
+  --color-rule: #2b313c;
+  --color-done: #8fe0b4;
+  --color-done-wash: #193528;
   --color-attention: #f6cf83;
-  --color-attention-wash: #3d301d;
-  --color-check-wash: #27362f;
+  --color-attention-wash: #3b2f1c;
+  --color-check-wash: #232a33;
 }
 
 ::selection {
@@ -99,6 +111,7 @@ main {
 h1 {
   margin: 0 0 var(--space-2);
   font-size: var(--text-xl);
+  font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.1;
   text-wrap: balance;
@@ -135,8 +148,25 @@ p {
 }
 
 a {
-  color: var(--color-accent);
+  color: var(--color-link);
+  text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
+}
+
+/* A bib anywhere in the app reads as a small race number: white panel, ink outline, club-blue band. */
+.bib {
+  display: inline-block;
+  min-inline-size: 2.75em;
+  padding: 0 0.4em;
+  border: 2px solid var(--color-text);
+  border-top: 5px solid var(--color-band);
+  border-radius: 3px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--weight-number);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  text-align: center;
 }
 
 .stack {
@@ -256,8 +286,9 @@ button:active:not(:disabled) {
 }
 
 button.secondary {
+  border-color: var(--color-text);
   background: transparent;
-  color: var(--color-accent);
+  color: var(--color-text);
 }
 
 button:disabled {
@@ -294,7 +325,7 @@ button:disabled {
 }
 
 .status[data-tone='done'] {
-  color: var(--color-accent);
+  color: var(--color-done);
 }
 
 .status[data-tone='attention'] {
