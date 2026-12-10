@@ -1,6 +1,7 @@
 // @covers src/app/app-bar.tsx
 // @covers src/app/layout.tsx
 // @covers src/app/globals.css
+// @covers src/app/staff-tools.tsx
 import { expect, test, type Page } from '@playwright/test';
 
 const ink = 'rgb(11, 11, 12)';
@@ -10,6 +11,17 @@ const surface = 'rgb(255, 255, 255)';
 
 function tools(page: Page) {
   return page.getByRole('navigation', { name: 'Tools' });
+}
+
+function rememberSession(page: Page, email: string | null) {
+  const user: { id: string; aud: string; email?: string } = { id: 'fixture-official', aud: 'authenticated' };
+  if (email) user.email = email;
+  return page.addInitScript((stored) => localStorage.setItem('sb-127-auth-token', stored), JSON.stringify({
+    access_token: 'fixture-access-token',
+    refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user,
+  }));
 }
 
 test('each tool tab opens that tool and marks it current @smoke', async ({ page }) => {
@@ -47,9 +59,9 @@ test('a wave review belongs to Review, and other time routes stay on Time @smoke
   }
 });
 
-test('Account is current only on sign-in, and the mark returns home', async ({ page }) => {
+test('Sign in is current only on sign-in, and the mark returns home', async ({ page }) => {
   await page.goto('/start');
-  const account = page.getByRole('banner').getByRole('link', { name: 'Account' });
+  const account = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
   await expect(account).not.toHaveAttribute('aria-current', 'page');
   await account.click();
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -60,6 +72,120 @@ test('Account is current only on sign-in, and the mark returns home', async ({ p
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Race Results App' })).toBeVisible();
   await expect(account).not.toHaveAttribute('aria-current', 'page');
+});
+
+test('after sign-in the bar names the account instead of Sign in @smoke', async ({ page }) => {
+  await rememberSession(page, 'official@example.test');
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['review'] }));
+  await page.goto('/review');
+  const banner = page.getByRole('banner');
+  const account = banner.getByRole('link', { name: 'official@example.test' });
+  await expect(account).toBeVisible();
+  await expect(account).toHaveAttribute('href', '/sign-in');
+  await expect(banner.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+
+  // On a phone the address is hidden behind the drawn person but stays the link's name.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(account).toBeVisible();
+  await expect(account.locator('.app-account-icon')).toBeVisible();
+});
+
+test('the bar names the account while staff tools are still loading', async ({ page }) => {
+  await rememberSession(page, 'official@example.test');
+  let toolsRequested = false;
+  let releaseTools = () => {};
+  const toolsHeld = new Promise<void>((resolve) => {
+    releaseTools = resolve;
+  });
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', async (route) => {
+    toolsRequested = true;
+    await toolsHeld;
+    await route.fulfill({ json: ['review'] });
+  });
+  await page.goto('/');
+  const banner = page.getByRole('banner');
+  const account = banner.getByRole('link', { name: 'official@example.test' });
+  await expect(account).toBeVisible();
+  await expect(account).toHaveAttribute('href', '/sign-in');
+  await expect(account).not.toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => toolsRequested).toBe(true);
+  await expect(tools(page).getByRole('link')).toHaveCount(0);
+  await expect(banner.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+  await expect(banner.getByRole('link', { name: 'Account' })).toHaveCount(0);
+
+  releaseTools();
+  await expect(tools(page).getByRole('link')).toHaveText(['Review']);
+  await expect(account).toBeVisible();
+  await expect(account).not.toHaveAttribute('aria-current', 'page');
+  await expect(banner.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+});
+
+test('a signed-in account with no address is named Account', async ({ page }) => {
+  await rememberSession(page, null);
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['review'] }));
+  await page.goto('/review');
+  // Ready tools prove the session is in, so Account is the missing-address fallback, not the loading label.
+  await expect(tools(page).getByRole('link')).toHaveText(['Review']);
+  const account = page.getByRole('banner').getByRole('link', { name: 'Account' });
+  await expect(account).toBeVisible();
+  await expect(account).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+});
+
+test('the bar keeps the account address when staff tools fail to load', async ({ page }) => {
+  await rememberSession(page, 'official@example.test');
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({
+    status: 403,
+    json: { message: 'Not allowed' },
+  }));
+  await page.goto('/sign-in');
+  await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
+  const account = page.getByRole('banner').getByRole('link', { name: 'official@example.test' });
+  await expect(account).toBeVisible();
+  await expect(account).toHaveAttribute('href', '/sign-in');
+  await expect(account).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+  await expect(tools(page).getByRole('link')).toHaveCount(0);
+});
+
+test('a long account address is cut with an ellipsis so the theme switch stays on the bar', async ({ page }) => {
+  const address = 'timer.with.a.very.long.address@north-berkeley-cycling-club.example.test';
+  await rememberSession(page, address);
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['review'] }));
+  // Wide enough that the words stay visible, narrow enough that an uncut address would overflow.
+  await page.setViewportSize({ width: 800, height: 700 });
+  await page.goto('/');
+  const banner = page.getByRole('banner');
+  const account = banner.getByRole('link', { name: address });
+  await expect(account).toBeVisible();
+  const label = account.locator('.app-account-label');
+  await expect(label).toHaveText(address);
+  await expect(label).toHaveCSS('max-width', '256px');
+  await expect(label).toHaveCSS('overflow-x', 'hidden');
+  await expect(label).toHaveCSS('overflow-y', 'hidden');
+  await expect(label).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(label).toHaveCSS('white-space', 'nowrap');
+  const clipped = await label.evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }));
+  expect(clipped.client).toBeLessThanOrEqual(256);
+  expect(clipped.scroll).toBeGreaterThan(clipped.client);
+
+  const theme = banner.getByRole('button', { name: 'Dark mode' });
+  await expect(theme).toBeVisible();
+  const placed = await theme.evaluate((node) => {
+    const bar = document.querySelector('.app-bar')!.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return box.right <= bar.right + 0.5 && box.left >= bar.left - 0.5 && box.top >= bar.top - 0.5 && box.bottom <= bar.bottom + 0.5;
+  });
+  expect(placed).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800);
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(account).toBeVisible();
+  await expect(account.locator('.app-account-icon')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const themeBox = await theme.boundingBox();
+  expect(themeBox).not.toBeNull();
+  expect(themeBox!.x + themeBox!.width).toBeLessThanOrEqual(320);
 });
 
 test('the skip link moves focus to the page content', async ({ page }) => {

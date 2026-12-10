@@ -3,6 +3,8 @@
 // @covers src/client/staff-session.ts
 // @covers src/app/page.tsx
 // @covers src/app/globals.css
+// @covers src/app/app-bar.tsx
+// @covers src/app/staff-tools.tsx
 // Staff sign-in with an email one-time code, against a fake Supabase Auth server
 // (playwright.config.ts points the app at it).
 import { expect, test, type Page, type Route } from '@playwright/test';
@@ -68,6 +70,7 @@ test('a timer signs in with an emailed code and signs out @smoke', async ({ page
   const requests = await fakeAuth(page);
   await page.goto('/sign-in');
   await expect(page.getByRole('heading', { level: 1, name: 'Staff sign-in' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();
@@ -78,14 +81,19 @@ test('a timer signs in with an emailed code and signs out @smoke', async ({ page
   await page.getByLabel('6-digit code').fill('123456');
   await page.keyboard.press('Enter');
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: email })).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toHaveCount(0);
   expect(requests.find(({ path }) => path === '/auth/v1/verify')).toMatchObject({ body: { email, token: '123456', type: 'email' } });
 
   await page.reload();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: email })).toBeVisible();
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('status')).toHaveText('You’re signed out.');
   await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: email })).toHaveCount(0);
 });
 
 test('an email that is not staff gets a plain error and stays on the email step', async ({ page }) => {
@@ -193,10 +201,10 @@ test('a code request that finishes after another tab signs in keeps the signed-i
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 
-test('the homepage opens staff sign-in through Account @smoke', async ({ page }) => {
+test('the homepage opens staff sign-in through the Sign in link @smoke', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('main').locator('a[href="/sign-in"]')).toHaveCount(0);
-  await page.getByRole('banner').getByRole('link', { name: 'Account' }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
   await expect(page).toHaveTitle('Staff sign-in · Race Results App');
   await expect(page.getByRole('heading', { level: 1, name: 'Staff sign-in' })).toBeVisible();
   await expect(page.getByText('For starters, timers and officials. We email you a 6‑digit code. There is no password.')).toBeVisible();

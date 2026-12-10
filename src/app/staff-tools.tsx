@@ -5,7 +5,8 @@ import { browserSupabase } from '../client/supabase';
 
 type Tools = { state: 'loading' | 'signed-out' | 'failed' } | { state: 'ready'; tools: string[] };
 const storageKey = 'race-results-staff-tools';
-const StaffTools = createContext<Tools & { retry: () => void }>({ state: 'loading', retry: () => {} });
+// email is the signed-in account's address, for the app bar; null when signed out or still loading.
+const StaffTools = createContext<Tools & { email: string | null; retry: () => void }>({ state: 'loading', email: null, retry: () => {} });
 
 function savedTools(userId: string): Tools {
   try {
@@ -24,6 +25,7 @@ export function useStaffTools() {
 export function StaffToolsProvider({ children }: { children: ReactNode }) {
   const client = browserSupabase();
   const [userId, setUserId] = useState<string | null>();
+  const [email, setEmail] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [loaded, setLoaded] = useState<{ userId: string; attempt: number; result: Tools }>();
 
@@ -31,6 +33,7 @@ export function StaffToolsProvider({ children }: { children: ReactNode }) {
     if (!client) return;
     const { data } = client.auth.onAuthStateChange((_event, session) => {
       setUserId(session?.user.id ?? null);
+      setEmail(session?.user.email ?? null);
       if (!session) setLoaded(undefined);
     });
     return () => data.subscription.unsubscribe();
@@ -88,7 +91,7 @@ export function StaffToolsProvider({ children }: { children: ReactNode }) {
   if (!client || userId === null) result = { state: 'signed-out' };
   else if (loaded?.userId === userId && loaded?.attempt === retry) result = loaded.result;
 
-  return <StaffTools.Provider value={{ ...result, retry: () => setRetry((count) => count + 1) }}>
+  return <StaffTools.Provider value={{ ...result, email: result.state === 'signed-out' ? null : email, retry: () => setRetry((count) => count + 1) }}>
     {children}
   </StaffTools.Provider>;
 }
