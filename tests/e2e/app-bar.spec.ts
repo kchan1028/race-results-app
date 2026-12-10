@@ -188,6 +188,32 @@ test('a long account address is cut with an ellipsis so the theme switch stays o
   expect(themeBox!.x + themeBox!.width).toBeLessThanOrEqual(320);
 });
 
+test('on a 320 px phone, signed out, the bar shows the words Sign in with no person icon @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/start');
+  const banner = page.getByRole('banner');
+  const account = banner.getByRole('link', { name: 'Sign in' });
+  await expect(account).toBeVisible();
+  await expect(account.locator('svg')).toHaveCount(0);
+  const label = account.getByText('Sign in', { exact: true });
+  await expect(label).toBeVisible();
+  const labelBox = await label.boundingBox();
+  expect(labelBox).not.toBeNull();
+  expect(labelBox!.width).toBeGreaterThan(20);
+  expect(labelBox!.height).toBeGreaterThan(10);
+
+  const linkBox = await account.boundingBox();
+  expect(linkBox).not.toBeNull();
+  expect(linkBox!.width).toBeGreaterThanOrEqual(44);
+  expect(linkBox!.height).toBeGreaterThanOrEqual(44);
+
+  const themeBox = await banner.getByRole('button', { name: 'Dark mode' }).boundingBox();
+  expect(themeBox).not.toBeNull();
+  expect(themeBox!.x + themeBox!.width).toBeLessThanOrEqual(320);
+  expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(themeBox!.x + 0.5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 test('the skip link moves focus to the page content', async ({ page }) => {
   await page.goto('/sign-in');
   await page.keyboard.press('Tab');
