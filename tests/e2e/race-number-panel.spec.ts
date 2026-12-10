@@ -71,6 +71,8 @@ test('the capture area prints as a race number and the numerals shrink as digits
   await expect(plate).toHaveCSS('background-color', band);
   await expect(plate).toHaveCSS('color', onBand);
   await expect(plate).toHaveCSS('text-transform', 'uppercase');
+  // Only the band is in capitals; the field's own label stays in plain case.
+  await expect(page.getByText('Bib number', { exact: true })).toHaveCSS('text-transform', 'none');
   await expect(panel).toHaveCSS('border-top-width', '6px');
   await expect(panel).toHaveCSS('border-top-color', band);
   await expect(panel).toHaveCSS('border-left-width', '2px');

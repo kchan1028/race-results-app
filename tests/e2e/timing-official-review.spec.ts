@@ -1021,6 +1021,12 @@ test('a wave that is already frozen opens with the saved gun time locked @smoke'
   const section = page.getByRole('region', { name: 'Gun time' });
   await expect(section.locator('time')).toHaveText('2030-04-07 10:00:00.125');
   await expect(section.getByText(/Saved 2030-04-07 10:00:00\.125 · Radio/)).toBeVisible();
+  // The time of day is the large figure an official checks before freezing; the date stays at reading size.
+  const figure = section.locator('time strong');
+  await expect(figure).toHaveText('10:00:00.125');
+  expect(await figure.evaluate((node) => parseFloat(getComputedStyle(node).fontSize)))
+    .toBeGreaterThan(await section.locator('time').evaluate((node) => parseFloat(getComputedStyle(node).fontSize)) * 1.5);
+  await expect(figure).toHaveCSS('font-weight', '900');
   await expect(section.getByText('Gun time is locked after freeze.')).toBeVisible();
   await expect(section.getByLabel('Actual start')).toHaveCount(0);
   await expect(section.getByRole('button', { name: 'Save gun time' })).toHaveCount(0);
