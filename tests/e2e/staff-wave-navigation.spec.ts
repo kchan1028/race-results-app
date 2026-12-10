@@ -3,16 +3,11 @@
 // @covers src/app/staff-tools.tsx
 // @covers src/app/app-bar.tsx
 // @covers supabase/migrations/20261205124000_list_official_review_waves.sql
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test('an official sees review tools and can open an assigned wave @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
-    access_token: 'fixture-access-token',
-    refresh_token: 'fixture-refresh-token',
-    expires_at: Math.floor(Date.now() / 1000) + 3600,
-    user: { id: 'fixture-official', aud: 'authenticated', email: 'official@example.test' },
-  })));
+  await signInAs(page, 'fixture-official');
   await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['review'] }));
   const raceId = 'fixture-review-wave';
   let available = false;
@@ -65,18 +60,12 @@ test('the official wave index requires staff sign-in before loading any assignme
   expect(requests).toBe(0);
 });
 
-
 for (const [tool, tab, labels] of [
   ['start', 'Start', ['Start a wave']],
   ['time', 'Time', ['Time a wave', 'Show this phone’s id']],
 ] as const) {
   test(`a volunteer assigned to ${tab} only sees their own tools`, async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
-      access_token: 'fixture-access-token',
-      refresh_token: 'fixture-refresh-token',
-      expires_at: Math.floor(Date.now() / 1000) + 3600,
-      user: { id: 'fixture-volunteer', email: 'volunteer@example.test' },
-    })));
+    await signInAs(page, 'fixture-volunteer');
     let available = false;
     await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => available
       ? route.fulfill({ json: [tool] })
@@ -99,13 +88,8 @@ for (const [tool, tab, labels] of [
   });
 }
 
-async function signInWithTools(page: import('@playwright/test').Page, tools: string[]) {
-  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
-    access_token: 'fixture-access-token',
-    refresh_token: 'fixture-refresh-token',
-    expires_at: Math.floor(Date.now() / 1000) + 3600,
-    user: { id: 'fixture-staff', aud: 'authenticated', email: 'staff@example.test' },
-  })));
+async function signInWithTools(page: Page, tools: string[]) {
+  await signInAs(page, 'fixture-staff');
   await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: tools }));
   await page.goto('/sign-in');
 }
@@ -127,7 +111,7 @@ test('signed-in staff with no assignments are told to ask the organizer and see 
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 
-async function signInAs(page: import('@playwright/test').Page, userId: string) {
+async function signInAs(page: Page, userId: string) {
   await page.addInitScript((id) => localStorage.setItem('sb-127-auth-token', JSON.stringify({
     access_token: 'fixture-access-token',
     refresh_token: 'fixture-refresh-token',
@@ -152,18 +136,29 @@ test('a refused staff tool request does not reopen tools saved earlier @smoke', 
   await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Staff tools' })).toHaveCount(0);
   await expect(tabs.getByRole('link')).toHaveCount(0);
+
+  // Losing connection later must not bring back the refused tool.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
+  await expect(tabs.getByRole('link')).toHaveCount(0);
 });
 
 test('tools saved for another account are not shown when the server cannot be reached', async ({ page }) => {
   await signInAs(page, 'fixture-volunteer');
   await page.addInitScript(() => sessionStorage.setItem('race-results-staff-tools',
     JSON.stringify({ userId: 'fixture-other-official', tools: ['review'] })));
-  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) =>
-    route.fulfill({ status: 503, json: { message: 'Unavailable' } }));
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }));
+  let requests = 0;
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => {
+    requests += 1;
+    return route.fulfill({ json: ['time'] });
+  });
   await page.goto('/sign-in');
   await expect(page.getByRole('button', { name: 'Retry loading tools' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Staff tools' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('link')).toHaveCount(0);
+  expect(requests).toBe(0);
 });
 
 test('an offline phone reopens saved tools without asking the server, and refreshes them when back online', async ({ page, context }) => {

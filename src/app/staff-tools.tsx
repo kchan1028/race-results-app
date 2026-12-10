@@ -56,7 +56,16 @@ export function StaffToolsProvider({ children }: { children: ReactNode }) {
         const { data, error, status } = await client.rpc('list_my_staff_tools').abortSignal(request.signal);
         if (request.signal.aborted) return;
         if (error || !Array.isArray(data)) {
-          publish(status === 0 || status >= 500 ? savedTools(userId) : { state: 'failed' });
+          if (status === 0 || status >= 500) {
+            publish(savedTools(userId));
+          } else {
+            try {
+              sessionStorage.removeItem(storageKey);
+            } catch {
+              // Storage may be blocked.
+            }
+            publish({ state: 'failed' });
+          }
           return;
         }
         try {
