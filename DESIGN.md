@@ -50,7 +50,7 @@ Rhythm: a section heading (`h2`, `h3`) has more space above it (`--space-5`) tha
 
 ## Spacing and size
 
-Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). Radius 0.375rem (6 px), squarer like a race panel. Touch targets at least `--target-min` (44px); console controls `--target-console` (56px).
+Spacing steps `--space-1` to `--space-5` (0.25 to 2rem). The page side gutter `--page-gutter` is `min(1.5rem, 24px)`, capped in pixels so enlarged text goes to the content, not the margins. Radius 0.375rem (6 px), squarer like a race panel. Touch targets at least `--target-min` (44px); console controls `--target-console` (56px).
 
 ## Components
 

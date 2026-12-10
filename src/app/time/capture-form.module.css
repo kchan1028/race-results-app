@@ -45,7 +45,8 @@
   container-type: inline-size;
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3);
+  /* Capped in pixels, so enlarged text widens the keys instead of the padding. */
+  padding: min(var(--space-3), 16px);
 }
 
 .panel > p {
@@ -116,12 +117,13 @@
 /* Record bib is a word key: full size normally, smaller only when the keypad is very narrow
    (enlarged text on a small phone), so the label always fits its key. */
 .keypad button[type='submit'] {
-  font-size: min(var(--text-base), 7cqi);
+  font-size: max(16px, min(var(--text-base), 7cqi));
   line-height: 1.15;
 }
 
 .keyIcon {
   inline-size: 1.75em;
+  max-inline-size: 100%;
   block-size: 1.25em;
   vertical-align: middle;
   fill: none;

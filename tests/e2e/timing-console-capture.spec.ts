@@ -1179,6 +1179,16 @@ test('the longest valid bib shows in full on a narrow phone before it is recorde
   expect(await keys.evaluateAll((buttons) => buttons
     .filter((button) => button.scrollWidth > button.clientWidth)
     .map((button) => button.getAttribute('aria-label') ?? button.textContent))).toEqual([]);
+  // The drawn backspace icon stays inside its key (an SVG can spill out without widening the button).
+  const backspace = page.getByRole('button', { name: 'Backspace' });
+  expect(await backspace.evaluate((button) => {
+    const key = button.getBoundingClientRect();
+    const icon = button.querySelector('svg')!.getBoundingClientRect();
+    return icon.left >= key.left && icon.right <= key.right;
+  })).toBe(true);
+  // Enlarged text never makes the main word key smaller than the default 16 px.
+  const record = page.getByRole('button', { name: 'Record bib' });
+  expect(parseFloat(await record.evaluate((button) => getComputedStyle(button).fontSize))).toBeGreaterThanOrEqual(16);
   await page.addStyleTag({ content: 'html { font-size: 16px; }' });
   // A bib padded with leading zeros still shows readable numerals, however long it gets.
   await bib.fill(`${'0'.repeat(40)}7`);
