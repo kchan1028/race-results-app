@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { publicEvent } from '../../../../server/public-results';
 import { uuid } from '../../../../server/staff-session';
-import { EventDetails } from '../../event-display';
+import { EventDetails, ResultStatus } from '../../event-display';
 
 export default async function EventPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
@@ -14,14 +14,14 @@ export default async function EventPage({ params }: { params: Promise<{ eventId:
     <main className="public-page wide">
       <a className="public-back" href="/events">← All events</a>
       <header className="public-event-title"><h1>{event.name}</h1><EventDetails event={event} /><p className="event-meta">Hosted by {event.club}</p></header>
-      <h2>Race schedule</h2>
-      {event.waves.length ? <ul>
-        {event.waves.map((wave) => <li key={wave.id}>
-          <strong>{wave.name}</strong>
-          <span className="event-meta">
+      <h2>Race results</h2>
+      {event.waves.length ? <ul role="list" className="link-rows directory-list">
+        {event.waves.map((wave) => <li key={wave.id}><a className="directory-wave" href={`/e/${event.id}/${wave.id}`}>
+          <span><strong className="destination-name">{wave.name}</strong><span className="event-meta">
             {start.format(wave.scheduled_start_ms)} · {wave.categories.map(({ name }) => name).join(' · ')}
-          </span>
-        </li>)}
+          </span></span>
+          <ResultStatus available={wave.has_results} />
+        </a></li>)}
       </ul> : <p>No races scheduled.</p>}
     </main>
   );

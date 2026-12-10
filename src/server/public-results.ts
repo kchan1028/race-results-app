@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { withFreezeTransaction } from './freeze-database';
+import { scoreWaveSnapshot } from './prepare-wave-freeze';
 
 export type PublicEvent = {
   id: string;
@@ -14,6 +15,8 @@ export type PublicEvent = {
 type Category = { id: string; name: string };
 type Wave = { id: string; name: string; scheduled_start_ms: number; has_results: boolean; categories: Category[] };
 type EventDetail = PublicEvent & { timezone: string; waves: Wave[] };
+type PublicRider = { bib: number; name: string; team: string | null };
+type Snapshot = Parameters<typeof scoreWaveSnapshot>[0];
 
 const pageSize = 30;
 
@@ -33,5 +36,36 @@ export async function publicEvent(eventId: string) {
       'select timing_private.read_public_event($1) as event', [eventId],
     );
     return rows[0].event;
+  });
+}
+
+export async function publicWave(eventId: string, waveId: string) {
+  return withFreezeTransaction(async (client) => {
+    const { rows: [{ event }] } = await client.query<{ event: EventDetail | null }>(
+      'select timing_private.read_public_event($1) as event', [eventId],
+    );
+    const wave = event?.waves.find(({ id }) => id === waveId);
+    if (!event || !wave) return null;
+    if (!wave.has_results) return { event, wave, rows: null };
+
+    const { rows: [{ result }] } = await client.query<{ result: { snapshot: Snapshot; roster: PublicRider[] } | null }>(
+      'select timing_private.read_public_result($1, $2) as result', [eventId, waveId],
+    );
+    if (!result) return { event, wave, rows: null };
+    const scored = scoreWaveSnapshot(result.snapshot);
+    if (scored.status !== 'replayed') return { event, wave, rows: null };
+
+    const roster = new Map(result.roster.map((rider) => [rider.bib, rider]));
+    const publicRows = scored.results.flatMap((row) => {
+      const rider = roster.get(row.bib);
+      if (!rider) return [];
+      return [{
+        ...rider, place: row.place, categoryId: row.categoryId, status: row.status,
+        time: 'groupElapsedMs' in row ? row.groupElapsedMs : row.elapsedMs,
+        gap: 'gapMs' in row ? row.gapMs : null,
+        lapsDown: row.lapsDown,
+      }];
+    });
+    return { event, wave, rows: publicRows };
   });
 }

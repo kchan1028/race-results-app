@@ -35,4 +35,5 @@ test('the shared event directory keeps its own search URLs and rejects invalid e
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL(/\/events\?q=Road/);
   expect((await request.get('/e/invalid-event')).status()).toBe(404);
+  expect((await request.get('/e/00000000-0000-4000-8000-000000000001/invalid-wave')).status()).toBe(404);
 });

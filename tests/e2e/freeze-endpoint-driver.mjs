@@ -61,11 +61,18 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = `http://127.0.0.1:${authPort}`;
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'fixture-publishable-key';
 
 const freeze = await import('../../src/app/api/waves/[raceId]/freeze/route.ts');
+const { publicWave } = await import('../../src/server/public-results.ts');
 const officialResults = await import('../../src/app/api/waves/[raceId]/official-results/route.ts');
 
 const app = createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    if (request.method === 'GET' && url.pathname === '/public-wave') {
+      const result = await publicWave(url.searchParams.get('event'), url.searchParams.get('wave'));
+      response.writeHead(result ? 200 : 404, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(result));
+      return;
+    }
     const match = url.pathname.match(/^\/api\/waves\/([^/]+)\/(freeze|official-results)$/);
     const handler = match?.[2] === 'freeze'
       ? ({ GET: freeze.GET, POST: freeze.POST })[request.method]

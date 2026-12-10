@@ -20,7 +20,7 @@ Design for the worst moment first: a bunch sprint of 10+ riders in about 3 secon
 |---|---|---|---|---|
 | [Public event search and event page](designs/public-event-results.md) | `/events`, `/e/[eventSlug]` | Everyone | Any | 1.5 |
 | Series index | `/series/[id]` | Everyone | Any | 1.5 |
-| Public live results | `/e/[eventSlug]/[raceSlug]?cat=` | Riders, spectators | Phone | 1.5 (MVP: no results view; staff compare in the diff report on the race wrap-up page) |
+| Released race results | `/e/[eventId]/[waveId]?cat=` | Riders, spectators | Phone | 1.5 (released provisional results) |
 | Start lists (screen + print) | `/e/[eventSlug]/start-list` | Promoter, riders | Any + paper | 1.5 |
 | Event setup wizard | `/admin/events/new`, `/admin/events/[id]` | Promoter | Laptop | 1 (basic event and field setup); 1.5 (full wizard) |
 | Rider import | `/admin/events/[id]/import` | Promoter | Laptop | MVP |

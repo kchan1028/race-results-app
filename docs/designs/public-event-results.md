@@ -1,15 +1,15 @@
 # Public event search and race results
 
-Status: Proposed screen design for Phase 1.5. The event owner chose **Public** as the default for new events. Riders and spectators can search for a public event, choose a race and category, and read results without signing in. Event owners and authorized admins can make the whole event private.
+Status: Public directory, released provisional results, and organizer visibility controls implemented. The event owner chose **Public** as the default for new events. Riders and spectators can search for a public event, choose a race and category, and read results without signing in. Event owners and authorized admins can make the whole event private.
 
 ## Visitors can find an event and share a result
 
-| Screen | Proposed route | What the visitor can do |
+| Screen | Route | What the visitor can do |
 |---|---|---|
 | Event search | `/`, `/events` | Search by event name, city or club. Filter by year and discipline. See each event’s date, venue and results status. |
-| Event page | `/e/[eventSlug]` | Pick a race or start wave. See whether its results are scheduled, provisional or official. |
-| Race results | `/e/[eventSlug]/[raceSlug]?cat=[category]` | Pick a category, find a rider by name, team or bib, and share the category link. Read placing and time or finish status on a phone. |
-| Event visibility | `/admin/events/[id]` | Choose Public or Private, save, and open the public page to check the outcome. This screen requires event management permission. |
+| Event page | `/e/[eventId]` | Pick a race or start wave. See whether provisional results are available. |
+| Race results | `/e/[eventId]/[waveId]?cat=[category]` | Pick a category, find a rider by name, team or bib, and share the category link. Read placing and time or finish status on a phone. |
+| Event visibility | `/admin/events/visibility?event=[eventId]` | Choose Public or Private, publish the event page, and release or withdraw a frozen result. This screen requires event management permission. |
 
 The results page keeps the event and race names visible so visitors can confirm they have the right result. Category selection updates the share link. Rider search filters the displayed category and keeps the original places. On narrow screens, the rider cell includes the team and bib, so place, rider and time fit without sideways scrolling. When a race has no publishable results, the page gives a clear message in the results area.
 

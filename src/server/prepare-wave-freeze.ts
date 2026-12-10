@@ -109,12 +109,16 @@ export async function readWaveFreeze(tx: FreezeDatabase, raceId: string, seq: nu
   );
   const snapshot = read.rows[0].snapshot;
   if (!snapshot) return { status: 'missing-snapshot' } as const;
+  return scoreWaveSnapshot(snapshot);
+}
+
+export function scoreWaveSnapshot(snapshot: Replay) {
   const validEngine = snapshot.engineVersion === roadEngine
     || (snapshot.engineVersion === criteriumEngine && !!snapshot.lapCount);
   if (!validEngine || !Array.isArray(snapshot.devices)) {
     return { status: 'unsupported' } as const;
   }
-  const crossings = scoringCrossingsInDeviceWindows(raceId, snapshot.crossings, snapshot.devices);
+  const crossings = scoringCrossingsInDeviceWindows(snapshot.raceId, snapshot.crossings, snapshot.devices);
   const results = scoreFrozenInputs(snapshot.engineVersion, {
     roster: snapshot.scoringRoster, crossings, rulings: snapshot.rulings,
     lapCount: snapshot.lapCount, gunTimeMs: snapshot.gunTimeMs,
