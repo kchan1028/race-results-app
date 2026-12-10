@@ -27,7 +27,7 @@
   margin-inline-end: 0.5rem;
   border-radius: 50%;
   vertical-align: middle;
-  background: conic-gradient(var(--color-accent, #0b5d4b) var(--wave-hold-angle), #d8dfdb 0);
+  background: conic-gradient(var(--color-accent, #0b5d4b) var(--wave-hold-angle), var(--color-hold-track) 0);
   mask-image: radial-gradient(transparent 48%, #000 50%);
 }
 
@@ -45,8 +45,7 @@
   }
 }
 
-/* These buttons are white with dark text, so the global accent hover fill would leave
-   dark text on dark green. They take a light tint instead, still only on a real pointer. */
+/* Keep surface text on a surface background when hovering. */
 @media (hover: hover) and (pointer: fine) {
   .controls button:hover:not(:disabled) {
     background: var(--color-bg, #f7f8f5);

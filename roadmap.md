@@ -16,6 +16,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Race roster schema | Implemented | [Roster migration and test](docs/data-model.md) |
 | Event staff assignment storage | Implemented | [Assignment migration and tests](docs/data-model.md#event-staff-assignments) |
 | Append-only crossing history | Implemented | [Crossing migration and test](docs/data-model.md#crossing-history) |
+| Dark mode | Implemented | [Appearance browser tests](tests/e2e/appearance.spec.ts) |
 | Basic promoter event and field setup | Implemented | [Setup browser test](tests/e2e/promoter-event-setup.spec.ts) |
 | Timing MVP (Phase 1) | Planned | |
 | Device finish evidence | Implemented | [Evidence migration and tests](docs/data-model.md#device-finish-evidence) |
