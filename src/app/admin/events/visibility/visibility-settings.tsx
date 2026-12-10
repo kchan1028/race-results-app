@@ -125,7 +125,9 @@ function EventPublication({ event, client, token, update }: { event: Event; clie
         <p className="hint">Drafts and private events stay out of search. Visibility applies to every wave and result.</p>
         <button disabled={pending}>Save visibility</button>
       </form>
-      <p>{event.public_visibility && event.published ? 'Public event page is visible.' : 'Public event page is hidden.'}</p>
+      <p>{event.public_visibility && event.published ? 'Public event page is visible.' : 'Public event page is hidden.'}
+        {event.public_visibility && event.published && <> <a href={`/e/${event.event_id}`}>View public page</a></>}
+      </p>
     </section>
     <section>
       <h2>Race results</h2>

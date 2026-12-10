@@ -19,6 +19,8 @@ export function AppBar() {
   const path = usePathname() ?? '/';
   const access = useStaffTools();
   const signedOut = access.state === 'signed-out';
+  const publicPage = path === '/events' || path.startsWith('/e/');
+  const showPublicEvents = publicPage || signedOut;
   const visibleTools = access.state === 'ready'
     ? tools.filter(({ tool }) => access.tools.includes(tool))
     : [];
@@ -43,7 +45,7 @@ export function AppBar() {
       resized.disconnect();
       strip.removeEventListener('scroll', markScrolled);
     };
-  }, [path, visibleTools.length]);
+  }, [path, showPublicEvents, visibleTools.length]);
 
   return (
     <header className="app-bar">
@@ -59,7 +61,7 @@ export function AppBar() {
         </Link>
         <nav aria-label="Tools" className="app-tabs" ref={tabs} onFocus={(event) => tabs.current && revealKeyboardFocus(tabs.current, event.target)}>
           <ul>
-            {visibleTools.map((tool) => (
+            {showPublicEvents ? <li><a href="/events" aria-current={publicPage ? 'page' : undefined}>Events</a></li> : visibleTools.map((tool) => (
               <li key={tool.href}>
                 <Link href={tool.href} aria-current={tool.owns(path) ? 'page' : undefined}>{tool.label}</Link>
               </li>

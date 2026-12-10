@@ -32,6 +32,7 @@ test('an event admin publishes a public draft, releases a frozen result, then ma
   await page.getByRole('checkbox', { name: 'Publish event page' }).check();
   await page.getByRole('button', { name: 'Save visibility' }).click();
   await expect(page.getByText('Public event page is visible.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View public page' })).toHaveAttribute('href', '/e/fixture-event');
 
   await page.getByRole('button', { name: 'Release snapshot 2' }).click();
   await expect(page.getByText('Released snapshot 2')).toBeVisible();

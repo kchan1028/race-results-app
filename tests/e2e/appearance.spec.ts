@@ -58,7 +58,7 @@ test('the app bar is the one banner, holding the tools and the theme switch', as
   await page.goto('/');
   const banner = page.getByRole('banner');
   await expect(banner).toHaveCount(1);
-  await expect(banner.getByRole('navigation', { name: 'Tools' }).getByRole('link')).toHaveCount(0);
+  await expect(banner.getByRole('navigation', { name: 'Tools' }).getByRole('link')).toHaveText(['Events']);
   await expect(banner.getByRole('button', { name: 'Dark mode' })).toBeVisible();
   // Page content adds no header of its own on the home page.
   await expect(page.locator('main header')).toHaveCount(0);

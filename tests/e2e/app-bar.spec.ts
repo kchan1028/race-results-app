@@ -259,12 +259,13 @@ test('tabs and the dark mode switch do not animate', async ({ page }) => {
 
 test('signed-out visitors must sign in to use staff tools @smoke', async ({ page }) => {
   await page.goto('/');
-  await expect(tools(page).getByRole('link')).toHaveCount(0);
+  await expect(tools(page).getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
+  await expect(tools(page).getByRole('link')).toHaveText(['Events']);
 
   for (const path of ['/time', '/start', '/review', '/admin/import']) {
     await page.goto(path);
     await expect(page.getByRole('main').getByRole('link', { name: /sign in/i })).toHaveAttribute('href', '/sign-in');
-    await expect(tools(page).getByRole('link')).toHaveCount(0);
+    await expect(tools(page).getByRole('link')).toHaveText(['Events']);
   }
   await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
 });
