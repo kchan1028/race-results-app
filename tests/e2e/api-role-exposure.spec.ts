@@ -1,4 +1,7 @@
 // @covers supabase/tests/api_role_exposure.sql
+// @covers supabase/tests/event_publication.sql
+// @covers supabase/migrations/20261210190000_event_publication.sql
+// @covers supabase/migrations/20261210191000_public_event_reads.sql
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -14,6 +17,7 @@ const reviewedFunctions = [
   'correct_measured_bib(uuid,uuid,integer,integer,uuid,text)',
   'create_organized_event(uuid,uuid,text,date,text,text,text,jsonb)',
   'import_event_entries(uuid,jsonb)',
+  'list_my_event_publication()',
   'list_my_event_setup_organizations()',
   'list_my_import_events()',
   'list_my_open_device_handoffs()',
@@ -28,6 +32,8 @@ const reviewedFunctions = [
   'record_race_start(uuid,integer,bigint,text)',
   'record_unmeasured_place(uuid,uuid,integer,uuid,integer,text)',
   'remove_official_crossing(uuid,uuid,integer,uuid,text)',
+  'set_event_publication(uuid,boolean,boolean)',
+  'set_wave_publication(uuid,integer)',
   'timing_server_epoch_ms()',
 ].sort();
 
@@ -172,12 +178,22 @@ test.describe('API role exposure', () => {
       .filter((name) => name.endsWith('.sql'))
       .sort();
     for (const migration of migrations) {
+      if (migration === '20261210190000_event_publication.sql') {
+        psql(`with club as (insert into public.organizations (name) values ('Legacy fixture club') returning id)
+          insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+          select id, 'Legacy fixture event', '2030-04-06', 'Fixture park', 'UTC', 'road' from club;`);
+      }
       psql(readFileSync(path.join(repoRoot, 'supabase/migrations', migration), 'utf8'));
     }
   });
 
   test.afterAll(() => {
     if (containerId) docker(['stop', containerId]);
+  });
+
+  test('existing events stay private and the publication rules pass against all migrations', () => {
+    expect(psql("select public_visibility::text || ':' || published::text from public.events where name = 'Legacy fixture event'")).toBe('false:false');
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/event_publication.sql'), 'utf8'));
   });
 
   test('browser roles see only reviewed crossing columns and staff functions @smoke', () => {
