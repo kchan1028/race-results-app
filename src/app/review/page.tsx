@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { browserSupabase } from '../../client/supabase';
-import styles from './review-waves.module.css';
 
 type ReviewWave = { race_id: string; event_name: string; event_date: string; wave_name: string };
 
@@ -56,7 +55,7 @@ function ReviewWaveList({ client }: { client: NonNullable<ReturnType<typeof brow
   if (waves.length === 0) return <p>No waves are assigned to you as an official.</p>;
 
   return (
-    <ul aria-label="Waves to review" className={styles.waves}>
+    <ul aria-label="Waves to review" className="link-rows" role="list">
       {waves.map((wave) => (
         <li key={wave.race_id}>
           <Link href={`/time/${wave.race_id}/review`}>

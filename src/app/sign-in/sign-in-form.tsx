@@ -162,7 +162,7 @@ export function SignInForm() {
             </div>
           )}
           {access.state === 'ready' && (access.tools.length ? (
-            <nav aria-label="Staff tools" className={styles.tools}>
+            <nav aria-label="Staff tools" className={`${styles.tools} link-rows`}>
               {access.tools.includes('start') && <Link href="/start">Start a wave</Link>}
               {access.tools.includes('time') && <Link href="/time">Time a wave</Link>}
               {access.tools.includes('time') && <Link href="/time/pair">Show this phone’s id</Link>}

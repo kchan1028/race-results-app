@@ -103,7 +103,7 @@ The [official results SQL tests](../../supabase/tests/official_result_loads.sql)
 
 The schema tests start a disposable Postgres 17 container without network access or a host database connection. A [local fixture](../../supabase/tests/fixtures/schema-bootstrap.sql) supplies the API roles, Auth account primary key and synthetic signed-in account lookup before the migrations run. The tests check bib rules, database references, append-only history, retry IDs and API-role grants.
 
-The database suite also loads the synthetic event seed twice and checks that the two event days and their categories appear once.
+The database suite also loads the synthetic event seed twice and checks that the two event days and their categories appear once. After the other database tests it loads the demo race weekend twice and checks its waves, entries and invented riders; a unit test checks that the demo import file previews with no problems and keeps no contact details.
 
 ### Synthetic race fixtures
 

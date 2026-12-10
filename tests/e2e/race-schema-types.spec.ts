@@ -1,4 +1,6 @@
 // @covers scripts/test-race-schema.sh
+// @covers supabase/demo/demo-seed.sql
+// @covers supabase/tests/demo/demo_seed.sql
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
@@ -126,6 +128,12 @@ function sqlFiles(directory: string): string[] {
 const migrations = sqlFiles('supabase/migrations');
 const seedRuns = ['supabase/seed.sql', 'supabase/seed.sql'];
 const schemaTests = sqlFiles('supabase/tests');
+// Loaded after supabase/tests/*.sql so those counts stay on the fixture seed. Twice checks reapply.
+const demoLoads = [
+  'supabase/demo/demo-seed.sql',
+  'supabase/demo/demo-seed.sql',
+  'supabase/tests/demo/demo_seed.sql',
+];
 
 function readJsonLines<T>(filePath: string): T[] {
   const text = readFileSync(filePath, 'utf8').trim();
@@ -193,7 +201,8 @@ function assertNoHostedCredentials(run: SchemaRun): void {
 function assertSchemaPrepared(sqlCalls: SqlCall[], includeTests: boolean): void {
   const transactionalFiles = includeTests ? [...migrations, ...seedRuns] : migrations;
   const expectedFiles = includeTests ? [...transactionalFiles, ...schemaTests] : transactionalFiles;
-  expect(sqlCalls).toHaveLength(1 + expectedFiles.length);
+  const trailingFiles = includeTests ? demoLoads : [];
+  expect(sqlCalls).toHaveLength(1 + expectedFiles.length + trailingFiles.length);
   expect(sqlCalls[0]?.args).toEqual(PSQL_PREFIX);
   expect(sqlCalls[0]?.stdin).toBe(bootstrapSql);
   expect(bootstrapSql.startsWith(apiRoleSql)).toBe(true);
@@ -203,6 +212,15 @@ function assertSchemaPrepared(sqlCalls: SqlCall[], includeTests: boolean): void 
     const usesTransaction = index < transactionalFiles.length;
     expect(call?.args).toEqual(
       usesTransaction ? [...PSQL_PREFIX, '--single-transaction'] : PSQL_PREFIX,
+    );
+    expect(call?.stdin).toBe(readFileSync(file, 'utf8'));
+  });
+
+  trailingFiles.forEach((file, index) => {
+    const call = sqlCalls[1 + expectedFiles.length + index];
+    const reappliesSeed = index < 2;
+    expect(call?.args).toEqual(
+      reappliesSeed ? [...PSQL_PREFIX, '--single-transaction', '-f', '-'] : PSQL_PREFIX,
     );
     expect(call?.stdin).toBe(readFileSync(file, 'utf8'));
   });
@@ -295,7 +313,11 @@ test('the default schema run stays network-isolated and seeds twice before testi
   const run = runSchema([]);
 
   expect(run.status).toBe(0);
-  expect(run.stdout).toBe('PSQL_STDOUT\n'.repeat(1 + migrations.length + seedRuns.length + schemaTests.length));
+  expect(run.stdout).toBe(
+    'PSQL_STDOUT\n'.repeat(
+      1 + migrations.length + seedRuns.length + schemaTests.length + demoLoads.length,
+    ),
+  );
   expect(run.stderr).toBe('');
 
   const dockerRun = run.invocations.find((call) => call.cmd === 'docker' && call.args[0] === 'run');
