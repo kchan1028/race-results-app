@@ -108,7 +108,16 @@ test('the capture area prints as a race number and the numerals shrink as digits
   expect(word.height).toBeLessThanOrEqual(1);
 
   await expect(page.getByRole('heading', { name: 'Junior wave' })).toHaveCSS('font-weight', '900');
-  await expect(page.getByText('Wave time').locator('strong')).toHaveCSS('font-weight', '900');
+  const waveTime = page.getByText('Wave time').locator('strong');
+  await expect(waveTime).toHaveCSS('font-weight', '900');
+  // Below 40rem the wave time stays the numeric size, with the numeric tracking.
+  const phoneFigure = await waveTime.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return { size: parseFloat(style.fontSize), tracking: parseFloat(style.letterSpacing), root };
+  });
+  expect(phoneFigure.size).toBeCloseTo(phoneFigure.root * 1.25, 0);
+  expect(phoneFigure.tracking).toBeGreaterThan(0);
 
   await expect(record).toBeEnabled();
   await bib.fill('42');
@@ -185,8 +194,33 @@ test('a wide console places the race-number panel beside the crossings', async (
   await expect(page.getByRole('main')).toHaveCSS('max-width', '1152px');
 
   const region = capture(page);
+  const bib = region.getByRole('textbox', { name: 'Bib number' });
+  await bib.fill('7');
+  const rootPx = parseFloat(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize));
+  const shortSize = parseFloat(await bib.evaluate((field) => getComputedStyle(field).fontSize));
+  // A short bib may print up to 9rem here, larger than the previous 6.5rem ceiling.
+  expect(shortSize).toBeGreaterThan(rootPx * 6.5);
+  expect(shortSize).toBeLessThanOrEqual(rootPx * 9 + 0.5);
+  await bib.fill('2147483647');
+  const longSize = parseFloat(await bib.evaluate((field) => getComputedStyle(field).fontSize));
+  expect(longSize).toBeLessThan(shortSize);
+
+  const waveTime = page.getByText('Wave time').locator('strong');
+  const wideFigure = await waveTime.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const probe = document.createElement('span');
+    probe.style.fontSize = 'var(--text-xl)';
+    document.body.append(probe);
+    const xl = parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+    return { size: parseFloat(style.fontSize), tracking: parseFloat(style.letterSpacing), xl };
+  });
+  expect(wideFigure.size).toBeCloseTo(wideFigure.xl, 0);
+  expect(wideFigure.size).toBeGreaterThan(rootPx * 1.25);
+  expect(wideFigure.tracking).toBeLessThan(0);
+
   const record = region.getByRole('button', { name: 'Record bib' });
-  await region.getByRole('textbox', { name: 'Bib number' }).fill('42');
+  await bib.fill('42');
   await expect(record).toBeEnabled();
   await record.click();
   await expect(page.getByRole('list', { name: 'Recent queued crossings' })).toBeVisible();

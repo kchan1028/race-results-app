@@ -28,6 +28,7 @@ src/app/globals.css=tests/e2e/race-number-panel.spec.ts
 src/app/globals.css=tests/e2e/rider-import-screen.spec.ts
 src/app/globals.css=tests/e2e/staff-page-layout.spec.ts
 src/app/globals.css=tests/e2e/staff-sign-in.spec.ts
+src/app/globals.css=tests/e2e/timing-console-capture.spec.ts
 src/app/globals.css=tests/e2e/timing-official-review.spec.ts
 src/app/globals.css=tests/e2e/visual-system.spec.ts
 src/app/layout.tsx=tests/e2e/app-bar.spec.ts

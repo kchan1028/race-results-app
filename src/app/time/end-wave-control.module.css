@@ -4,18 +4,23 @@
   initial-value: 0deg;
 }
 
+/* Ending the wave is the last thing a timer does, so it sits below the capture area, apart from it. */
+.controls {
+  margin-block-start: var(--space-5);
+}
+
 .controls button {
   min-block-size: var(--target-console, 56px);
   padding-inline: 0.75rem;
-  border: 1px solid var(--color-border, #6b7773);
-  border-radius: 0.5rem;
-  background: var(--color-surface, #fff);
-  color: var(--color-text, #172522);
+  border: 2px solid var(--color-text);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
   font: inherit;
 }
 
 .controls button:focus-visible {
-  outline: 3px solid var(--color-focus, #1d4ed8);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -27,7 +32,7 @@
   margin-inline-end: 0.5rem;
   border-radius: 50%;
   vertical-align: middle;
-  background: conic-gradient(var(--color-accent, #0b5d4b) var(--wave-hold-angle), var(--color-hold-track) 0);
+  background: conic-gradient(var(--color-text) var(--wave-hold-angle), var(--color-hold-track) 0);
   mask-image: radial-gradient(transparent 48%, #000 50%);
 }
 
@@ -48,6 +53,6 @@
 /* Keep surface text on a surface background when hovering. */
 @media (hover: hover) and (pointer: fine) {
   .controls button:hover:not(:disabled) {
-    background: var(--color-bg, #f7f8f5);
+    background: var(--color-bg);
   }
 }
