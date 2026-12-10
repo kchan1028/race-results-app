@@ -152,7 +152,7 @@ export function SignInForm() {
       {step.name === 'signed-in' && (
         <div className="stack">
           <p className="status">Signed in as <strong>{step.email}</strong></p>
-          <nav aria-label="Staff tools" className={styles.tools}>
+          <nav aria-label="Staff tools" className={`${styles.tools} link-rows`}>
             <Link href="/admin/events/new">Create an event</Link>
             <Link href="/start">Start a wave</Link>
             <Link href="/time">Time a wave</Link>

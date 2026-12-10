@@ -192,10 +192,11 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
       {missingAnchor ? <p>A placement refers to a crossing that no longer has a measured time.</p>
         : finish.length === 0 ? <p>No accepted crossings yet.</p>
         : (
-          <ol aria-label="Finish order">
+          <ol aria-label="Finish order" className="ruled-rows" role="list">
             {finish.map((row) => (
               <li key={row.crossing_id}>
-                {row.bib === null ? 'Unknown rider' : `Bib ${row.bib}`}
+                {row.bib === null ? 'Unknown rider'
+                  : <><span className="visually-hidden">Bib </span><span className="bib">{row.bib}</span></>}
                 {row.crossed_at_ms === null && ' · No measured time'}
               </li>
             ))}
