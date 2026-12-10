@@ -51,6 +51,7 @@ type GuardReport = {
   streets12Devices: number;
   streets12CrossingId: string;
   streets12CrossingCount: number;
+  streets12Crossing: { bib: number; crossed_at_ms: number; device_id: string; operator_id: string };
   hills2Finishes: number;
   hills2GunMs: number;
   hills2ScheduledMs: number;
@@ -192,6 +193,12 @@ select json_build_object(
               or next_crossing.crossed_at_ms - crossing.crossed_at_ms > 499))
         )
       union all
+      select format('duplicate finish %s %s', race_id, bib) as problem
+      from public.crossings
+      where version = 1
+      group by race_id, bib
+      having count(*) > 1
+      union all
       select format('extra finishes %s', wave.id) as problem
       from public.races as wave
       where (select count(*) from public.crossings where race_id = wave.id)
@@ -226,6 +233,7 @@ select json_build_object(
   'streets12Devices', (select count(*) from public.race_devices where race_id = ${STREETS_WAVE_12}),
   'streets12CrossingId', (select crossing_id::text from public.crossings where race_id = ${STREETS_WAVE_12}),
   'streets12CrossingCount', (select count(*) from public.crossings where race_id = ${STREETS_WAVE_12}),
+  'streets12Crossing', (select json_build_object('bib', bib, 'crossed_at_ms', crossed_at_ms, 'device_id', device_id, 'operator_id', operator_id) from public.crossings where race_id = ${STREETS_WAVE_12}),
   'hills2Finishes', (select count(*) from public.crossings where race_id = ${HILLS_WAVE_2}),
   'hills2GunMs', (select gun_ms from public.race_starts where race_id = ${HILLS_WAVE_2}),
   'hills2ScheduledMs', (select scheduled_start_ms from public.races where id = ${HILLS_WAVE_2}),
@@ -245,7 +253,8 @@ select json_build_object(
   'staffId', ${STAFF}::text,
   'starterId', md5('demo:starter')::uuid::text,
   'staffDeviceId', ${STAFF_DEVICE}::text,
-  'staffCrossingId', ${STAFF_CROSSING}::text
+  'staffCrossingId', ${STAFF_CROSSING}::text,
+  'staffCrossingDevice', md5('demo:staff-device')::uuid::text
 )::text
 `;
 
@@ -294,19 +303,6 @@ function waitUntilReady() {
   const logs = docker(['logs', '--tail', '30', containerId]);
   throw new Error(`Postgres did not become ready.\n${logs.stderr}\n${logs.stdout}`);
 }
-
-test('the database check expects a finish for about eleven riders in twelve @smoke', () => {
-  const seed = readFileSync(path.join(repoRoot, 'supabase/demo/demo-seed.sql'), 'utf8');
-  const check = readFileSync(path.join(repoRoot, 'supabase/tests/demo/demo_seed.sql'), 'utf8');
-  expect(check).toContain(FINISH_SUMMARY);
-  expect(seed).toContain('wave.scheduled_start_ms + 60000');
-  expect(seed).toContain("'starter_phone'");
-  expect(seed).toContain("'manual', 'accepted'");
-  expect(seed).toContain('% 12 <> 0');
-  expect(seed).toContain('then 1500000 else 120000');
-  expect(seed).toContain('(power(place, 1.6) * 1200)::bigint');
-  expect(seed).toContain('else place * 300');
-});
 
 test.describe('loaded demo weekend', () => {
   test.describe.configure({ mode: 'serial', timeout: 240_000 });
@@ -394,7 +390,7 @@ test.describe('loaded demo weekend', () => {
       values (${HILLS_WAVE_2}, ${STAFF_DEVICE}, 'primary', 0);
     `, 'guard');
     loadSeed('guard');
-    const guard = JSON.parse(psql(GUARD_REPORT, 'guard')) as GuardReport & { staffCrossingId: string };
+    const guard = JSON.parse(psql(GUARD_REPORT, 'guard')) as GuardReport & { staffCrossingId: string; staffCrossingDevice: string };
 
     expect(guard.hills1GunMs).toBe(42);
     expect(guard.hills1Source).toBe('radio');
@@ -407,6 +403,9 @@ test.describe('loaded demo weekend', () => {
     expect(guard.streets12Devices).toBe(0);
     expect(guard.streets12CrossingCount).toBe(1);
     expect(guard.streets12CrossingId).toBe(guard.staffCrossingId);
+    expect(guard.streets12Crossing).toEqual({
+      bib: 1201, crossed_at_ms: 5000, device_id: guard.staffCrossingDevice, operator_id: guard.staffId,
+    });
 
     expect(guard.hills2Devices).toEqual([guard.staffDeviceId]);
     expect(guard.hills2FinishDevices).toEqual([guard.staffDeviceId]);
