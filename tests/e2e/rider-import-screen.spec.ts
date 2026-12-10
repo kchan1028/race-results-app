@@ -566,3 +566,13 @@ test('the preview summary pairs an icon and words with its tone, and the row hin
   await expect(summary.locator('svg.status-icon')).toHaveCSS('background-color', 'rgb(227, 243, 234)');
   await expect(summary.locator('svg.status-icon')).toHaveCSS('stroke', 'rgb(11, 92, 59)');
 });
+
+test('a signed-out visitor sees a sign-in link and no file chooser on the import screen @smoke', async ({ page }) => {
+  await page.goto('/admin/import');
+  await expect(page.getByRole('heading', { level: 1, name: 'Import riders' })).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  await expect(main).toContainText('Sign in to import riders.');
+  await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+});

@@ -277,3 +277,20 @@ test('a signed-in account sees only the tools it was granted, in bar order', asy
   await expect(tools(page).getByRole('link', { name: 'Start' })).toHaveCount(0);
   await expect(tools(page).getByRole('link', { name: 'Review' })).toHaveCount(0);
 });
+
+test('a signed-in account shows no tool tabs while its tools load or when they cannot be read', async ({ page }) => {
+  await rememberSession(page, 'official@example.test');
+  let answer: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', async (route) => {
+    await held;
+    await route.fulfill({ status: 403, json: { message: 'denied' } });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('banner').getByText('official@example.test')).toBeVisible();
+  await expect(tools(page).getByRole('link')).toHaveCount(0);
+  const denied = page.waitForResponse('**/rest/v1/rpc/list_my_staff_tools');
+  answer?.();
+  await denied;
+  await expect(tools(page).getByRole('link')).toHaveCount(0);
+});
