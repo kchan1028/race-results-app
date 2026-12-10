@@ -12,6 +12,7 @@ scripts/test-race-schema.sh=tests/e2e/race-schema-ci.spec.ts
 scripts/test-race-schema.sh=tests/e2e/race-schema-types.spec.ts
 scripts/test-race-schema.sh=tests/e2e/synthetic-seed.spec.ts
 src/app/**=tests/e2e/home.spec.ts
+src/app/admin/events/new/**=tests/e2e/event-visibility.spec.ts
 src/app/admin/events/new/**=tests/e2e/promoter-event-setup.spec.ts
 src/app/admin/events/visibility/**=tests/e2e/event-visibility.spec.ts
 src/app/admin/import/**=tests/e2e/rider-import-screen.spec.ts
