@@ -1187,6 +1187,7 @@ test('the longest valid bib shows in full on a narrow phone before it is recorde
     return icon.left >= key.left && icon.right <= key.right;
   })).toBe(true);
   // Recording that bib at this size keeps the page from scrolling sideways, chip and all.
+  await expect(page.getByRole('button', { name: 'Record bib' })).toBeEnabled();
   await bib.press('Enter');
   await expect(page.getByRole('list', { name: 'Recent queued crossings' }).getByRole('listitem')).toHaveText(['Bib 2147483647']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -1201,9 +1202,12 @@ test('the longest valid bib shows in full on a narrow phone before it is recorde
       return ink.left >= key.left - 0.5 && ink.right <= key.right + 0.5;
     });
   }))).toBe(true);
-  // Enlarged text never makes the main word key smaller than the default 16 px.
+  // The capture labels follow the enlarged text: Record bib at the full 32 px (on its own row),
+  // digits at double their default size.
   const record = page.getByRole('button', { name: 'Record bib' });
-  expect(parseFloat(await record.evaluate((button) => getComputedStyle(button).fontSize))).toBeGreaterThanOrEqual(16);
+  expect(parseFloat(await record.evaluate((button) => getComputedStyle(button).fontSize))).toBeGreaterThanOrEqual(32);
+  const one = page.getByRole('group', { name: 'Bib keypad' }).getByRole('button', { name: '1', exact: true });
+  expect(parseFloat(await one.evaluate((button) => getComputedStyle(button).fontSize))).toBeGreaterThanOrEqual(56);
   await page.addStyleTag({ content: 'html { font-size: 16px; }' });
   // A bib padded with leading zeros still shows readable numerals, however long it gets.
   await bib.fill(`${'0'.repeat(40)}7`);

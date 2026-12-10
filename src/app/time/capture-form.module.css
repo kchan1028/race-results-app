@@ -105,8 +105,8 @@
   border: 1px solid var(--color-border);
   background: var(--color-bg);
   color: var(--color-text);
-  /* Sized to the keypad, so digits fit their keys at any text size. */
-  font-size: min(1.75rem, 11cqi);
+  /* Follows the text size; the container cap only bites at extreme sizes, so a digit always fits. */
+  font-size: min(1.75rem, 35cqi);
   font-weight: var(--weight-number);
 }
 
@@ -115,11 +115,13 @@
   font-weight: 600;
 }
 
-/* Record bib is a word key: full size normally, smaller only when the keypad is very narrow
-   (enlarged text on a small phone), so the label always fits its key. */
-.keypad button[type='submit'] {
-  font-size: max(16px, min(var(--text-base), 7cqi));
-  line-height: 1.15;
+/* When the keypad is narrow for its text size (enlarged text on a small phone), Record bib takes
+   its own full-width row, so its label stays at the user's text size instead of shrinking. The
+   container is measured in em, so the switch follows the text setting, not the screen alone. */
+@container (max-width: 13em) {
+  .keypad button[type='submit'] {
+    grid-column: 1 / -1;
+  }
 }
 
 .keyIcon {
