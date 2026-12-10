@@ -26,6 +26,14 @@
   font-weight: var(--weight-number);
 }
 
+/* Wave time is the figure a timer checks most, so on a wider screen it reads at the large size. */
+@media (min-width: 40rem) {
+  .facts > p > :global(strong) {
+    font-size: var(--text-xl);
+    letter-spacing: -0.02em;
+  }
+}
+
 .status p {
   margin: 0;
 }

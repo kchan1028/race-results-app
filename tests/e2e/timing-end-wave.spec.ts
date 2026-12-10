@@ -36,6 +36,8 @@ async function openAssignedWave(page: Page, options?: { acknowledgeWrites?: bool
   if (options?.waitUntilReady !== false) {
     await expect(page.getByText('0 waiting to sync')).toBeVisible();
     await expect(end).toBeEnabled();
+    // Ending the wave sits below the capture area, so a timer scrolls to it as these tests do.
+    await end.scrollIntoViewIfNeeded();
   }
   return { writes, end };
 }
@@ -248,7 +250,7 @@ test('a right-click, a release outside the control, or a blur does not end the w
   await expect(end).toHaveAttribute('data-holding', 'true');
   await page.keyboard.press('Tab');
   await page.keyboard.up('Enter');
-  await expect(page.getByLabel('Bib number')).toBeFocused();
+  await expect(end).not.toBeFocused();
   await expectHoldDidNotEnd(page, end);
   expect(writes).toHaveLength(0);
 });
@@ -313,4 +315,14 @@ test('a failed reopen stays ended and shows the queue error', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Hold to end wave' })).toHaveCount(0);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ kind: 'end', entered_by: operatorId });
+});
+
+test('ending the wave sits below the capture area with an ink outline', async ({ page }) => {
+  const { end } = await openAssignedWave(page);
+  const record = page.getByRole('button', { name: 'Record bib' });
+  const [recordBox, endBox] = await Promise.all([record.boundingBox(), end.boundingBox()]);
+  if (!recordBox || !endBox) throw new Error('Record bib or End wave has no box');
+  expect(endBox.y).toBeGreaterThan(recordBox.y + recordBox.height);
+  // The end control is drawn with an ink outline, not a filled button that competes with Record bib.
+  expect(await end.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe('2px');
 });

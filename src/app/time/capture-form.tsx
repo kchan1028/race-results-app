@@ -266,7 +266,7 @@ export function CaptureForm({ context, queueRevision, onRecorded, onQueueCount, 
                   {refused ? <p>Sprint correction refused. Ask the official to review this crossing.</p>
                     : resolved ? <p>Unresolved sprint</p>
                     : <div className={styles.actions}>
-                      <button type="button" disabled={busy} onClick={() => void markSprint(clientId)}
+                      <button type="button" className="secondary" disabled={busy} onClick={() => void markSprint(clientId)}
                         aria-label={`Mark crossing ${sequence}${waveTime ? ` at ${waveTime}` : ''} as unresolved sprint`}>
                         Mark as unresolved sprint
                       </button>
