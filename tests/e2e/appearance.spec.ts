@@ -183,3 +183,17 @@ test('on a phone the current tool is in view and its focus outline is not clippe
   await current.focus();
   await expect(current).toHaveCSS('outline-offset', '-3px');
 });
+
+test('narrowing an open page brings the current tool back into view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto('/admin/import');
+  await page.setViewportSize({ width: 320, height: 640 });
+  const current = page.getByRole('navigation', { name: 'Tools' }).getByRole('link', { name: 'Import' });
+  await expect.poll(() => current.evaluate((link) => {
+    const strip = link.closest('nav')!.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    return tab.left >= strip.left && tab.right <= strip.right - fade;
+  })).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});

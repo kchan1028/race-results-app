@@ -18,15 +18,23 @@ export function AppBar() {
   const path = usePathname() ?? '/';
   const tabs = useRef<HTMLElement>(null);
 
-  // On a narrow phone the tabs scroll; centre the current tool in the strip so it is never off-screen.
+  // On a narrow phone the tabs scroll; centre the current tool in the strip so it is never off-screen,
+  // on each page and whenever the strip changes size (a rotated phone, a narrowed window).
   // Only the strip scrolls, so a restored page position or a #fragment target is left alone.
   useEffect(() => {
     const strip = tabs.current;
-    const current = strip?.querySelector<HTMLElement>('a[aria-current="page"]');
-    if (!strip || !current) return;
-    const stripBox = strip.getBoundingClientRect();
-    const tabBox = current.getBoundingClientRect();
-    strip.scrollLeft += tabBox.left + tabBox.width / 2 - (stripBox.left + stripBox.width / 2);
+    if (!strip) return;
+    const centreCurrent = () => {
+      const current = strip.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!current) return;
+      const stripBox = strip.getBoundingClientRect();
+      const tabBox = current.getBoundingClientRect();
+      strip.scrollLeft += tabBox.left + tabBox.width / 2 - (stripBox.left + stripBox.width / 2);
+    };
+    centreCurrent();
+    const resized = new ResizeObserver(centreCurrent);
+    resized.observe(strip);
+    return () => resized.disconnect();
   }, [path]);
 
   // Keep a focused tab fully clear of the strip's edge fade (1.5rem), scrolling only the strip.
