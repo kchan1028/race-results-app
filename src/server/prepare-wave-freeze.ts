@@ -21,6 +21,7 @@ type Inputs = Omit<Parameters<typeof computeCriteriumResults>[0], 'gunTimeMs' | 
 
 const criteriumEngine = 'criterium-finish-v1';
 const roadEngine = 'road-finish-v1';
+const approvalVersion = 'approval-defaults-v1';
 
 function scoreFrozenInputs(
   engineVersion: string,
@@ -31,6 +32,43 @@ function scoreFrozenInputs(
   }
   if (inputs.lapCount === null) throw new RangeError('A criterium needs a lap count');
   return computeCriteriumResults({ ...inputs, lapCount: inputs.lapCount });
+}
+
+type Ruling = Inputs['rulings'][number] & { version?: number; source?: string };
+
+// A DNF that an earlier approval recorded, which each approval re-checks.
+function isApprovalDnf(ruling: Ruling | undefined) {
+  return ruling?.kind === 'dnf' && ruling.source === 'approval';
+}
+
+// The rulings to score with when finding who has a result: approval DNFs count as no ruling.
+function rulingsWithoutApprovalDnfs(inputs: Inputs) {
+  return (inputs.rulings as Ruling[]).filter((ruling) => !isApprovalDnf(ruling));
+}
+
+// Approving records DNF for each rider the results engine leaves without a result and with no ruling,
+// clears an earlier approval DNF once the rider has a result, and for a criterium confirms the laps as
+// shown. The preview shows results with these changes applied, so the official reviews them.
+// `placed` is the bibs scored without approval DNFs, or null when the wave can't be scored yet.
+function approvalDefaults(inputs: Inputs, placed: ReadonlySet<number> | null) {
+  const latest = new Map((inputs.rulings as Ruling[]).map((ruling) => [ruling.entry_id, ruling]));
+  type Change = { entry_id: string; version: number; kind: 'dnf' | 'clear' };
+  const changes: Change[] = placed === null ? [] : inputs.scoringRoster.flatMap(({ entry_id, bib }): Change[] => {
+    const ruling = latest.get(entry_id);
+    const open = (ruling?.kind ?? 'clear') === 'clear' || isApprovalDnf(ruling);
+    if (!open) return [];
+    const version = (ruling?.version ?? 0) + 1;
+    if (!placed.has(bib)) return isApprovalDnf(ruling) ? [] : [{ entry_id, version, kind: 'dnf' }];
+    return isApprovalDnf(ruling) ? [{ entry_id, version, kind: 'clear' }] : [];
+  });
+  const changed = new Set(changes.map(({ entry_id }) => entry_id));
+  const rulings = [
+    ...inputs.rulings.filter(({ entry_id }) => !changed.has(entry_id)),
+    ...changes.map(({ entry_id, kind }) => ({ entry_id, kind, laps_down: null, pull_lap: null, pull_order: null })),
+  ];
+  // Every criterium approval records its own lap confirmation, so the snapshot names who approved what was shown.
+  const confirmLaps = inputs.discipline === 'criterium';
+  return { changes, rulings, confirmLaps };
 }
 
 export async function prepareWaveFreeze(raceId: string, officialId: string, reviewedInput?: string) {
@@ -45,42 +83,48 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     }
     const engineVersion = inputs.discipline === 'road' ? roadEngine : criteriumEngine;
 
-    const revision = createHash('sha256').update(JSON.stringify([engineVersion, inputs])).digest('hex');
+    // The approval version changes the hash, so a preview made before approval defaults existed must be refreshed.
+    const revision = createHash('sha256').update(JSON.stringify([engineVersion, approvalVersion, inputs])).digest('hex');
     if (reviewedInput !== undefined && reviewedInput !== revision) return { status: 'changed' } as const;
 
     const crossings = scoringCrossingsInDeviceWindows(raceId, inputs.crossings, inputs.devices);
     const waveBibs = new Set(inputs.scoringRoster.map(({ bib }) => bib));
-    const readiness = raceReadiness({
-      discipline: inputs.discipline,
-      gunTimeMs: inputs.gunTime?.epochMs ?? null,
-      crossingsToFix: selectCrossingsToFix(raceId, waveBibs, crossings).length,
-      riderResultsReviewed: reviewedInput !== undefined,
-      lapConfirmation: inputs.lapConfirmation,
-      deviceEvidence: inputs.deviceEvidence,
-      hasFrozenSnapshot: inputs.head > 0,
-      officialResultsLoaded: false,
-    });
+    const crossingsToFix = selectCrossingsToFix(raceId, waveBibs, crossings).length;
 
     // Officials must review the calculated rows before submitting the exact input revision.
+    // Score once with the recorded rulings to find who has no result, then with the defaults applied.
+    let defaults = approvalDefaults(inputs, null);
     let results = null;
-    if (!readiness.freezeBlockers.includes('crossings') && inputs.gunTime) {
+    if (crossingsToFix === 0 && inputs.gunTime) {
+      const score = (rulings: Inputs['rulings']) => scoreFrozenInputs(engineVersion, {
+        roster: inputs.scoringRoster, crossings, rulings, lapCount: inputs.lapCount, gunTimeMs: inputs.gunTime!.epochMs,
+      });
       try {
-        results = scoreFrozenInputs(engineVersion, {
-          roster: inputs.scoringRoster,
-          crossings,
-          rulings: inputs.rulings,
-          lapCount: inputs.lapCount,
-          gunTimeMs: inputs.gunTime.epochMs,
-        });
+        defaults = approvalDefaults(inputs, new Set(score(rulingsWithoutApprovalDnfs(inputs)).map(({ bib }) => bib)));
+        results = score(defaults.rulings);
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
         return { status: 'invalid-results' } as const;
       }
     }
+    const readiness = raceReadiness({
+      discipline: inputs.discipline,
+      gunTimeMs: inputs.gunTime?.epochMs ?? null,
+      crossingsToFix,
+      riderResultsReviewed: reviewedInput !== undefined,
+      lapConfirmation: defaults.confirmLaps ? 'current' : inputs.lapConfirmation,
+      deviceEvidence: inputs.deviceEvidence,
+      hasFrozenSnapshot: inputs.head > 0,
+      officialResultsLoaded: false,
+    });
+
     const preview = { revision, readiness, results, snapshotSeq: inputs.head };
     if (reviewedInput === undefined) return { status: 'preview', ...preview } as const;
     if (!readiness.canFreeze || results === null) return { status: 'blocked', ...preview } as const;
 
+    await tx.query('select timing_private.apply_approval_defaults($1, $2, $3::jsonb, $4)', [
+      raceId, officialId, JSON.stringify(defaults.changes), defaults.confirmLaps,
+    ]);
     const saved = await tx.query<{ seq: number }>(
       'select timing_private.append_freeze($1, $2, $3) as seq', [raceId, officialId, engineVersion],
     );
