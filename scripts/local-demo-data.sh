@@ -5,6 +5,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# Refuse unless Docker runs on this machine and the stack is loopback-only, so a remote Docker context is never written to.
+scripts/local-stack-start.sh --check \
+  || { echo "Restart it with: supabase stop && scripts/local-stack-start.sh" >&2; exit 1; }
 db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_race-results-app$') \
   || { echo "The local stack isn’t running. Run: scripts/local-stack-start.sh" >&2; exit 1; }
 
