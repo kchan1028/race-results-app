@@ -111,7 +111,7 @@ async function bibPaint(page: Page) {
   });
 }
 
-test('the home page is set in the local Archivo face, with an ink title and a club-blue link @smoke', async ({ page }) => {
+test('the home page is set in the local Archivo face, with an ink title @smoke', async ({ page }) => {
   const fonts = trackFonts(page);
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
@@ -154,7 +154,16 @@ test('the home page is set in the local Archivo face, with an ink title and a cl
   await expect(title).toHaveCSS('color', ink);
   await expect(page.locator('html')).toHaveCSS('background-color', ground);
 
-  const signIn = page.getByRole('link', { name: 'Staff sign-in' });
+  const toggle = page.getByRole('button', { name: 'Dark mode' });
+  await expect(toggle).toHaveCSS('color', ink);
+  await expect(toggle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(toggle).toHaveCSS('border-top-color', ink);
+  await expect(toggle).toHaveCSS('border-top-width', '1px');
+});
+
+test('a sign-in prompt uses the link style in both themes', async ({ page }) => {
+  await page.goto('/review');
+  const signIn = page.getByRole('link', { name: 'Sign in to review a wave' });
   const linkPaint = await signIn.evaluate((anchor) => {
     const style = getComputedStyle(anchor);
     return {
@@ -168,11 +177,8 @@ test('the home page is set in the local Archivo face, with an ink title and a cl
   expect(linkPaint.thickness).toBe('1px');
   expect(linkPaint.offset).toBeCloseTo(linkPaint.fontSize * 0.2, 1);
 
-  const toggle = page.getByRole('button', { name: 'Dark mode' });
-  await expect(toggle).toHaveCSS('color', ink);
-  await expect(toggle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(toggle).toHaveCSS('border-top-color', ink);
-  await expect(toggle).toHaveCSS('border-top-width', '1px');
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  await expect(signIn).toHaveCSS('color', darkLink);
 });
 
 test('a bib is a race number in daylight and at night @smoke', async ({ page }) => {
@@ -204,8 +210,6 @@ test('a bib is a race number in daylight and at night @smoke', async ({ page }) 
   // The click leaves the pointer on the button, and the fine-pointer hover fill covers the pressed wash.
   await page.mouse.move(0, 0);
 
-  const signIn = page.getByRole('link', { name: 'Staff sign-in' });
-  await expect(signIn).toHaveCSS('color', darkLink);
   // Switched on, the toggle is filled in ink with surface-coloured words.
   await expect(toggle).toHaveCSS('color', darkSurface);
   await expect(toggle).toHaveCSS('border-top-color', darkInk);
