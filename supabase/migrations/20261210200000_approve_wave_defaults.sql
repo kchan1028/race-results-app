@@ -71,11 +71,12 @@ begin
     latest := null;
     select * into latest from public.entry_rulings where entry_id = target order by version desc limit 1;
     -- A DNF goes only to a rider with no ruling or a cleared one; a clear only undoes an approval DNF.
+    -- With no earlier ruling the fields are null, so the allowed transitions must be true, not just not false.
     if next_version is distinct from coalesce(latest.version, 0) + 1
-      or not (
+      or (
         (next_kind = 'dnf' and coalesce(latest.kind, 'clear') = 'clear')
         or (next_kind = 'clear' and latest.kind = 'dnf' and latest.source = 'approval')
-      ) then
+      ) is not true then
       raise exception 'The rulings changed. Review the wave again' using errcode = 'P0014';
     end if;
     insert into public.entry_rulings (entry_id, version, client_id, kind, source, made_by, made_at_ms)

@@ -87,7 +87,13 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  -- A later approval clears its own DNF, but never an official's.
+  -- A later approval clears its own DNF, but never an official's, and never a rider with no ruling.
+  begin
+    perform timing_private.apply_approval_defaults(wave, official,
+      jsonb_build_array(jsonb_build_object('entry_id', finished_entry, 'version', 1, 'kind', 'clear')), false);
+    raise exception 'Approval cleared a rider with no ruling';
+  exception when sqlstate 'P0014' then null;
+  end;
   begin
     perform timing_private.apply_approval_defaults(wave, official,
       jsonb_build_array(jsonb_build_object('entry_id', ruled_entry, 'version', 2, 'kind', 'clear')), false);
