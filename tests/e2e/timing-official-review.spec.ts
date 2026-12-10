@@ -316,6 +316,8 @@ test('a road wave shows device evidence, fix counts and ignores crossings that d
   await expect(wrapUp.nth(2).locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
   await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('color', 'rgb(71, 76, 85)');
   await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('background-color', 'rgb(228, 231, 235)');
+  await expect(wrapUp.nth(2).locator('span').last()).toHaveCSS('border-top-left-radius', '6px');
+  await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('border-top-left-radius', '6px');
   await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('color', 'rgb(138, 59, 0)');
   await expect(wrapUp.nth(0).locator('span').last()).toHaveCSS('background-color', 'rgb(253, 240, 220)');
   await expect(page.getByText('Lap confirmation')).toHaveCount(0);
@@ -396,6 +398,18 @@ test('wrap-up checks stay a named list and mark each fact Done or To do @smoke',
   await expect(doneStatus).toHaveCSS('background-color', 'rgb(227, 243, 234)');
   await expect(todoStatus).toHaveCSS('color', 'rgb(138, 59, 0)');
   await expect(todoStatus).toHaveCSS('background-color', 'rgb(253, 240, 220)');
+  const sharedRadius = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.borderRadius = getComputedStyle(document.documentElement).getPropertyValue('--radius');
+    document.body.append(probe);
+    const radius = getComputedStyle(probe).borderTopLeftRadius;
+    probe.remove();
+    return radius;
+  });
+  await expect(doneStatus).toHaveCSS('border-top-left-radius', sharedRadius);
+  await expect(doneStatus).toHaveCSS('border-bottom-right-radius', sharedRadius);
+  await expect(todoStatus).toHaveCSS('border-top-left-radius', sharedRadius);
+  expect(Number.parseFloat(sharedRadius)).toBeLessThan(16);
   expect((await items.nth(2).boundingBox())?.height).toBeGreaterThanOrEqual(44);
 });
 

@@ -56,6 +56,7 @@ src/app/time/**/review/**=tests/e2e/timing-official-review.spec.ts
 src/app/time/**/review/bib-correction-form.tsx=tests/e2e/measured-bib-correction.spec.ts
 src/app/time/**/review/freeze-panel.tsx=tests/e2e/official-comparison-panel.spec.ts
 src/app/time/**/review/official-results-panel.tsx=tests/e2e/official-comparison-panel.spec.ts
+src/app/time/**/review/wave-review.module.css=tests/e2e/measured-bib-correction.spec.ts
 src/app/time/**/review/wave-review.tsx=tests/e2e/link-and-ruled-rows.spec.ts
 src/app/time/**=tests/e2e/timing-console-capture.spec.ts
 src/app/time/**=tests/rehearsal/timing-offline-reload.spec.ts

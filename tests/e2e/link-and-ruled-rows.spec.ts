@@ -270,3 +270,47 @@ test('finish order is ruled rows and each bib is a race-number chip @smoke', asy
   await expect(placed).toHaveCSS('border-bottom-color', darkRule);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+test('device evidence is ruled rows @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await signIn(page);
+  const waveId = 'fixture-device-evidence';
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.fulfill({
+    json: [{
+      discipline: 'road',
+      gun_time_ms: 0,
+      lap_confirmation: 'current',
+      device_evidence: [
+        { device_id: 'matched1-device', status: 'matched' },
+        { device_id: 'missing1-device', status: 'missing' },
+      ],
+      wave_bibs: [101],
+      crossings: [],
+    }],
+  }));
+
+  await page.goto(`/time/${waveId}/review`);
+  const evidence = page.getByRole('list', { name: 'Finish evidence by device' });
+  await expect(evidence).toHaveClass(/ruled-rows/);
+  await expect(evidence).toHaveAttribute('role', 'list');
+  await expect(evidence).toHaveJSProperty('tagName', 'UL');
+  const rows = evidence.getByRole('listitem');
+  await expect(rows).toHaveText(['matched1 · Matched', 'missing1 · No finish report']);
+
+  const first = rows.nth(0);
+  await expect(first).toHaveCSS('padding-top', '4px');
+  await expect(first).toHaveCSS('padding-bottom', '4px');
+  await expect(first).toHaveCSS('border-bottom-width', '1px');
+  await expect(first).toHaveCSS('border-bottom-style', 'solid');
+  await expect(first).toHaveCSS('border-bottom-color', rule);
+
+  const second = rows.nth(1);
+  await expect(second).toHaveCSS('margin-top', '0px');
+  await expect(second).toHaveCSS('border-bottom-color', rule);
+
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(first).toHaveCSS('border-bottom-color', darkRule);
+  await expect(second).toHaveCSS('border-bottom-color', darkRule);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
