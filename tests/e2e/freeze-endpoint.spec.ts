@@ -977,6 +977,14 @@ test.describe('freeze endpoint', () => {
       from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
       where entry.race_id = '${wave}';
     `)).toBe('32 1 dnf,32 2 clear,33 1 dnf');
+    // Each criterium approval records its own confirmation, and the snapshot points to it.
+    expect(psql(`
+      select count(*) || ' ' || bool_and(confirmation.confirmed_by = '${officialId}')::text
+        || ' ' || (select snapshot.confirmation_id = (
+          select id from public.race_confirmations where race_id = '${wave}' order by confirmed_at_ms desc, id desc limit 1)
+          from public.result_snapshots as snapshot where snapshot.race_id = '${wave}' and snapshot.seq = 2)::text
+      from public.race_confirmations as confirmation where confirmation.race_id = '${wave}';
+    `)).toBe('3 true true');
   });
 
   test('approving renews a stale lap confirmation and replay keeps the ruled result', async ({ request }) => {

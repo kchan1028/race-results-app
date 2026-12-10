@@ -66,8 +66,8 @@ function approvalDefaults(inputs: Inputs, placed: ReadonlySet<number> | null) {
     ...inputs.rulings.filter(({ entry_id }) => !changed.has(entry_id)),
     ...changes.map(({ entry_id, kind }) => ({ entry_id, kind, laps_down: null, pull_lap: null, pull_order: null })),
   ];
-  // Changed rulings also renew a lap confirmation that was current before.
-  const confirmLaps = inputs.discipline === 'criterium' && (inputs.lapConfirmation !== 'current' || changes.length > 0);
+  // Every criterium approval records its own lap confirmation, so the snapshot names who approved what was shown.
+  const confirmLaps = inputs.discipline === 'criterium';
   return { changes, rulings, confirmLaps };
 }
 
