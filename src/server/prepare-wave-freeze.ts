@@ -21,6 +21,7 @@ type Inputs = Omit<Parameters<typeof computeCriteriumResults>[0], 'gunTimeMs' | 
 
 const criteriumEngine = 'criterium-finish-v1';
 const roadEngine = 'road-finish-v1';
+const approvalVersion = 'approval-defaults-v1';
 
 function scoreFrozenInputs(
   engineVersion: string,
@@ -82,7 +83,8 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     }
     const engineVersion = inputs.discipline === 'road' ? roadEngine : criteriumEngine;
 
-    const revision = createHash('sha256').update(JSON.stringify([engineVersion, inputs])).digest('hex');
+    // The approval version changes the hash, so a preview made before approval defaults existed must be refreshed.
+    const revision = createHash('sha256').update(JSON.stringify([engineVersion, approvalVersion, inputs])).digest('hex');
     if (reviewedInput !== undefined && reviewedInput !== revision) return { status: 'changed' } as const;
 
     const crossings = scoringCrossingsInDeviceWindows(raceId, inputs.crossings, inputs.devices);
