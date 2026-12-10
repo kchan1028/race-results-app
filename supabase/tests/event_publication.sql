@@ -62,9 +62,17 @@ begin
 
   perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
   perform public.set_event_publication(event, true, true);
+  begin
+    perform public.set_wave_publication(wave, 2);
+    raise exception 'A wave released a snapshot that does not exist';
+  exception when foreign_key_violation then null;
+  end;
   reset role;
   set local role race_freeze_executor;
   if (select count(*) from timing_private.list_public_events('fixture park', 2030, 'road', 0)) <> 1
+      or (select count(*) from timing_private.list_public_events('SYNTHETIC PUBLICATION CLUB', 2030, 'road', 0)) <> 1
+      or exists (select from timing_private.list_public_events('ridge', 2029, 'road', 0))
+      or exists (select from timing_private.list_public_events('ridge', 2030, 'criterium', 0))
       or timing_private.read_public_event(event) ->> 'name' is distinct from 'Synthetic ridge race'
       or timing_private.read_public_result(event, wave) is not null then
     raise exception 'A publicly listed event exposed an unreleased result';

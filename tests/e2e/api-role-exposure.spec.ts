@@ -1,4 +1,7 @@
 // @covers supabase/tests/api_role_exposure.sql
+// @covers supabase/tests/event_publication.sql
+// @covers supabase/migrations/20261210190000_event_publication.sql
+// @covers supabase/migrations/20261210191000_public_event_reads.sql
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -175,12 +178,22 @@ test.describe('API role exposure', () => {
       .filter((name) => name.endsWith('.sql'))
       .sort();
     for (const migration of migrations) {
+      if (migration === '20261210190000_event_publication.sql') {
+        psql(`with club as (insert into public.organizations (name) values ('Legacy fixture club') returning id)
+          insert into public.events (organization_id, name, event_date, venue, timezone, discipline)
+          select id, 'Legacy fixture event', '2030-04-06', 'Fixture park', 'UTC', 'road' from club;`);
+      }
       psql(readFileSync(path.join(repoRoot, 'supabase/migrations', migration), 'utf8'));
     }
   });
 
   test.afterAll(() => {
     if (containerId) docker(['stop', containerId]);
+  });
+
+  test('existing events stay private and the publication rules pass against all migrations', () => {
+    expect(psql("select public_visibility::text || ':' || published::text from public.events where name = 'Legacy fixture event'")).toBe('false:false');
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/event_publication.sql'), 'utf8'));
   });
 
   test('browser roles see only reviewed crossing columns and staff functions @smoke', () => {
