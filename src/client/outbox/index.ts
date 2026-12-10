@@ -353,9 +353,31 @@ export async function openTimingOutbox() {
       await committed(transaction);
     },
 
-    async deviceFinish(raceId: string, deviceId: string): Promise<DeviceFinish | undefined> {
-      const finishes = database.transaction(finishStoreName).objectStore(finishStoreName);
-      return requestResult(finishes.get([raceId, deviceId]));
+    async deviceFinish(raceId: string, deviceId: string): Promise<(DeviceFinish & { undoneCount?: number }) | undefined> {
+      const transaction = database.transaction([finishStoreName, captureStoreName]);
+      const finishes = transaction.objectStore(finishStoreName);
+      const captures = transaction.objectStore(captureStoreName).index(captureSequenceIndex);
+      return new Promise((resolve, reject) => {
+        const saved = finishes.get([raceId, deviceId]);
+        saved.onerror = () => reject(saved.error);
+        saved.onsuccess = () => {
+          const finish: DeviceFinish | undefined = saved.result;
+          if (!finish || finish.crossingCount === 0) {
+            resolve(finish);
+            return;
+          }
+          const history = captures.getAll(captureRange(raceId, deviceId), finish.crossingCount);
+          history.onerror = () => reject(history.error);
+          history.onsuccess = () => {
+            const rows: CaptureRecord[] = history.result;
+            // An older restored report can predate the device's saved capture history.
+            const undoneCount = rows.length === finish.crossingCount
+              ? rows.filter(({ undone, refused }) => undone && !refused).length
+              : 0;
+            resolve(undoneCount ? { ...finish, undoneCount } : finish);
+          };
+        };
+      });
     },
 
     async appendDeviceResume(report: DeviceReport): Promise<void> {

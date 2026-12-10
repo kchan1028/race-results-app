@@ -85,6 +85,7 @@ test('signed-in destinations are ruled links with a chevron and no underline @sm
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)).toBe(true);
   await signIn(page);
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['start', 'time', 'review'] }));
   await page.route('**/rest/v1/rpc/list_my_review_waves', (route) => route.fulfill({
     json: [
       {

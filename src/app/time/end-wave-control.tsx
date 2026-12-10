@@ -105,7 +105,11 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
     <div className={styles.controls}>
       {finish ? (
         <>
-          <p role="status">Wave ended. Recorded {finish.crossingCount} {finish.crossingCount === 1 ? 'crossing' : 'crossings'}.</p>
+          <p role="status">
+            Wave ended. Recorded {finish.crossingCount} {finish.crossingCount === 1 ? 'crossing' : 'crossings'}.
+            {finish.undoneCount !== undefined &&
+              <> {finish.crossingCount - finish.undoneCount} kept on this phone, {finish.undoneCount} undone.</>}
+          </p>
           <p>{reportPending ? 'Device report waiting to sync.' : 'Device report synced.'}</p>
           <button type="button" disabled={busy} onClick={() => void record('resume')}>Reopen wave</button>
         </>

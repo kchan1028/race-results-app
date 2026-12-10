@@ -51,6 +51,9 @@ createServer(async (req, res) => {
     if (resource === '/rest/v1/rpc/timing_server_epoch_ms') {
       return answer(Number((await asStaff(account, 'select public.timing_server_epoch_ms() as ms'))[0].ms));
     }
+    if (resource === '/rest/v1/rpc/list_my_staff_tools') {
+      return answer((await asStaff(account, 'select public.list_my_staff_tools() as tools'))[0].tools);
+    }
     if (resource === '/rest/v1/rpc/list_my_starter_waves') {
       return answer(await asStaff(account, 'select race_id, event_name, event_date::text, wave_name, started from public.list_my_starter_waves()'));
     }

@@ -55,6 +55,7 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 - Mark creates a crossing with bib = null; it appears in the list as Unknown (and in the review queue from Phase 1.5). The timer can tap it later to fill in the bib.
 - Invalid bib (not in this race/event): record it anyway, flag the row amber. Never reject.
 - A crossing goes to the wave the bib belongs to, whatever tab is open (Phase 1.5, with wave tabs).
+- After ending a wave, the timer sees the phone’s original capture count. If they used Undo, they also see how many crossings the phone kept and how many they undid.
 - Undo removes the last crossing for 10 s. After that, edit from the list. Undo and deletes are soft (logged).
 - Feedback on every entry: short vibration (`navigator.vibrate`), a click sound, a brief row highlight. Respect a mute toggle.
 - Keep the screen awake during a race (Wake Lock API). Back gesture/navigation away asks first.

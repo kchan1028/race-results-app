@@ -273,6 +273,12 @@ test('pressing a partly hidden phone tab does not slide it away before release',
   await page.goto('/time');
   const strip = page.getByRole('navigation', { name: 'Tools' });
   const importTab = strip.getByRole('link', { name: 'Import' });
+  await expect(importTab).toBeVisible();
+  // Let the font and the tab strip's resize observer finish before positioning the pointer.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
   // Scroll so only the first 20 px of Import show at the strip's right edge.
   const point = await strip.evaluate((nav) => {
     const link = [...nav.querySelectorAll('a')].find((a) => a.textContent === 'Import')!;

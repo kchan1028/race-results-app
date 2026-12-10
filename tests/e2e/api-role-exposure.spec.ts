@@ -18,6 +18,7 @@ const reviewedFunctions = [
   'list_my_import_events()',
   'list_my_open_device_handoffs()',
   'list_my_review_waves()',
+  'list_my_staff_tools()',
   'list_my_starter_waves()',
   'list_my_timing_assignments()',
   'list_wave_entry_rulings(uuid)',

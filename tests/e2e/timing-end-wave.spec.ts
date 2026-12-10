@@ -318,6 +318,40 @@ test('a failed reopen stays ended and shows the queue error', async ({ page }) =
   expect(writes[0]).toMatchObject({ kind: 'end', entered_by: operatorId });
 });
 
+test('the finish screen explains an undo while reporting the original capture count', async ({ page, context }) => {
+  const { writes, end } = await openAssignedWave(page);
+  await context.setOffline(true);
+  const bib = page.getByLabel('Bib number');
+  for (const number of ['101', '102']) {
+    await bib.fill(number);
+    await bib.press('Enter');
+    await expect(page.getByText(`Bib ${number} saved on this device.`)).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Undo last crossing' }).click();
+  await expect(page.getByText('Undo saved on this device.')).toBeVisible();
+  await end.click({ delay: 1_050 });
+  const result = page.getByText('Wave ended. Recorded 2 crossings. 1 kept on this phone, 1 undone.');
+  await expect(result).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(page.getByText('Device report synced.')).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({ kind: 'end', crossing_count: 2, last_seq: 2 });
+  await page.reload();
+  await expect(result).toBeVisible();
+});
+
+test('the finish screen adds no undo note when nothing was undone', async ({ page, context }) => {
+  const { end } = await openAssignedWave(page);
+  await context.setOffline(true);
+  const bib = page.getByLabel('Bib number');
+  await bib.fill('101');
+  await bib.press('Enter');
+  await expect(page.getByText('Bib 101 saved on this device.')).toBeVisible();
+  await end.click({ delay: 1_050 });
+  await expect(page.getByRole('status').filter({ hasText: 'Wave ended.' })).toHaveText('Wave ended. Recorded 1 crossing.');
+  await expect(page.getByText(/undone/)).toHaveCount(0);
+});
+
 test('ending the wave sits below the capture area with an ink outline', async ({ page }) => {
   const { end } = await openAssignedWave(page);
   const record = page.getByRole('button', { name: 'Record bib' });
