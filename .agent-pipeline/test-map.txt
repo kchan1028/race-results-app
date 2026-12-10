@@ -147,6 +147,7 @@ supabase/migrations/20261209183000_record_paper_finish_count.sql=tests/e2e/timin
 supabase/migrations/20261209194000_remove_official_crossing.sql=tests/e2e/timing-official-review.spec.ts
 supabase/migrations/20261210190000_event_publication.sql=tests/e2e/api-role-exposure.spec.ts
 supabase/migrations/20261210191000_public_event_reads.sql=tests/e2e/api-role-exposure.spec.ts
+supabase/migrations/20261210200000_approve_wave_defaults.sql=tests/e2e/freeze-endpoint.spec.ts
 supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts
 supabase/tests/api_role_exposure.sql=tests/e2e/api-role-exposure.spec.ts
 supabase/tests/approve_timing_device_handoff.sql=tests/e2e/device-wave-events.spec.ts
