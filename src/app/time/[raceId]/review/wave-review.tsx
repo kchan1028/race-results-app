@@ -174,7 +174,9 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
         <WrapUpCheck done={wave.gun_time_ms !== null}>
           Gun time: {wave.gun_time_ms === null ? 'Missing' : 'Recorded'}
         </WrapUpCheck>
-        <WrapUpCheck done={toFix.length === 0}>{toFix.length} crossings to fix</WrapUpCheck>
+        <WrapUpCheck done={toFix.length === 0}>
+          {toFix.length} {toFix.length === 1 ? 'crossing' : 'crossings'} to fix
+        </WrapUpCheck>
         {wave.discipline === 'criterium' && (
           <WrapUpCheck done={wave.lap_confirmation === 'current'}>Lap confirmation: {wave.lap_confirmation}</WrapUpCheck>
         )}
@@ -182,7 +184,7 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
           {matchedDevices} of {wave.device_evidence.length} device reports matched
         </WrapUpCheck>
       </ul>
-      <ul aria-label="Finish evidence by device">
+      <ul aria-label="Finish evidence by device" className="ruled-rows" role="list">
         {wave.device_evidence.map(({ device_id, status: evidence }) => (
           <li key={device_id}>{device_id.slice(0, 8)} · {evidenceLabel[evidence] ?? 'Unknown status'}</li>
         ))}

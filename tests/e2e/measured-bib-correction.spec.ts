@@ -29,8 +29,14 @@ test('an official assigns a measured crossing to the right bib without changing 
   });
 
   await page.goto(`/time/${waveId}/review`);
-  await expect(page.getByText('1 crossings to fix')).toBeVisible();
-  await page.getByText('Correct a measured bib', { exact: true }).click();
+  await expect(page.getByText('1 crossing to fix')).toBeVisible();
+  const summary = page.getByText('Correct a measured bib', { exact: true });
+  // A drawn chevron replaces the browser's disclosure triangle and turns over when the section opens.
+  const chevron = () => summary.evaluate((node) => getComputedStyle(node, '::after').transform);
+  expect(await summary.evaluate((node) => getComputedStyle(node).listStyleType)).toBe('none');
+  const closed = await chevron();
+  await summary.click();
+  expect(await chevron()).not.toBe(closed);
   const form = page.getByRole('form', { name: 'Correct a measured bib' });
   await form.getByLabel('Measured crossing').selectOption({ label: 'Crossing 1 · Unknown rider · 2.000 s' });
   await form.getByLabel('Corrected bib').fill('101');

@@ -29,12 +29,34 @@
 }
 
 .reviewSummary {
-  display: list-item;
-  align-content: center;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-block-size: var(--target-console, 56px);
   width: fit-content;
-  font-weight: 600;
+  font-weight: 700;
+  list-style: none;
   cursor: pointer;
+}
+
+.reviewSummary::-webkit-details-marker {
+  display: none;
+}
+
+/* The drawn chevron the staff lists use, pointing down while closed and up while open. */
+.reviewSummary::after {
+  content: '';
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  margin-block-start: -0.25em;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+details[open] > .reviewSummary::after {
+  margin-block-start: 0.25em;
+  transform: rotate(-135deg);
 }
 
 /* Wrap-up checks: a ruled list, not cards. Each row pairs an icon, the fact and a status word. */
@@ -75,7 +97,7 @@
 .checkState {
   margin-inline-start: auto;
   padding: 0.125rem 0.625rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
   font-size: var(--text-sm, 0.875rem);
   font-weight: 600;
 }
