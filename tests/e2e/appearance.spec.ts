@@ -197,3 +197,18 @@ test('narrowing an open page brings the current tool back into view', async ({ p
   })).toBe(true);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
+
+test('narrowing the page keeps a focused tab in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto('/admin/import');
+  const time = page.getByRole('navigation', { name: 'Tools' }).getByRole('link', { name: 'Time' });
+  await time.focus();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(time).toBeFocused();
+  await expect.poll(() => time.evaluate((link) => {
+    const strip = link.closest('nav')!.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    return tab.left >= strip.left - 0.5 && tab.right <= strip.right - fade + 0.5;
+  })).toBe(true);
+});

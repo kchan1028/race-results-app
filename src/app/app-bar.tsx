@@ -18,35 +18,19 @@ export function AppBar() {
   const path = usePathname() ?? '/';
   const tabs = useRef<HTMLElement>(null);
 
-  // On a narrow phone the tabs scroll; centre the current tool in the strip so it is never off-screen,
-  // on each page and whenever the strip changes size (a rotated phone, a narrowed window).
-  // Only the strip scrolls, so a restored page position or a #fragment target is left alone.
+  // On a narrow phone the tabs scroll inside their strip, which fades at its right edge (1.5rem).
+  // One rule places the strip: a tab with keyboard focus is kept fully clear of the fade; otherwise
+  // the current tool is centred. It runs on each page, whenever the strip changes size (a rotated
+  // phone, a narrowed window) and when focus moves. Only the strip scrolls, so a restored page
+  // position or a #fragment target is left alone.
   useEffect(() => {
     const strip = tabs.current;
     if (!strip) return;
-    const centreCurrent = () => {
-      const current = strip.querySelector<HTMLElement>('a[aria-current="page"]');
-      if (!current) return;
-      const stripBox = strip.getBoundingClientRect();
-      const tabBox = current.getBoundingClientRect();
-      strip.scrollLeft += tabBox.left + tabBox.width / 2 - (stripBox.left + stripBox.width / 2);
-    };
-    centreCurrent();
-    const resized = new ResizeObserver(centreCurrent);
+    const resized = new ResizeObserver(() => placeTabs(strip));
+    placeTabs(strip);
     resized.observe(strip);
     return () => resized.disconnect();
   }, [path]);
-
-  // Keep a focused tab fully clear of the strip's edge fade (1.5rem), scrolling only the strip.
-  function keepFocusedTabClear(event: React.FocusEvent<HTMLElement>) {
-    const strip = tabs.current;
-    if (!strip || !(event.target instanceof HTMLElement)) return;
-    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
-    const stripBox = strip.getBoundingClientRect();
-    const tabBox = event.target.getBoundingClientRect();
-    if (tabBox.right > stripBox.right - fade) strip.scrollLeft += tabBox.right - (stripBox.right - fade);
-    else if (tabBox.left < stripBox.left) strip.scrollLeft -= stripBox.left - tabBox.left;
-  }
 
   return (
     <header className="app-bar">
@@ -60,7 +44,7 @@ export function AppBar() {
           </svg>
           <span className="app-bar-label">Race Results</span>
         </Link>
-        <nav aria-label="Tools" className="app-tabs" ref={tabs} onFocus={keepFocusedTabClear}>
+        <nav aria-label="Tools" className="app-tabs" ref={tabs} onFocus={() => tabs.current && placeTabs(tabs.current)}>
           <ul>
             {tools.map((tool) => (
               <li key={tool.href}>
@@ -83,4 +67,22 @@ export function AppBar() {
       </div>
     </header>
   );
+}
+
+function placeTabs(strip: HTMLElement) {
+  const stripBox = strip.getBoundingClientRect();
+  const focused = document.activeElement instanceof HTMLElement && strip.contains(document.activeElement)
+    ? document.activeElement
+    : null;
+  if (focused) {
+    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    const tabBox = focused.getBoundingClientRect();
+    if (tabBox.right > stripBox.right - fade) strip.scrollLeft += tabBox.right - (stripBox.right - fade);
+    else if (tabBox.left < stripBox.left) strip.scrollLeft -= stripBox.left - tabBox.left;
+    return;
+  }
+  const current = strip.querySelector<HTMLElement>('a[aria-current="page"]');
+  if (!current) return;
+  const tabBox = current.getBoundingClientRect();
+  strip.scrollLeft += tabBox.left + tabBox.width / 2 - (stripBox.left + stripBox.width / 2);
 }
