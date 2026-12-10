@@ -90,7 +90,7 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 ## Phase 1.5: Series and federation exports
 
 - **Goal:** series standings and federation exports.
-- **Work (P1):** deliver the [features deferred from Phase 1](product.md#scope-of-the-first-release), series standings and federation exports. Confirm the USA Cycling upload format under OD-6.
+- **Work (P1):** deliver the [features deferred from Phase 1](product.md#scope-of-the-first-release), including [public event search, race result pages and event visibility settings](docs/designs/public-event-results.md), plus series standings and federation exports. Confirm the USA Cycling upload format under OD-6.
 - **Exit gate:** standings and exports Verified against a past series.
 
 ## Phase 2: Computer vision
