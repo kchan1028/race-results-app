@@ -242,3 +242,12 @@ test('signed-out visitors must sign in to use staff tools @smoke', async ({ page
   }
   await expect(page.getByLabel('Registration CSV')).toHaveCount(0);
 });
+
+test('a signed-in account sees only the tools it was granted, in bar order', async ({ page }) => {
+  await rememberSession(page, 'official@example.test');
+  await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['import', 'time'] }));
+  await page.goto('/');
+  await expect(tools(page).getByRole('link')).toHaveText(['Time', 'Import']);
+  await expect(tools(page).getByRole('link', { name: 'Start' })).toHaveCount(0);
+  await expect(tools(page).getByRole('link', { name: 'Review' })).toHaveCount(0);
+});
