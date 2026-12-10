@@ -33,6 +33,7 @@ src/app/status-icon.tsx=tests/e2e/rider-import-screen.spec.ts
 src/app/status-icon.tsx=tests/e2e/timing-console-capture.spec.ts
 src/app/status-icon.tsx=tests/e2e/timing-official-review.spec.ts
 src/app/theme-*.ts*=tests/e2e/appearance.spec.ts
+src/app/time/**/*.module.css=tests/e2e/appearance.spec.ts
 src/app/time/**/review/**=tests/e2e/official-freeze-panel.spec.ts
 src/app/time/**/review/**=tests/e2e/timing-official-review.spec.ts
 src/app/time/**/review/bib-correction-form.tsx=tests/e2e/measured-bib-correction.spec.ts
