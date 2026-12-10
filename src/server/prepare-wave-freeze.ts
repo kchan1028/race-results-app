@@ -33,22 +33,41 @@ function scoreFrozenInputs(
   return computeCriteriumResults({ ...inputs, lapCount: inputs.lapCount });
 }
 
+type Ruling = Inputs['rulings'][number] & { version?: number; source?: string };
+
+// A DNF that an earlier approval recorded, which each approval re-checks.
+function isApprovalDnf(ruling: Ruling | undefined) {
+  return ruling?.kind === 'dnf' && ruling.source === 'approval';
+}
+
+// The rulings to score with when finding who has a result: approval DNFs count as no ruling.
+function rulingsWithoutApprovalDnfs(inputs: Inputs) {
+  return (inputs.rulings as Ruling[]).filter((ruling) => !isApprovalDnf(ruling));
+}
+
 // Approving records DNF for each rider the results engine leaves without a result and with no ruling,
-// and for a criterium confirms the laps as shown. The preview shows results with these defaults applied,
-// so the official reviews them. `placed` is the bibs the engine scored, or null when it can't score yet.
+// clears an earlier approval DNF once the rider has a result, and for a criterium confirms the laps as
+// shown. The preview shows results with these changes applied, so the official reviews them.
+// `placed` is the bibs scored without approval DNFs, or null when the wave can't be scored yet.
 function approvalDefaults(inputs: Inputs, placed: ReadonlySet<number> | null) {
-  const latest = new Map(inputs.rulings.map((ruling) => [ruling.entry_id, ruling]));
-  const dnf = placed === null ? [] : inputs.scoringRoster
-    .filter(({ entry_id, bib }) => !placed.has(bib) && (latest.get(entry_id)?.kind ?? 'clear') === 'clear')
-    .map(({ entry_id }) => ({ entry_id, version: ((latest.get(entry_id) as { version?: number } | undefined)?.version ?? 0) + 1 }));
-  const dnfIds = new Set(dnf.map(({ entry_id }) => entry_id));
+  const latest = new Map((inputs.rulings as Ruling[]).map((ruling) => [ruling.entry_id, ruling]));
+  type Change = { entry_id: string; version: number; kind: 'dnf' | 'clear' };
+  const changes: Change[] = placed === null ? [] : inputs.scoringRoster.flatMap(({ entry_id, bib }): Change[] => {
+    const ruling = latest.get(entry_id);
+    const open = (ruling?.kind ?? 'clear') === 'clear' || isApprovalDnf(ruling);
+    if (!open) return [];
+    const version = (ruling?.version ?? 0) + 1;
+    if (!placed.has(bib)) return isApprovalDnf(ruling) ? [] : [{ entry_id, version, kind: 'dnf' }];
+    return isApprovalDnf(ruling) ? [{ entry_id, version, kind: 'clear' }] : [];
+  });
+  const changed = new Set(changes.map(({ entry_id }) => entry_id));
   const rulings = [
-    ...inputs.rulings.filter(({ entry_id }) => !dnfIds.has(entry_id)),
-    ...dnf.map(({ entry_id }) => ({ entry_id, kind: 'dnf' as const, laps_down: null, pull_lap: null, pull_order: null })),
+    ...inputs.rulings.filter(({ entry_id }) => !changed.has(entry_id)),
+    ...changes.map(({ entry_id, kind }) => ({ entry_id, kind, laps_down: null, pull_lap: null, pull_order: null })),
   ];
-  // New DNFs change the rulings, so they also renew a confirmation that was current before.
-  const confirmLaps = inputs.discipline === 'criterium' && (inputs.lapConfirmation !== 'current' || dnf.length > 0);
-  return { dnf, rulings, confirmLaps };
+  // Changed rulings also renew a lap confirmation that was current before.
+  const confirmLaps = inputs.discipline === 'criterium' && (inputs.lapConfirmation !== 'current' || changes.length > 0);
+  return { changes, rulings, confirmLaps };
 }
 
 export async function prepareWaveFreeze(raceId: string, officialId: string, reviewedInput?: string) {
@@ -79,7 +98,7 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
         roster: inputs.scoringRoster, crossings, rulings, lapCount: inputs.lapCount, gunTimeMs: inputs.gunTime!.epochMs,
       });
       try {
-        defaults = approvalDefaults(inputs, new Set(score(inputs.rulings).map(({ bib }) => bib)));
+        defaults = approvalDefaults(inputs, new Set(score(rulingsWithoutApprovalDnfs(inputs)).map(({ bib }) => bib)));
         results = score(defaults.rulings);
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
@@ -102,7 +121,7 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     if (!readiness.canFreeze || results === null) return { status: 'blocked', ...preview } as const;
 
     await tx.query('select timing_private.apply_approval_defaults($1, $2, $3::jsonb, $4)', [
-      raceId, officialId, JSON.stringify(defaults.dnf), defaults.confirmLaps,
+      raceId, officialId, JSON.stringify(defaults.changes), defaults.confirmLaps,
     ]);
     const saved = await tx.query<{ seq: number }>(
       'select timing_private.append_freeze($1, $2, $3) as seq', [raceId, officialId, engineVersion],

@@ -704,6 +704,7 @@ test.describe('freeze endpoint', () => {
       reviewedInput: preview.body.revision,
     });
     expect(blocked.status).toBe(409);
+    expect(blocked.cacheControl).toBe('private, no-store');
     expect(blocked.body.status).toBe('blocked');
     expect(blocked.body.results).toBeNull();
     expect(blocked.body.readiness?.canFreeze).toBe(false);
@@ -948,7 +949,7 @@ test.describe('freeze endpoint', () => {
         || ' ' || (ruling.made_by = '${officialId}')::text, ',' order by entry.bib)
       from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
       where entry.race_id = '${wave}';
-    `)).toBe('32 1 dnf judge true,33 1 dnf judge true');
+    `)).toBe('32 1 dnf approval true,33 1 dnf approval true');
     expect(psql(`
       select (snapshot.rulings_watermark ->> '${missing}') || ' ' || confirmation.observer_name
       from public.result_snapshots as snapshot
@@ -956,6 +957,26 @@ test.describe('freeze endpoint', () => {
       where snapshot.race_id = '${wave}' and snapshot.seq = 1;
     `)).toBe('1 Confirmed by approving the results');
     expect(psql(`select count(*) from public.race_confirmations where race_id = '${wave}'`)).toBe('2');
+
+    // Bib 32's finish syncs late: the next approval clears its approval DNF and places it.
+    psql(`
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values ('${randomUUID()}', 1, '${randomUUID()}', '${wave}', 32, ${gunMs + 7_000}, ${gunMs + 7_000},
+        0, 'manual', 'accepted', '${device}', '${officialId}');
+    `);
+    const later = await freezeResponse(request, wave, { token: 'official' });
+    expect(later.body.results).toContainEqual(expect.objectContaining({ bib: 32, status: 'OK' }));
+    expect(later.body.results).toContainEqual(expect.objectContaining({ bib: 33, status: 'DNF' }));
+    const again = await freezeResponse(request, wave, { token: 'official', reviewedInput: later.body.revision });
+    expect(again.status).toBe(201);
+    expect(again.body.results).toEqual(later.body.results);
+    expect(psql(`
+      select string_agg(entry.bib || ' ' || ruling.version || ' ' || ruling.kind, ',' order by entry.bib, ruling.version)
+      from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
+      where entry.race_id = '${wave}';
+    `)).toBe('32 1 dnf,32 2 clear,33 1 dnf');
   });
 
   test('approving renews a stale lap confirmation and replay keeps the ruled result', async ({ request }) => {
@@ -1005,6 +1026,7 @@ test.describe('freeze endpoint', () => {
     expect(stalePreview.body.status).toBe('preview');
     expect(stalePreview.body.results).toEqual(ruledResults);
     // Approving renews a stale lap confirmation, so only the official's review is still needed.
+    expect(stalePreview.body.readiness?.canFreeze).toBe(false);
     expect(stalePreview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
 
     const frozen = await freezeResponse(request, rulingWaveId, {
