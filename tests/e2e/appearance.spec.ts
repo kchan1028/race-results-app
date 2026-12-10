@@ -217,13 +217,21 @@ test('pressing a partly hidden phone tab does not slide it away before release',
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/time');
   const strip = page.getByRole('navigation', { name: 'Tools' });
-  const before = await strip.evaluate((nav) => nav.scrollLeft);
   const importTab = strip.getByRole('link', { name: 'Import' });
-  const box = (await importTab.boundingBox())!;
-  const stripBox = (await strip.boundingBox())!;
-  // Press the visible sliver at the strip's edge and hold, as a slow tap would.
-  await page.mouse.move(Math.min(box.x + 4, stripBox.x + stripBox.width - 30), box.y + box.height / 2);
+  // Scroll so only the first 20 px of Import show at the strip's right edge.
+  const point = await strip.evaluate((nav) => {
+    const link = [...nav.querySelectorAll('a')].find((a) => a.textContent === 'Import')!;
+    const stripBox = nav.getBoundingClientRect();
+    nav.scrollLeft += link.getBoundingClientRect().left - (stripBox.right - 20);
+    const tab = link.getBoundingClientRect();
+    return { x: tab.left + 6, y: tab.top + tab.height / 2 };
+  });
+  const pressed = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.textContent, point);
+  expect(pressed).toBe('Import');
+  const before = await strip.evaluate((nav) => nav.scrollLeft);
+  await page.mouse.move(point.x, point.y);
   await page.mouse.down();
   expect(await strip.evaluate((nav) => nav.scrollLeft)).toBe(before);
   await page.mouse.up();
+  await expect(page).toHaveURL(/\/admin\/import$/);
 });

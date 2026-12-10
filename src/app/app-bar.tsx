@@ -44,7 +44,7 @@ export function AppBar() {
           </svg>
           <span className="app-bar-label">Race Results</span>
         </Link>
-        <nav aria-label="Tools" className="app-tabs" ref={tabs} onFocus={() => tabs.current && placeTabs(tabs.current)}>
+        <nav aria-label="Tools" className="app-tabs" ref={tabs} onFocus={(event) => tabs.current && revealKeyboardFocus(tabs.current, event.target)}>
           <ul>
             {tools.map((tool) => (
               <li key={tool.href}>
@@ -69,23 +69,24 @@ export function AppBar() {
   );
 }
 
+// Route changes and resizes: keep a keyboard-focused tab clear of the fade, else centre the current tool.
 function placeTabs(strip: HTMLElement) {
-  const stripBox = strip.getBoundingClientRect();
-  // Only keyboard focus moves the strip: scrolling under a pointer press could slide the tab away
-  // from the finger before it lifts and cancel the navigation.
-  const active = document.activeElement;
-  const focused = active instanceof HTMLElement && strip.contains(active) && active.matches(':focus-visible')
-    ? active
-    : null;
-  if (focused) {
-    const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
-    const tabBox = focused.getBoundingClientRect();
-    if (tabBox.right > stripBox.right - fade) strip.scrollLeft += tabBox.right - (stripBox.right - fade);
-    else if (tabBox.left < stripBox.left) strip.scrollLeft -= stripBox.left - tabBox.left;
-    return;
-  }
+  if (revealKeyboardFocus(strip, document.activeElement)) return;
   const current = strip.querySelector<HTMLElement>('a[aria-current="page"]');
   if (!current) return;
+  const stripBox = strip.getBoundingClientRect();
   const tabBox = current.getBoundingClientRect();
   strip.scrollLeft += tabBox.left + tabBox.width / 2 - (stripBox.left + stripBox.width / 2);
+}
+
+// Only keyboard focus moves the strip: scrolling under a pointer press could slide the tab away
+// from the finger before it lifts and cancel the navigation. Returns whether it handled the focus.
+function revealKeyboardFocus(strip: HTMLElement, target: Element | null) {
+  if (!(target instanceof HTMLElement) || !strip.contains(target) || !target.matches(':focus-visible')) return false;
+  const fade = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+  const stripBox = strip.getBoundingClientRect();
+  const tabBox = target.getBoundingClientRect();
+  if (tabBox.right > stripBox.right - fade) strip.scrollLeft += tabBox.right - (stripBox.right - fade);
+  else if (tabBox.left < stripBox.left) strip.scrollLeft -= stripBox.left - tabBox.left;
+  return true;
 }
