@@ -1,0 +1,143 @@
+.term {
+  display: inline-block;
+  min-height: var(--target-min);
+  padding: 0 0.15em;
+  border: 0;
+  border-bottom: 1px dashed var(--color-link);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-link);
+  font: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  vertical-align: baseline;
+  --interest-delay-start: 0.16s;
+  interest-delay-start: var(--interest-delay-start);
+  --interest-delay-end: 0.1s;
+  interest-delay-end: var(--interest-delay-end);
+}
+
+/* The shared button hover is a filled accent. A word in a sentence stays a link. */
+.term:is(:hover, :active):not(:disabled) {
+  background: transparent;
+  color: var(--color-link);
+  filter: none;
+  box-shadow: none;
+}
+
+:global(body:has([data-help-term]:is(:interest-source, .interest-source))) .term {
+  --interest-delay-start: 0s;
+}
+
+.tip {
+  max-inline-size: min(22rem, calc(100vw - 2rem));
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.tip p {
+  margin: 0 0 var(--space-2);
+}
+
+/* Anchor positioning is missing in some browsers. Centering stays unless it is supported. */
+@supports (position-area: block-end) {
+  .tip {
+    inset: auto;
+    margin: 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not selector(:popover-open) {
+  .tip:global(:not(.\:popover-open)) {
+    display: none;
+  }
+}
+
+.tip:global(:is(:popover-open, .\:popover-open)) {
+  display: block;
+}
+
+.dialog[open] {
+  max-inline-size: min(32rem, calc(100vw - 2rem));
+  max-block-size: calc(100vh - 2rem);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(11 11 12 / 0.45);
+}
+
+.frame {
+  min-inline-size: 0;
+}
+
+.panel {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-block: var(--space-4) var(--space-5);
+  padding-inline: var(--page-gutter);
+}
+
+/* display stays list-item. Flex or block drops the summary's button role. */
+.summary {
+  min-height: var(--target-min);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 72rem) {
+  .frame:not(:has([data-stack])) {
+    display: grid;
+    grid-template-columns: minmax(0, 44rem) minmax(16rem, 22rem);
+    column-gap: var(--space-4);
+    align-items: start;
+    justify-content: center;
+  }
+
+  .frame:not(:has([data-stack])) > :global(main) {
+    max-width: none;
+    width: auto;
+    margin-inline: 0;
+  }
+
+  .panel:not([data-stack]) {
+    margin-block: clamp(1.5rem, 5vw, 3.5rem) var(--space-5);
+    margin-inline: 0;
+    padding-inline: var(--space-3) 0;
+    border-left: 1px solid var(--color-rule);
+  }
+}

@@ -116,6 +116,10 @@ The Phase 1 [event setup screen](../src/app/admin/events/new/page.tsx) covers ev
 
 Progress saved at each step; can leave and come back.
 
+## Staff page help
+
+Staff screens for creating an event, importing riders, event visibility, starting a wave, the timing console, and wave review include a help section and short definitions for category, wave, bib number, DNF, and DNS.
+
 ## Rider import
 
 - Upload CSV (BikeReg export first). Auto-map known columns; manual mapping for the rest.

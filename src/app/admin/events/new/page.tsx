@@ -4,7 +4,10 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { browserSupabase } from '../../../../client/supabase';
+import { glossary } from '../../../../content/help';
 import { parseCsv } from '../../../../shared/import/csv';
+import { HelpTerm } from '../../../help/help-term';
+import { HelpFrame } from '../../../help/page-help';
 
 const blankField = { name: '', start: '', laps: '', distance: '', categories: '' };
 const headings = ['Wave', 'Start', 'Laps', 'Distance metres', 'Categories'];
@@ -22,14 +25,16 @@ export default function NewEventPage() {
   }, [client]);
 
   return (
-    <main>
-      <h1>Create an event</h1>
-      {session && <p><Link href="/admin/events/visibility">Manage event visibility</Link></p>}
-      {!client ? <p>Event setup isn’t configured.</p>
-        : session === undefined ? <p role="status">Checking staff sign-in…</p>
-        : !session ? <p><Link href="/sign-in">Sign in to create an event</Link></p>
-        : <EventForm key={session.user.id} client={client} token={session.access_token} />}
-    </main>
+    <HelpFrame page="createEvent">
+      <main>
+        <h1>Create an event</h1>
+        {session && <p><Link href="/admin/events/visibility">Manage event visibility</Link></p>}
+        {!client ? <p>Event setup isn’t configured.</p>
+          : session === undefined ? <p role="status">Checking staff sign-in…</p>
+          : !session ? <p><Link href="/sign-in">Sign in to create an event</Link></p>
+          : <EventForm key={session.user.id} client={client} token={session.access_token} />}
+      </main>
+    </HelpFrame>
   );
 }
 
@@ -126,7 +131,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         <label htmlFor="discipline">Discipline</label>
         <select id="discipline" name="discipline"><option value="criterium">Criterium</option><option value="road">Road</option></select>
         <h2>Fields</h2>
-        <p id="field-format">Use local start times in 24-hour format. Enter laps or distance for each wave. Separate categories with |.</p>
+        <p id="field-format">Use local start times in 24-hour format. Enter laps or distance for each <HelpTerm entry={glossary.wave}>wave</HelpTerm>. Separate <HelpTerm entry={glossary.category}>categories</HelpTerm> with |.</p>
         <label htmlFor="field-csv">Load fields from CSV</label>
         <input id="field-csv" type="file" accept=".csv,text/csv" aria-describedby="csv-format" onChange={(event) => {
           const file = event.currentTarget.files?.[0];

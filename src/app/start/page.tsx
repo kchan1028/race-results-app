@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { browserSupabase } from '../../client/supabase';
+import { glossary } from '../../content/help';
+import { HelpTerm } from '../help/help-term';
+import { HelpFrame } from '../help/page-help';
 import styles from './start.module.css';
 
 type StarterWave = { race_id: string; event_name: string; event_date: string; wave_name: string; started: boolean };
@@ -20,13 +23,15 @@ export default function StartPage() {
   }, [client]);
 
   return (
-    <main>
-      <h1>Start a wave</h1>
-      {!client ? <p>Wave starts aren’t set up on this installation.</p>
-        : operator === undefined ? <p role="status">Checking staff sign-in…</p>
-        : operator === null ? <p><Link href="/sign-in">Sign in to start a wave</Link></p>
-        : <StarterControls key={operator} client={client} />}
-    </main>
+    <HelpFrame page="startWave">
+      <main>
+        <h1>Start a <HelpTerm entry={glossary.wave}>wave</HelpTerm></h1>
+        {!client ? <p>Wave starts aren’t set up on this installation.</p>
+          : operator === undefined ? <p role="status">Checking staff sign-in…</p>
+          : operator === null ? <p><Link href="/sign-in">Sign in to start a wave</Link></p>
+          : <StarterControls key={operator} client={client} />}
+      </main>
+    </HelpFrame>
   );
 }
 

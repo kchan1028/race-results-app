@@ -12,6 +12,9 @@ import { FreezePanel } from './freeze-panel';
 import { RemoveCrossingForm } from './remove-crossing-form';
 import { BibCorrectionForm } from './bib-correction-form';
 import { EntryRulingsPanel } from './entry-rulings-panel';
+import { glossary } from '../../../../content/help';
+import { HelpTerm } from '../../../help/help-term';
+import { HelpFrame } from '../../../help/page-help';
 import { GunTimeControl, type GunTimeContext } from './gun-time-control';
 
 type ReviewInput = {
@@ -88,8 +91,9 @@ export function WaveReview({ raceId }: { raceId: string }) {
   const refreshReview = () => setRefresh((value) => value + 1);
 
   return (
+    <HelpFrame page="waveReview">
     <main>
-      <h1>Wave review</h1>
+      <h1><HelpTerm entry={glossary.wave} /> review</h1>
       {unconfigured ? <p>Timing isn’t set up for this installation.</p>
         : operator === null ? <p><Link href="/sign-in">Sign in to review a wave</Link></p>
         : wave === undefined ? <p role="status">Loading wave review…</p>
@@ -106,6 +110,7 @@ export function WaveReview({ raceId }: { raceId: string }) {
             <FreezePanel key={`${reviewKey}:${refresh}`} raceId={raceId} onFrozen={() => setFrozenWave(reviewKey)} />
           </>}
     </main>
+    </HelpFrame>
   );
 }
 

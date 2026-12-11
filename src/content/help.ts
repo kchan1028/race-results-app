@@ -1,6 +1,6 @@
 /**
  * Plain-English help for the staff screens that exist today.
- * Screens do not import this file yet. Wiring it is a later change.
+ * Staff pages import this file for the glossary and the help section.
  * The six-step setup wizard stays planned. Do not describe it here.
  */
 
