@@ -1,0 +1,269 @@
+/**
+ * Plain-English help for the staff screens that exist today.
+ * Screens do not import this file yet. Wiring it is a later change.
+ * The six-step setup wizard stays planned. Do not describe it here.
+ */
+
+export type GlossaryEntry = {
+  /** Spoken name, such as "Bib number". */
+  term: string;
+  /** One sentence for a tooltip. */
+  short: string;
+  /** A few sentences for a "Learn more" drawer. */
+  more: string;
+};
+
+export type FieldHelp = {
+  label: string;
+  hint: string;
+};
+
+export type PageHelp = {
+  path: string;
+  title: string;
+  /** One sentence at the top of the page. */
+  goal: string;
+  why: string;
+  example: string;
+  /** What the help panel says this page does. */
+  does: string;
+  /** Three jobs a person can do from this page. */
+  tasks: readonly [string, string, string];
+  mistakes: readonly string[];
+  /** What to do when the page has nothing to show. */
+  empty: string;
+};
+
+/** Race words a first-time volunteer meets on these screens. */
+export const glossary = {
+  category: {
+    term: 'Category',
+    short: 'A group of riders who compete against each other, like Women 35-44 or Cat 4.',
+    more: 'Riders in one category are placed against each other. A start wave can include more than one category. On the public results page, you pick one category at a time.',
+  },
+  wave: {
+    term: 'Wave',
+    short: 'A group that starts at the same moment. One wave can hold several categories.',
+    more: 'Every rider in a wave shares one start. Their finish time is how long they took after that start. On Create an event, each block is one wave. The heading on that screen still says Field.',
+  },
+  bib: {
+    term: 'Bib number',
+    short: 'The number pinned to a rider\'s jersey. It identifies them in the start list and results.',
+    more: 'A bib belongs to one rider for the event. Two riders cannot share a bib. The timing console records the bib you see at the finish.',
+  },
+  dnf: {
+    term: 'DNF',
+    short: 'Did not finish.',
+    more: 'Use DNF when a rider started and did not finish. Approving a wave records DNF for a rider who has no finish and no other ruling. You can give that rider a different ruling before you approve.',
+  },
+  dns: {
+    term: 'DNS',
+    short: 'Did not start.',
+    more: 'Use DNS when a rider was entered and did not start. DNS is not the same as DNF.',
+  },
+} as const satisfies Record<string, GlossaryEntry>;
+
+export const pages = {
+  createEvent: {
+    path: '/admin/events/new',
+    title: 'Create an event',
+    goal: 'Name the race day, then add each start wave.',
+    why: 'The start time you enter is the clock every rider in that wave is timed from.',
+    example: 'One wave named Masters, start 18:00, categories Masters 40+|Masters 50+.',
+    does: 'This page saves the race day and its start waves for your club. It does not add riders.',
+    tasks: [
+      'Fill in the race day: name, date, venue, time zone, and criterium or road.',
+      'Add one block for each wave. Give it a name, a start time, laps or a distance, and its categories.',
+      'Or load a spreadsheet. The file replaces the waves already on the page.',
+    ],
+    mistakes: [
+      'A wave with no laps and no distance will not save. Enter laps, a distance in metres, or both.',
+      'Categories go in one box, separated with |. Masters 40+ Masters 50+ with no | is one category name.',
+      'The time zone must look like America/Los_Angeles. A city name such as "Los Angeles" will not do.',
+      'Loading a spreadsheet replaces every wave on the page, including ones you typed.',
+    ],
+    empty: 'You are not assigned to create events for a club. Ask a club admin to add you, then reload this page.',
+    fields: {
+      organization: {
+        label: 'Organization',
+        hint: 'The club this race belongs to. You only see clubs you can set up.',
+      },
+      name: {
+        label: 'Event name',
+        hint: 'The name riders and staff will see. Example: Tuesday night crit.',
+      },
+      date: {
+        label: 'Event date',
+        hint: 'The day the waves start, in the venue\'s local date.',
+      },
+      venue: {
+        label: 'Venue',
+        hint: 'Where the race happens. Example: Hellyer Park.',
+      },
+      timezone: {
+        label: 'Time zone',
+        hint: 'The clock at the venue. Example: America/Los_Angeles.',
+      },
+      discipline: {
+        label: 'Discipline',
+        hint: 'Criterium or road. This is the kind of race, not a category.',
+      },
+      waveName: {
+        label: 'Wave name',
+        hint: 'A short name for this start. Example: Masters.',
+      },
+      start: {
+        label: 'Start time',
+        hint: 'Local time, 24-hour, such as 18:00. This is when this wave starts.',
+      },
+      laps: {
+        label: 'Laps',
+        hint: 'How many laps this wave rides. You can leave it empty if you enter a distance.',
+      },
+      distance: {
+        label: 'Distance in metres',
+        hint: 'How long this wave is, in metres. You can leave it empty if you enter laps.',
+      },
+      categories: {
+        label: 'Categories',
+        hint: 'Who starts in this wave. Separate names with |. Example: Masters 40+|Masters 50+.',
+      },
+      spreadsheet: {
+        label: 'Load fields from CSV',
+        hint: 'Headings, in order: Wave, Start, Laps, Distance metres, Categories. Loading a file replaces the waves below.',
+      },
+    },
+    errors: {
+      lapsOrDistance: 'Enter laps or a distance in metres. A wave with both boxes empty will not save.',
+      csvHeadings: 'Use these headings, in order: Wave, Start, Laps, Distance metres, Categories. Include at least one wave.',
+      csvRow: 'This row needs five columns, in the same order as the headings.',
+      saveUnconfirmed: 'The save did not confirm. Press Retry event creation. It sends the same event again.',
+      notAssigned: 'You are not assigned to create events for a club. Ask a club admin to add you.',
+    },
+  },
+  importRiders: {
+    path: '/admin/import',
+    title: 'Import riders',
+    goal: 'Check the start list before anyone is saved.',
+    why: 'A bad bib or a missing category is easier to fix in the file than on race day.',
+    example: 'A BikeReg export. The page reads name, team, category, bib, licence number, and birth year. It ignores contact details.',
+    does: 'This page reads a registration spreadsheet, shows problems, and saves the riders only after you accept a clean list.',
+    tasks: [
+      'Choose the registration file.',
+      'Read each flagged row and fix the file, then load it again.',
+      'Pick the event and save. Nothing is stored until that save.',
+    ],
+    mistakes: [
+      'A row with no category is left out of a clean save until you type one.',
+      'Two rows with the same bib collide. Give one rider a different bib.',
+      'A bib must be a whole number above 0. "12A" will not import.',
+    ],
+    empty: 'Sign in to import riders. If you are signed in and no event is listed, create the event first.',
+  },
+  visibility: {
+    path: '/admin/events/visibility',
+    title: 'Event visibility',
+    goal: 'Choose who can find this event, and when results go on the public page.',
+    why: 'A public event can be found in search. A private event stays with staff.',
+    example: 'Leave the event private while you import riders. Make it public when the page is ready.',
+    does: 'This page sets public or private for the whole event, and releases a frozen result as provisional.',
+    tasks: [
+      'Choose Public or Private, and whether the event page is published.',
+      'Save visibility. The choice covers every wave.',
+      'After a wave is frozen, release that result, or withdraw one you already released.',
+    ],
+    mistakes: [
+      'There is no frozen result to release until wave review has frozen the wave.',
+      'A newer freeze stays private until you release it. The older public result stays up until then.',
+      'Drafts and private events stay out of search.',
+    ],
+    empty: 'No frozen results yet. Freeze the wave in wave review, then come back here to release them.',
+  },
+  startWave: {
+    path: '/start',
+    title: 'Start a wave',
+    goal: 'Record the moment your wave starts.',
+    why: 'Gun time is that moment. Every rider\'s result in the wave is counted from it.',
+    example: 'You are the starter for Masters. You select that wave and press Record gun time as they start.',
+    does: 'This page saves the gun time for a wave you are assigned to start. It does not record finishers.',
+    tasks: [
+      'Select the wave. Check the event name, wave name, and date under the list.',
+      'Press Record gun time when the wave starts.',
+      'If the save does not confirm, press Retry saving gun time. It sends the same time again.',
+    ],
+    mistakes: [
+      'The list shows only waves assigned to you as starter. The right wave may be missing because of the assignment, not because it was not created.',
+      'A wave that already has a gun time cannot be started again from this button.',
+    ],
+    empty: 'No waves are assigned to you as starter. Ask the chief official to assign you, then reload this page.',
+  },
+  timing: {
+    path: '/time',
+    title: 'Timing console',
+    goal: 'Record each finisher by the bib you see.',
+    why: 'The bib is how this rider is matched to the start list and the results.',
+    example: 'A rider finishes wearing 142. You record 142, then the next rider.',
+    does: 'This page records finish crossings for the wave open on this phone. It does not start the wave.',
+    tasks: [
+      'Open the wave you are timing.',
+      'Record the bib of each rider as they finish.',
+      'Press Unknown rider when you cannot read the bib. Wave review can correct that crossing to a bib already on the wave.',
+    ],
+    mistakes: [
+      'A wrong bib is a different rider. Check the number before you record the next one.',
+      'Ending the wave is separate from recording a bib. Do not end the wave to record a rider.',
+    ],
+    empty: 'Sign in, and open a wave you are assigned to time. This page cannot record bibs until a wave is open.',
+  },
+  waveReview: {
+    path: '/time/[raceId]/review',
+    title: 'Wave review',
+    goal: 'Check this wave before you approve it.',
+    why: 'Approval freezes the results people will see. A rider with no finish and no ruling is recorded as DNF.',
+    example: 'Three riders have no finish. You mark two DNS, leave one as DNF, then approve.',
+    does: 'This page shows the finish order, the gun time, and the rulings for one wave. Approving freezes that result.',
+    tasks: [
+      'Check the gun time. A wrong start changes every time in the wave.',
+      'Give a ruling to any rider who should not stay DNF.',
+      'Approve the wave when the order and the rulings are right.',
+    ],
+    mistakes: [
+      'Approving records DNF for each rider with no finish and no ruling. Change those riders first if DNF is wrong.',
+      'A ruling you already made is kept. A later approval does not replace it.',
+      'Releasing the result on the public page is a separate step, under Event visibility.',
+    ],
+    empty: 'This wave did not open. Check that you are assigned to the event, then try again.',
+  },
+  publicResults: {
+    path: '/e/[eventId]/[waveId]',
+    title: 'Public results',
+    goal: 'Show one category\'s finish order for this wave.',
+    why: 'A rider\'s time is how long they took after this wave\'s gun time, not after another wave.',
+    example: 'Pick Women 35-44, then search a name or a bib inside that category.',
+    does: 'This page is what riders see. It lists one category at a time. Placings can change until the result is official.',
+    tasks: [
+      'Pick the category.',
+      'Search by rider name, team, or bib.',
+      'Read the time, or the status word when there is no time (such as DNF).',
+    ],
+    mistakes: [
+      'The search looks only in the category you picked. A rider in another category will look missing.',
+      'A private event, or a result you have not released, shows no finish order here.',
+    ],
+    empty: 'Results will appear here when they are released. If a search matches nobody, try another category or clear the search.',
+  },
+} as const satisfies Record<string, PageHelp & Record<string, unknown>>;
+
+/**
+ * Words for a first-run tour of the screens above. The tour is not built.
+ * Order is the order a volunteer does the work.
+ */
+export const tour = [
+  { title: 'Sign in', body: 'Use the email code. The tools stay hidden until you are signed in.' },
+  { title: 'Create the event', body: 'Name the race day and add one wave for each start. Categories that start together go on the same wave.' },
+  { title: 'Import riders', body: 'Load the registration file. Fix every flagged row before you save.' },
+  { title: 'Set who can see it', body: 'Leave the event private until the public page is ready.' },
+  { title: 'Record the gun time', body: 'On race day, the starter records the moment the wave starts.' },
+  { title: 'Record finishers', body: 'At the finish, record each bib as the rider crosses.' },
+  { title: 'Review, then release', body: 'Approve the wave in wave review. Release the result from Event visibility if riders should see it.' },
+] as const;
