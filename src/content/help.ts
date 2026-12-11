@@ -255,8 +255,8 @@ export const pages = {
 } as const satisfies Record<string, PageHelp & Record<string, unknown>>;
 
 /**
- * Words for a first-run tour of the screens above. The tour is not built.
- * Order is the order a volunteer does the work.
+ * Jobs for Guide me, in the order a volunteer does the work.
+ * The guide stays closed until asked. Turn the guide off hides the invitation.
  */
 export const tour = [
   { title: 'Sign in', body: 'Use the email code. The tools stay hidden until you are signed in.' },

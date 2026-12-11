@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import { glossary, pages } from '../../content/help';
+import { GuideMe } from './guide-me';
 import { HelpTerm } from './help-term';
 import styles from './help.module.css';
 
@@ -49,6 +50,7 @@ export function PageHelp({ page, stack = false }: { page: StaffPage; stack?: boo
             <li key={key}><HelpTerm entry={glossary[key]} /></li>
           ))}
         </ul>
+        <GuideMe page={page} />
       </details>
     </aside>
   );
