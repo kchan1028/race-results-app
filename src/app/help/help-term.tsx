@@ -16,12 +16,15 @@ export function HelpTerm({ entry, children }: { entry: GlossaryEntry; children?:
   const button = useRef<HTMLButtonElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const ignoreClose = useRef(false);
   const [expanded, setExpanded] = useState(false);
   // The popover and dialog are not phrasing content. They mount on body so a word can sit in a paragraph or heading.
   const [host, setHost] = useState<HTMLElement | null>(null);
   // Browsers without popover="hint" treat that value as manual, which never light-dismisses.
   // The open path switches the popover to auto. React must keep that value or the next render closes it.
   const [popoverMode, setPopoverMode] = useState<'hint' | 'auto'>('hint');
+  // A closed glossary note stays out of the page. Its title matches field names such as Wave.
+  const [note, setNote] = useState(false);
 
   useEffect(() => {
     setHost(document.body);
@@ -30,8 +33,7 @@ export function HelpTerm({ entry, children }: { entry: GlossaryEntry; children?:
   useEffect(() => {
     const tipNode = tip.current;
     const buttonNode = button.current;
-    const dialogNode = dialog.current;
-    if (!tipNode || !buttonNode || !dialogNode) return;
+    if (!tipNode || !buttonNode) return;
 
     const onBeforeToggle = (event: Event) => {
       if ((event as ToggleEvent).newState !== 'open') return;
@@ -66,6 +68,19 @@ export function HelpTerm({ entry, children }: { entry: GlossaryEntry; children?:
       };
     }
 
+    return () => {
+      tipNode.removeEventListener('beforetoggle', onBeforeToggle, true);
+      tipNode.removeEventListener('toggle', onToggle, true);
+      removeInterest?.();
+    };
+  }, [host, tipId]);
+
+  useEffect(() => {
+    if (!note) return;
+    const dialogNode = dialog.current;
+    if (!dialogNode) return;
+    if (!dialogNode.open) dialogNode.showModal();
+
     let removeDismiss: (() => void) | undefined;
     if (!('closedBy' in HTMLDialogElement.prototype)) {
       let pressedOutside = false;
@@ -87,12 +102,12 @@ export function HelpTerm({ entry, children }: { entry: GlossaryEntry; children?:
     }
 
     return () => {
-      tipNode.removeEventListener('beforetoggle', onBeforeToggle, true);
-      tipNode.removeEventListener('toggle', onToggle, true);
-      removeInterest?.();
       removeDismiss?.();
+      if (!dialogNode.open) return;
+      ignoreClose.current = true;
+      dialogNode.close();
     };
-  }, [host, tipId]);
+  }, [note]);
 
   return (
     <>
@@ -105,7 +120,7 @@ export function HelpTerm({ entry, children }: { entry: GlossaryEntry; children?:
         popoverTargetAction="show"
         aria-expanded={expanded}
         onClick={() => {
-          if (!('showPopover' in HTMLElement.prototype)) dialog.current?.showModal();
+          if (!('showPopover' in HTMLElement.prototype)) setNote(true);
         }}
       >
         {children ?? entry.term}
@@ -121,17 +136,32 @@ export function HelpTerm({ entry, children }: { entry: GlossaryEntry; children?:
             data-help-tip=""
           >
             <p>{entry.short}</p>
-            <button type="button" className="secondary" onClick={() => dialog.current?.showModal()}>
+            <button type="button" className="secondary" onClick={() => setNote(true)}>
               Learn more<span className="visually-hidden"> about {entry.term}</span>
             </button>
           </div>
-          <dialog ref={dialog} className={styles.dialog} data-help-dialog="" aria-labelledby={titleId} closedby="any">
-            <h1 id={titleId}>{entry.term}</h1>
-            <p>{entry.more}</p>
-            <form method="dialog">
-              <button type="submit" autoFocus>Close</button>
-            </form>
-          </dialog>
+          {note && (
+            <dialog
+              ref={dialog}
+              className={styles.dialog}
+              data-help-dialog=""
+              aria-labelledby={titleId}
+              closedby="any"
+              onClose={() => {
+                if (ignoreClose.current) {
+                  ignoreClose.current = false;
+                  return;
+                }
+                setNote(false);
+              }}
+            >
+              <h1 id={titleId}>{entry.term}</h1>
+              <p>{entry.more}</p>
+              <form method="dialog">
+                <button type="submit" autoFocus>Close</button>
+              </form>
+            </dialog>
+          )}
         </>,
         host,
       )}

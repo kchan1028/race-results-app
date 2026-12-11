@@ -69,17 +69,17 @@ export const pages = {
     title: 'Create an event',
     goal: 'Name the race day, then add each start wave.',
     why: 'The start time you enter is the clock every rider in that wave is timed from.',
-    example: 'One wave named Masters, start 18:00, categories Masters 40+|Masters 50+.',
+    example: 'One wave named Masters, start 18:00, with categories Masters 40+ and Masters 50+ in their own boxes.',
     does: 'This page saves the race day and its start waves for your club. It does not add riders.',
     tasks: [
-      'Fill in the race day: name, date, venue, time zone, and criterium or road.',
-      'Add one block for each wave. Give it a name, a start time, laps or a distance, and its categories.',
+      'Fill in the race day: name, date, venue, discipline, and time zone.',
+      'Add one wave for each start. A criterium needs laps. A road race needs a distance. Add each category in its own box.',
       'Or load a spreadsheet. The file replaces the waves already on the page.',
     ],
     mistakes: [
-      'A wave with no laps and no distance will not save. Enter laps, a distance in metres, or both.',
-      'Categories go in one box, separated with |. Masters 40+ Masters 50+ with no | is one category name.',
-      'The time zone must look like America/Los_Angeles. A city name such as "Los Angeles" will not do.',
+      'A criterium wave with no laps will not save. A road wave with no distance will not save.',
+      'Each category has its own box. Add a category for the next name. The spreadsheet still separates categories with |.',
+      'Pick the time zone by its name, such as Pacific.',
       'Loading a spreadsheet replaces every wave on the page, including ones you typed.',
     ],
     empty: 'You are not assigned to create events for a club. Ask a club admin to add you, then reload this page.',
@@ -102,7 +102,7 @@ export const pages = {
       },
       timezone: {
         label: 'Time zone',
-        hint: 'The clock at the venue. Example: America/Los_Angeles.',
+        hint: 'Pick a name such as Pacific.',
       },
       discipline: {
         label: 'Discipline',
@@ -118,23 +118,23 @@ export const pages = {
       },
       laps: {
         label: 'Laps',
-        hint: 'How many laps this wave rides. You can leave it empty if you enter a distance.',
+        hint: 'A criterium asks for laps.',
       },
       distance: {
         label: 'Distance in metres',
-        hint: 'How long this wave is, in metres. You can leave it empty if you enter laps.',
+        hint: 'A road race asks for a distance.',
       },
       categories: {
         label: 'Categories',
-        hint: 'Who starts in this wave. Separate names with |. Example: Masters 40+|Masters 50+.',
+        hint: 'Each name has its own box.',
       },
       spreadsheet: {
-        label: 'Load fields from CSV',
-        hint: 'Headings, in order: Wave, Start, Laps, Distance metres, Categories. Loading a file replaces the waves below.',
+        label: 'Spreadsheet file',
+        hint: 'Headings, in order: Wave, Start, Laps, Distance metres, Categories. Separate categories with |. Loading a file replaces the waves on the page.',
       },
     },
     errors: {
-      lapsOrDistance: 'Enter laps or a distance in metres. A wave with both boxes empty will not save.',
+      lapsOrDistance: 'A criterium wave needs laps. A road wave needs a distance in metres.',
       csvHeadings: 'Use these headings, in order: Wave, Start, Laps, Distance metres, Categories. Include at least one wave.',
       csvRow: 'This row needs five columns, in the same order as the headings.',
       saveUnconfirmed: 'The save did not confirm. Press Retry event creation. It sends the same event again.',

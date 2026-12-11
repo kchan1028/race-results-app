@@ -106,7 +106,7 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 
 ## Event setup wizard (promoter, target under 30 minutes)
 
-The Phase 1 [event setup screen](../src/app/admin/events/new/page.tsx) covers event details and start waves with categories. Promoters can enter fields by hand or load a field CSV, then save and open rider import. The full wizard below is Planned for Phase 1.5.
+The Phase 1 [event setup screen](../src/app/admin/events/new/page.tsx) asks for the race day (name, date, venue, discipline, and a time zone chosen by name), then each start wave. A criterium wave asks for laps. A road wave asks for distance. Categories are entered one at a time. A spreadsheet with the field headings is optional and replaces the waves on the page. Saving opens rider import. The wizard below stays Planned for Phase 1.5.
 
 1. Event: name, date, venue, timezone, discipline.
 2. Races and categories: start from a template (e.g. "Standard crit day"), then edit waves, start times, laps, categories per wave.

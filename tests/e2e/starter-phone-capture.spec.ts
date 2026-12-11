@@ -37,7 +37,7 @@ test('a starter’s tap uses the calibrated clock and retries the same timestamp
   });
 
   await page.goto('/start');
-  const select = page.getByLabel('Wave');
+  const select = page.getByLabel('Wave', { exact: true });
   const record = page.getByRole('button', { name: 'Record gun time' });
   // The wave field uses the shared corner radius, not a separate 0.5rem.
   const radius = await sharedRadius(page);
