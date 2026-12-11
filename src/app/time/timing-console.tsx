@@ -12,6 +12,7 @@ import { EndWaveControl } from './end-wave-control';
 import { WaveClock } from './wave-clock';
 import styles from './timing-console.module.css';
 import { StatusIcon } from '../status-icon';
+import { HelpFrame } from '../help/page-help';
 import { clearTimingContext, primeTimingShell, readTimingContext, writeTimingContext } from './timing-offline';
 
 type TimingAssignment = {
@@ -229,6 +230,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
   const consoleOpen = !unconfigured && Boolean(operatorId) && Boolean(timing) && Boolean(assignment);
 
   return (
+    <HelpFrame page="timing" stack>
     <main className={consoleOpen ? styles.console : undefined}>
       {!consoleOpen && <h1>{assignment?.wave_name ?? 'Timing console'}</h1>}
       {unconfigured ? <p>Timing isn’t set up for this installation.</p>
@@ -313,6 +315,7 @@ export function TimingConsole({ raceId }: { raceId?: string }) {
           </ul>
         )}
     </main>
+    </HelpFrame>
   );
 }
 

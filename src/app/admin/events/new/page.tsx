@@ -5,6 +5,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { browserSupabase } from '../../../../client/supabase';
 import { parseCsv } from '../../../../shared/import/csv';
+import { glossary } from '../../../../content/help';
+import { HelpTerm } from '../../../help/help-term';
+import { HelpFrame } from '../../../help/page-help';
 import styles from './event-setup.module.css';
 
 const headings = ['Wave', 'Start', 'Laps', 'Distance metres', 'Categories'];
@@ -33,13 +36,15 @@ export default function NewEventPage() {
   }, [client]);
 
   return (
-    <main>
-      <h1 id="create-event-heading">Create an event</h1>
-      {!client ? <p>Event setup isn’t configured.</p>
-        : session === undefined ? <p role="status">Checking staff sign-in…</p>
-        : !session ? <p><Link href="/sign-in">Sign in to create an event</Link></p>
-        : <EventForm key={session.user.id} client={client} token={session.access_token} />}
-    </main>
+    <HelpFrame page="createEvent">
+      <main>
+        <h1 id="create-event-heading">Create an event</h1>
+        {!client ? <p>Event setup isn’t configured.</p>
+          : session === undefined ? <p role="status">Checking staff sign-in…</p>
+          : !session ? <p><Link href="/sign-in">Sign in to create an event</Link></p>
+          : <EventForm key={session.user.id} client={client} token={session.access_token} />}
+      </main>
+    </HelpFrame>
   );
 }
 
@@ -140,7 +145,9 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
 
   return (
     <form className="stack" aria-labelledby="create-event-heading" onSubmit={save}>
-      <p className={styles.lead}>Name the race day, then add each start wave. Categories that start together belong on the same wave.</p>
+      <p className={styles.lead}>
+        Name the race day, then add each start <HelpTerm entry={glossary.wave}>wave</HelpTerm>. <HelpTerm entry={glossary.category}>Categories</HelpTerm> that start together belong on the same wave.
+      </p>
       <fieldset className={`${styles.day} stack`} disabled={locked}>
         <legend>Race day</legend>
         {organizations.length === 1

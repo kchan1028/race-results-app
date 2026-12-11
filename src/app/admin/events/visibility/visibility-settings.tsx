@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { browserSupabase } from '../../../../client/supabase';
+import { glossary } from '../../../../content/help';
+import { HelpTerm } from '../../../help/help-term';
+import { HelpFrame } from '../../../help/page-help';
 import styles from './visibility-settings.module.css';
 
 type Wave = { id: string; name: string; published_snapshot_seq: number | null; latest_snapshot_seq: number | null };
@@ -18,13 +21,17 @@ export function VisibilitySettings({ preferredEvent }: { preferredEvent?: string
     return () => subscription?.unsubscribe();
   }, [client]);
 
-  return <main>
-    <h1>Event visibility</h1>
-    {!client ? <p>Event settings aren’t configured.</p>
-      : session === undefined ? <p role="status">Checking staff sign-in…</p>
-      : !session ? <p><Link href="/sign-in">Sign in to manage event visibility</Link></p>
-      : <ManageEvents key={session.user.id} client={client} token={session.access_token} preferredEvent={preferredEvent} />}
-  </main>;
+  return (
+    <HelpFrame page="visibility">
+      <main>
+        <h1>Event visibility</h1>
+        {!client ? <p>Event settings aren’t configured.</p>
+          : session === undefined ? <p role="status">Checking staff sign-in…</p>
+          : !session ? <p><Link href="/sign-in">Sign in to manage event visibility</Link></p>
+          : <ManageEvents key={session.user.id} client={client} token={session.access_token} preferredEvent={preferredEvent} />}
+      </main>
+    </HelpFrame>
+  );
 }
 
 function ManageEvents({ client, token, preferredEvent }: { client: SupabaseClient; token: string; preferredEvent?: string }) {
@@ -122,7 +129,7 @@ function EventPublication({ event, client, token, update }: { event: Event; clie
           </label>
         </fieldset>
         <label className={styles.choice}><input type="checkbox" name="published" defaultChecked={event.published} disabled={pending} /> Publish event page</label>
-        <p className="hint">Drafts and private events stay out of search. Visibility applies to every wave and result.</p>
+        <p className="hint">Drafts and private events stay out of search. Visibility applies to every <HelpTerm entry={glossary.wave}>wave</HelpTerm> and result.</p>
         <button disabled={pending}>Save visibility</button>
       </form>
       <p>{event.public_visibility && event.published ? 'Public event page is visible.' : 'Public event page is hidden.'}

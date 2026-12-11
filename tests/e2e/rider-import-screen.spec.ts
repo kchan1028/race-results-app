@@ -196,9 +196,9 @@ test('choosing a file keeps rider data in the browser until save @smoke', async 
   await expect(page.getByText('contact details are ignored.')).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
-  // Opening the screen does not offer a save.
+  // Opening the screen does not offer a save. Glossary notes close with a dialog form, which is not a save.
   await expect(page.getByRole('main').getByRole('button', { name: /save|upload|commit|import/i })).toHaveCount(0);
-  await expect(page.locator('form')).toHaveCount(0);
+  await expect(page.locator('form:not([method="dialog"])')).toHaveCount(0);
 
   await choose(page, 'riders.csv', 'Name,Category,Bib\nAna Rider,Women,101\n');
   await expect(page.getByRole('status').filter({ hasText: '1 rider' })).toHaveText('1 rider · no problems found');
