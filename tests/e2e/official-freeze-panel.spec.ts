@@ -40,7 +40,7 @@ test('an official reviews the current input and replays the frozen synthetic fin
   await page.goto('/time/fixture-wave/review');
   await page.getByRole('button', { name: 'Review results' }).click();
   await expect(page.getByRole('list', { name: 'Results to review' }).getByRole('listitem')).toHaveCount(3);
-  await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+  await confirmFreeze(page);
 
   const expected = ['Place 1 · Bib 101 · 2.000 s', 'Place 2 · Bib 102 · No measured time', 'Place 3 · Bib 103 · 4.000 s'];
   await expect(page.getByText('Snapshot 1 saved. Device evidence is incomplete.')).toBeVisible();
@@ -73,6 +73,11 @@ const twoRiders = [
   { bib: 102, place: null, status: 'DNF', elapsedMs: null },
 ];
 
+async function confirmFreeze(page: import('@playwright/test').Page) {
+  await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+  await page.getByRole('dialog', { name: 'Freeze this wave?' }).getByRole('button', { name: 'Freeze this wave', exact: true }).click();
+}
+
 test('freeze blockers are listed and the freeze button stays hidden until they clear @smoke', async ({ page }) => {
   await signedInReview(page);
   let posts = 0;
@@ -99,8 +104,10 @@ test('freeze blockers are listed and the freeze button stays hidden until they c
 test('a wave that changed after review clears the preview and asks for a fresh review', async ({ page }) => {
   await signedInReview(page);
   const revision = 'c'.repeat(64);
+  let posts = 0;
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
     if (route.request().method() === 'POST') {
+      posts += 1;
       expect(route.request().postDataJSON()).toEqual({ reviewedInput: revision });
       return route.fulfill({ status: 409, json: { status: 'changed' } });
     }
@@ -112,7 +119,16 @@ test('a wave that changed after review clears the preview and asks for a fresh r
 
   await page.goto('/time/fixture-wave/review');
   await page.getByRole('button', { name: 'Review results' }).click();
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Freeze this wave?' });
+  await expect(dialog).toContainText('saved as DNF');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Results to review' })).toBeVisible();
+  expect(posts).toBe(0);
+  await confirmFreeze(page);
   await expect(page.getByText('The wave changed. Review the current results before freezing.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Results to review' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Frozen results' })).toHaveCount(0);
@@ -137,13 +153,12 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
 
   await page.goto('/time/fixture-wave/review');
   await page.getByRole('button', { name: 'Review results' }).click();
-  const freeze = page.getByRole('button', { name: 'Confirm reviewed results and freeze' });
 
-  await freeze.click();
+  await confirmFreeze(page);
   await expect(page.getByText('Complete the wrap-up checks before freezing.')).toBeVisible();
-  await freeze.click();
+  await confirmFreeze(page);
   await expect(page.getByText('Couldn’t load the freeze results. Check the wave and try again.')).toBeVisible();
-  await freeze.click();
+  await confirmFreeze(page);
   await expect(page.getByText('Couldn’t confirm the request. Review the current results before trying again.')).toBeVisible();
 
   await expect(page.getByRole('list', { name: 'Frozen results' })).toHaveCount(0);

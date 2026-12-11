@@ -152,6 +152,7 @@ test('the timing console and judge complete the synthetic freeze and comparison'
     await test.step('Freeze, replay, then load the official rows', async () => {
       await judgingPage.getByRole('button', { name: 'Review results' }).click();
       await judgingPage.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+      await judgingPage.getByRole('dialog', { name: 'Freeze this wave?' }).getByRole('button', { name: 'Freeze this wave', exact: true }).click();
       await expect(judgingPage.getByText('Gun time is locked after freeze.')).toBeVisible();
       await expect(judgingPage.getByText('Snapshot 1 saved.')).toBeVisible();
       const first = judgingPage.getByRole('list', { name: 'Frozen results' }).getByRole('listitem');
