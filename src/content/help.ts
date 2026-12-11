@@ -213,7 +213,7 @@ export const pages = {
       'A wrong bib is a different rider. Check the number before you record the next one.',
       'Ending the wave is separate from recording a bib. Do not end the wave to record a rider.',
     ],
-    empty: 'Sign in, and open a wave you are assigned to time. This page cannot record bibs until a wave is open.',
+    empty: 'You have no open timing assignments. This page records bibs only for a wave assigned to you.',
   },
   waveReview: {
     path: '/time/[raceId]/review',
