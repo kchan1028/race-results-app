@@ -7,6 +7,7 @@ import { browserSupabase } from '../../../../client/supabase';
 import { glossary } from '../../../../content/help';
 import { HelpTerm } from '../../../help/help-term';
 import { HelpFrame } from '../../../help/page-help';
+import { ConfirmAction } from '../../../confirm-action';
 import styles from './visibility-settings.module.css';
 
 type Wave = { id: string; name: string; published_snapshot_seq: number | null; latest_snapshot_seq: number | null };
@@ -71,6 +72,7 @@ function ManageEvents({ client, token, preferredEvent }: { client: SupabaseClien
 function EventPublication({ event, client, token, update }: { event: Event; client: SupabaseClient; token: string; update: (event: Event) => void }) {
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(false);
+  const [releasing, setReleasing] = useState<Wave | null>(null);
 
   async function save(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
@@ -145,7 +147,7 @@ function EventPublication({ event, client, token, update }: { event: Event; clie
           <div className="row">
             {wave.latest_snapshot_seq !== null && wave.published_snapshot_seq !== wave.latest_snapshot_seq &&
               <button type="button" className="secondary" disabled={pending}
-                onClick={() => void release(wave, wave.latest_snapshot_seq)}>Release snapshot {wave.latest_snapshot_seq}</button>}
+                onClick={() => setReleasing(wave)}>Release snapshot {wave.latest_snapshot_seq}</button>}
             {wave.published_snapshot_seq !== null &&
               <button type="button" className="secondary" disabled={pending}
                 onClick={() => void release(wave, null)}>Withdraw results</button>}
@@ -154,6 +156,20 @@ function EventPublication({ event, client, token, update }: { event: Event; clie
             : wave.latest_snapshot_seq !== null ? 'Results have not been released.' : 'No frozen results yet.'}</p>
         </li>)}
       </ul>
+      {releasing?.latest_snapshot_seq != null && (
+        <ConfirmAction
+          title="Release this result?"
+          body={`This releases snapshot ${releasing.latest_snapshot_seq}. Riders can see it on the public page. Withdraw results takes it off the public page.`}
+          confirmLabel="Release this result"
+          onConfirm={() => {
+            const wave = releasing;
+            const snapshot = wave.latest_snapshot_seq;
+            setReleasing(null);
+            if (snapshot != null) void release(wave, snapshot);
+          }}
+          onDismiss={() => setReleasing(null)}
+        />
+      )}
     </section>
     <p role="status">{message}</p>
   </>;

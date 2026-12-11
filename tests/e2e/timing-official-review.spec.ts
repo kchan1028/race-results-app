@@ -968,6 +968,7 @@ test('an official saves and corrects a reported gun time before freeze @smoke', 
 
   await page.getByRole('button', { name: 'Review results' }).click();
   await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
+  await page.getByRole('dialog', { name: 'Freeze this wave?' }).getByRole('button', { name: 'Freeze this wave', exact: true }).click();
   await expect(section.getByText('Gun time is locked after freeze.')).toBeVisible();
   await expect(save).toHaveCount(0);
   await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();

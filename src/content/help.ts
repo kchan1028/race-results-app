@@ -170,7 +170,7 @@ export const pages = {
     tasks: [
       'Choose Public or Private, and whether the event page is published.',
       'Save visibility. The choice covers every wave.',
-      'After a wave is frozen, release that result, or withdraw one you already released.',
+      'After a wave is frozen, release that result. The page asks you to confirm. Withdraw results takes it off the public page.',
     ],
     mistakes: [
       'There is no frozen result to release until wave review has frozen the wave.',

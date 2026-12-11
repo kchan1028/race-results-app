@@ -118,7 +118,7 @@ Progress saved at each step; can leave and come back.
 
 ## Staff page help
 
-Staff screens for creating an event, importing riders, event visibility, starting a wave, the timing console, and wave review include a help section and short definitions for category, wave, bib number, DNF, and DNS. Guide me walks through the seven jobs in working order. It stays closed until asked. Turn the guide off hides that invitation, and Show the guide again opens it.
+Staff screens for creating an event, importing riders, event visibility, starting a wave, the timing console, and wave review include a help section and short definitions for category, wave, bib number, DNF, and DNS. Guide me walks through the seven jobs in working order. It stays closed until asked. Turn the guide off hides that invitation, and Show the guide again opens it. Freezing a wave and releasing a result each ask you to confirm. Go back sends nothing. Withdraw results takes a released result off the public page. The timing screen stays free of that confirm so recording a finisher is never blocked.
 
 ## Rider import
 

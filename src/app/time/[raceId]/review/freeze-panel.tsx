@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
 import type { computeCriteriumResults } from '../../../../shared/engine/criterium-results';
+import { ConfirmAction } from '../../../confirm-action';
 import styles from './wave-review.module.css';
 import { OfficialResultsPanel } from './official-results-panel';
 
@@ -31,6 +32,7 @@ export function FreezePanel({ raceId, onFrozen }: { raceId: string; onFrozen: ()
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const blockers = preview?.readiness.freezeBlockers.filter((item) => item !== 'rider_results') ?? [];
   const rows = snapshot?.results ?? preview?.results;
 
@@ -120,10 +122,22 @@ export function FreezePanel({ raceId, onFrozen }: { raceId: string; onFrozen: ()
       )}
       {preview?.results && blockers.length === 0 && (
         <div className={styles.placement}>
-          <button type="button" disabled={busy} onClick={() => void request(preview.revision)}>
+          <button type="button" disabled={busy} onClick={() => setConfirming(true)}>
             Confirm reviewed results and freeze
           </button>
         </div>
+      )}
+      {confirming && preview?.results && blockers.length === 0 && (
+        <ConfirmAction
+          title="Freeze this wave?"
+          body="Riders with no finish and no ruling are saved as DNF. A ruling you already chose stays as it is. To change a DNF, set a ruling or record the finish, then freeze again."
+          confirmLabel="Freeze this wave"
+          onConfirm={() => {
+            setConfirming(false);
+            void request(preview.revision);
+          }}
+          onDismiss={() => setConfirming(false)}
+        />
       )}
       <p aria-live="polite">{message}</p>
       {snapshot && <OfficialResultsPanel key={snapshot.snapshotSeq} raceId={raceId} snapshotSeq={snapshot.snapshotSeq} />}
