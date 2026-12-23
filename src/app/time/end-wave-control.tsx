@@ -54,11 +54,13 @@ async function finalizeWave(
 }
 
 // This phone's saved end report, if the wave is still ended, and whether it is waiting to sync.
-async function readFinish(raceId: string, deviceId: string) {
+// A report the caller already knows is returned at once: it has synced, so nothing else is read.
+async function readFinish(raceId: string, deviceId: string, syncedId?: string) {
   const outbox = await openTimingOutbox();
   try {
     const finish = await outbox.deviceFinish(raceId, deviceId);
-    const pending = !!finish && (await outbox.pending()).some(({ clientId }) => clientId === finish.clientId);
+    if (!finish || finish.clientId === syncedId) return { finish, pending: false };
+    const pending = (await outbox.pending()).some(({ clientId }) => clientId === finish.clientId);
     return { finish, pending };
   } finally {
     outbox.close();
@@ -101,9 +103,11 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
     let running = false;
     let next: ReturnType<typeof setTimeout> | undefined;
     let request: AbortController | undefined;
-    // Another tab on this phone may have reopened the wave, even while offline.
+    // Another tab on this phone may have reopened the wave, even while offline. This is the last read
+    // before the request. A reopen after it is the same as reopening an approved wave: timing goes on,
+    // the approval keeps the results it was made with, and an official approves again.
     const stillEnded = async () => {
-      const saved = await readFinish(raceId, deviceId);
+      const saved = await readFinish(raceId, deviceId, finishId);
       if (saved.finish?.clientId === finishId) return true;
       if (!stopped) {
         setFinish(saved.finish);
