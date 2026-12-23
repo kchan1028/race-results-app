@@ -54,16 +54,20 @@ function nameProblem(value: string, label: string) {
   return value.trim() ? '' : `${label} is required. Spaces alone do not count.`;
 }
 
+function linkStatus(input: HTMLInputElement, shown: boolean) {
+  const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== 'setup-status');
+  if (shown) ids.push('setup-status');
+  if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+  else input.removeAttribute('aria-describedby');
+}
+
 function markName(input: HTMLInputElement) {
   const label = input.dataset.nameLabel ?? 'Name';
   const problem = input.required || input.value ? nameProblem(input.value, label) : '';
   input.setCustomValidity(problem);
   const invalid = problem !== '' && input.matches(':user-invalid');
   input.setAttribute('aria-invalid', invalid ? 'true' : 'false');
-  const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== 'setup-status');
-  if (invalid) ids.push('setup-status');
-  if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
-  else input.removeAttribute('aria-describedby');
+  linkStatus(input, invalid);
   return problem;
 }
 
@@ -85,6 +89,55 @@ function firstBlank(dayName: string, venue: string, waves: Wave[]) {
       return { message: nameProblem('', 'Category name'), step: 2 as Step };
     }
   }
+}
+
+function repeatedCategory(waves: Wave[]) {
+  const seen = new Map<string, string>();
+  for (const field of waves) {
+    for (const category of field.categories) {
+      const trimmed = category.name.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      const earlier = seen.get(key);
+      if (earlier) return earlier;
+      seen.set(key, trimmed);
+    }
+  }
+  return '';
+}
+
+function repeatAsk(name: string) {
+  return `${name} is used more than once. Each category needs its own name.`;
+}
+
+function isRepeatAsk(message: string) {
+  return message.endsWith('is used more than once. Each category needs its own name.');
+}
+
+function repeatedName(message: string) {
+  return message.slice(0, message.indexOf(' is used more than once.')).trim();
+}
+
+// Flag the matching boxes after submit. Typing clears the flag once the names differ.
+function markRepeat(form: HTMLFormElement, ask: string, focus: boolean) {
+  const key = repeatedName(ask).toLowerCase();
+  let first: HTMLInputElement | undefined;
+  form.querySelectorAll<HTMLInputElement>('[data-name-label="Category name"]').forEach((input) => {
+    const match = key !== '' && input.value.trim().toLowerCase() === key;
+    if (!match) {
+      if (isRepeatAsk(input.validationMessage)) input.setCustomValidity('');
+      if (!input.validationMessage && input.value.trim()) {
+        input.setAttribute('aria-invalid', 'false');
+        linkStatus(input, false);
+      }
+      return;
+    }
+    input.setCustomValidity(ask);
+    input.setAttribute('aria-invalid', 'true');
+    linkStatus(input, true);
+    first ??= input;
+  });
+  if (focus) first?.focus();
 }
 const standardCrit = (): Wave[] => [
   { name: 'Juniors', start: '08:00', laps: '15', distance: '', categories: [blankCategory('Junior')] },
@@ -323,6 +376,22 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     target?.focus();
   }, [step, saved]);
 
+  useEffect(() => {
+    const form = document.querySelector('form[aria-labelledby="create-event-heading"]');
+    if (!(form instanceof HTMLFormElement)) return;
+    if (step === 2 && isRepeatAsk(message)) {
+      markRepeat(form, message, true);
+      return;
+    }
+    form.querySelectorAll<HTMLInputElement>('[data-name-label="Category name"]').forEach((input) => {
+      if (isRepeatAsk(input.validationMessage)) input.setCustomValidity('');
+      if (!input.validationMessage && input.value.trim()) {
+        input.setAttribute('aria-invalid', 'false');
+        linkStatus(input, false);
+      }
+    });
+  }, [message, step]);
+
   function changeWave(index: number, patch: Partial<Wave>) {
     setFields((current) => current.map((wave, position) => position === index ? { ...wave, ...patch } : wave));
   }
@@ -373,6 +442,16 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     markName(input);
     window.clearTimeout(nameAnnounce.current);
     const form = input.form;
+    if (form && isRepeatAsk(message)) {
+      const typed = [...form.querySelectorAll<HTMLInputElement>('[data-name-label="Category name"]')];
+      const still = repeatedCategory([{ ...blankWave(), categories: typed.map((field) => blankCategory(field.value)) }]);
+      if (!still) {
+        setMessage('');
+        return;
+      }
+      markRepeat(form, message, false);
+      return;
+    }
     const next = nextNameAsk(form);
     if (!next) {
       setMessage('');
@@ -392,6 +471,16 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       setMessage(problem.message);
       if (problem.step !== step) setStep(problem.step);
       return;
+    }
+    if (step >= 2) {
+      const repeated = repeatedCategory(fields);
+      if (repeated) {
+        const ask = repeatAsk(repeated);
+        setMessage(ask);
+        if (step === 2) markRepeat(event.currentTarget, ask, true);
+        else setStep(2);
+        return;
+      }
     }
     if (step !== 4) {
       setMessage('');

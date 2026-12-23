@@ -80,6 +80,7 @@ export const pages = {
       'A criterium wave with no laps will not save. A road wave with no distance will not save.',
       'Each category has its own box. Add a category for the next name. The spreadsheet still separates categories with |.',
       'A category name that is only spaces will not save. Type the name, such as Women.',
+      'The same category name stays on the wave step. Open and open count as one name.',
       'After you fill a blank name, the page asks for the next blank name.',
       'Pick the time zone by its name, such as Pacific.',
       'Loading a spreadsheet replaces every wave on this step, including ones you typed.',
