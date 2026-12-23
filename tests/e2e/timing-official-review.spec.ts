@@ -49,14 +49,6 @@ test('an official checks wave evidence and places a rider without a time @smoke'
   await expect(deviceCheck.locator('svg')).toHaveCSS('background-color', 'rgb(228, 231, 235)');
   await expect(deviceCheck.locator('span').last()).toHaveCSS('color', 'rgb(71, 76, 85)');
   await expect(deviceCheck.locator('span').last()).toHaveCSS('background-color', 'rgb(228, 231, 235)');
-  await expect(page.getByText('Lap confirmation: missing')).toBeVisible();
-  const lapCheck = page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem').filter({ hasText: 'Lap confirmation' });
-  await expect(lapCheck).toHaveText('Lap confirmation: missing To do');
-  await expect(lapCheck).toHaveAttribute('data-state', 'todo');
-  await expect(lapCheck.locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
-  await expect(lapCheck.locator('svg')).toHaveCSS('background-color', 'rgb(253, 240, 220)');
-  await expect(lapCheck.locator('span').last()).toHaveCSS('color', 'rgb(138, 59, 0)');
-  await expect(lapCheck.locator('span').last()).toHaveCSS('background-color', 'rgb(253, 240, 220)');
   const bibField = page.getByLabel('Rider bib');
   const save = page.getByRole('button', { name: 'Save placement' });
   expect((await bibField.boundingBox())?.height).toBeGreaterThanOrEqual(56);
@@ -252,7 +244,6 @@ test('a judge ruling places the rider before the measured crossing and clears th
   await expect(page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem')).toHaveText([
     'Gun time: Recorded Done',
     '0 crossings to fix Done',
-    'Lap confirmation: current Done',
     '1 of 1 device reports matched Done',
   ]);
   const order = page.getByRole('list', { name: 'Finish order' });
@@ -350,7 +341,7 @@ test('wrap-up checks stay a named list and mark each fact Done or To do @smoke',
   await signIn(page);
   const waveId = 'wave-wrap-up-checks';
   await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => fulfillReview(route, reviewBody({
-    lap_confirmation: 'missing',
+    gun_time_ms: null,
     device_evidence: [
       { device_id: 'matched-a-device', status: 'matched' },
       { device_id: 'matched-b-device', status: 'matched' },
@@ -367,9 +358,8 @@ test('wrap-up checks stay a named list and mark each fact Done or To do @smoke',
   await expect(checks).toHaveAttribute('aria-labelledby', await heading.getAttribute('id') ?? '');
   const items = checks.getByRole('listitem');
   await expect(items).toHaveText([
-    'Gun time: Recorded Done',
+    'Gun time: Missing To do',
     '0 crossings to fix Done',
-    'Lap confirmation: missing To do',
     '2 of 2 device reports matched Done',
   ]);
   const rows = await items.evaluateAll((nodes) => nodes.map((node) => ({
@@ -378,22 +368,21 @@ test('wrap-up checks stay a named list and mark each fact Done or To do @smoke',
     status: node.querySelector('span:last-of-type')?.textContent ?? '',
   })));
   expect(rows).toEqual([
-    { state: 'done', fact: 'Gun time: Recorded', status: 'Done' },
+    { state: 'todo', fact: 'Gun time: Missing', status: 'To do' },
     { state: 'done', fact: '0 crossings to fix', status: 'Done' },
-    { state: 'todo', fact: 'Lap confirmation: missing', status: 'To do' },
     { state: 'done', fact: '2 of 2 device reports matched', status: 'Done' },
   ]);
   const icons = checks.locator('svg');
-  await expect(icons).toHaveCount(4);
+  await expect(icons).toHaveCount(3);
   expect(await icons.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-hidden')))).toEqual([
-    'true', 'true', 'true', 'true',
+    'true', 'true', 'true',
   ]);
-  await expect(items.nth(0).locator('svg path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
-  await expect(items.nth(0).locator('svg')).toHaveCSS('background-color', 'rgb(227, 243, 234)');
-  await expect(items.nth(2).locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
-  await expect(items.nth(2).locator('svg')).toHaveCSS('background-color', 'rgb(253, 240, 220)');
-  const doneStatus = items.nth(0).locator('span').last();
-  const todoStatus = items.nth(2).locator('span').last();
+  await expect(items.nth(1).locator('svg path')).toHaveAttribute('d', 'M5 10.5l3.2 3.2L15 6.8');
+  await expect(items.nth(1).locator('svg')).toHaveCSS('background-color', 'rgb(227, 243, 234)');
+  await expect(items.nth(0).locator('svg path')).toHaveAttribute('d', 'M10 5.5v5.5M10 14.2v.3');
+  await expect(items.nth(0).locator('svg')).toHaveCSS('background-color', 'rgb(253, 240, 220)');
+  const doneStatus = items.nth(1).locator('span').last();
+  const todoStatus = items.nth(0).locator('span').last();
   await expect(doneStatus).toHaveCSS('color', 'rgb(11, 92, 59)');
   await expect(doneStatus).toHaveCSS('background-color', 'rgb(227, 243, 234)');
   await expect(todoStatus).toHaveCSS('color', 'rgb(138, 59, 0)');
@@ -410,7 +399,7 @@ test('wrap-up checks stay a named list and mark each fact Done or To do @smoke',
   await expect(doneStatus).toHaveCSS('border-bottom-right-radius', sharedRadius);
   await expect(todoStatus).toHaveCSS('border-top-left-radius', sharedRadius);
   expect(Number.parseFloat(sharedRadius)).toBeLessThan(16);
-  expect((await items.nth(2).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect((await items.nth(0).boundingBox())?.height).toBeGreaterThanOrEqual(44);
 });
 
 test('a placement whose measured anchor is gone blocks the finish preview', async ({ page }) => {
@@ -853,12 +842,10 @@ test('a close pair counts as crossings to fix and the choices show time after th
   await expect(wrapUp).toHaveText([
     'Gun time: Recorded Done',
     '2 crossings to fix To do',
-    'Lap confirmation: stale To do',
     '0 of 0 device reports matched Check',
   ]);
   await expect(wrapUp.nth(1)).toHaveAttribute('data-state', 'todo');
-  await expect(wrapUp.nth(2)).toHaveAttribute('data-state', 'todo');
-  await expect(wrapUp.nth(3)).toHaveAttribute('data-state', 'check');
+  await expect(wrapUp.nth(2)).toHaveAttribute('data-state', 'check');
   await expect(page.getByRole('list', { name: 'Finish evidence by device' }).getByRole('listitem')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText(['Bib 101']);
   await expect(page.getByLabel('Place before').getByRole('option')).toHaveText([
@@ -1073,7 +1060,6 @@ test('an official records and clears a lap ruling with its source @smoke', async
   await expect(page.getByText('Couldn’t confirm the save. Try again with the same details.')).toBeVisible();
   await save.click();
   await expect(page.getByText('Ruling saved for bib 101.')).toBeVisible();
-  await expect(page.getByText('Lap confirmation: stale')).toBeVisible();
   await expect(form.getByLabel('Laps down', { exact: true })).toHaveValue('2');
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toMatchObject({
@@ -1116,50 +1102,6 @@ test('a stale road ruling reloads the current version for review', async ({ page
   await expect(page.getByText('The ruling changed. Review the latest ruling and try again.')).toBeVisible();
   await expect(ruling).toHaveValue('dns');
   await expect(form.getByLabel('Ruling source')).toHaveValue('judge');
-});
-
-test('an official confirms the reviewed lap exceptions and recovers when a ruling changes @smoke', async ({ page }) => {
-  await signIn(page);
-  const entry = {
-    entry_id: 'lap-entry', bib: 101, version: 1, kind: 'laps_down', source: 'judge',
-    laps_down: 2, pull_lap: null, pull_order: null, free_lap_reason: null,
-  };
-  let confirmed = false;
-  const writes: Record<string, unknown>[] = [];
-  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) =>
-    fulfillReview(route, reviewBody({ lap_confirmation: confirmed ? 'current' : 'stale' })));
-  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [entry] }));
-  await page.route('**/rest/v1/rpc/confirm_wave_lap_exceptions', (route) => {
-    const write = route.request().postDataJSON();
-    writes.push(write);
-    if (writes.length === 1) return route.abort('connectionreset');
-    if (writes.length === 2) {
-      Object.assign(entry, { version: 2, laps_down: 3 });
-      return route.fulfill({ status: 400, json: { code: 'P0014', message: 'The rulings changed' } });
-    }
-    confirmed = true;
-    return route.fulfill({ json: write.write_id });
-  });
-
-  await page.goto('/time/lap-review-wave/review');
-  await page.getByText('Rider rulings', { exact: true }).click();
-  const section = page.getByRole('region', { name: 'Confirm lap exceptions' });
-  const confirm = section.getByRole('button', { name: 'Confirm lap exceptions' });
-  await expect(section.getByRole('list')).toHaveText('Bib 101 · 2 laps down');
-  await section.getByLabel('Observer name').fill('Fixture observer');
-  await confirm.click();
-  await expect(section.getByRole('status')).toHaveText('Couldn’t confirm the save. Retry with the same observer.');
-  await confirm.click();
-  await expect(page.getByText('The rulings changed. Review the latest lap exceptions before confirming.')).toBeVisible();
-  await expect(section.getByRole('list')).toHaveText('Bib 101 · 3 laps down');
-  await section.getByLabel('Observer name').fill('Fixture observer');
-  await confirm.click();
-  await expect(page.getByText('Lap confirmation saved.')).toBeVisible();
-  await expect(page.getByText('Lap confirmation: current')).toBeVisible();
-  expect(writes[1]).toEqual(writes[0]);
-  expect(writes[0]).toMatchObject({ wave_id: 'lap-review-wave', observed_by: 'Fixture observer', reviewed_rulings: { 'lap-entry': 1 } });
-  expect(writes[2]).toMatchObject({ reviewed_rulings: { 'lap-entry': 2 } });
-  expect(writes[2].write_id).not.toBe(writes[0].write_id);
 });
 
 test('an official records a paper count and live device evidence refreshes @smoke', async ({ page }) => {

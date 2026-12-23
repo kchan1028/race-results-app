@@ -85,14 +85,14 @@ test('freeze blockers are listed and the freeze button stays hidden until they c
     if (route.request().method() === 'POST') posts += 1;
     return route.fulfill({ json: {
       status: 'preview', revision: 'b'.repeat(64), results: twoRiders, snapshotSeq: 0,
-      readiness: { freezeBlockers: ['gun_time', 'lap_confirmation', 'rider_results', 'custom_check'] },
+      readiness: { freezeBlockers: ['gun_time', 'crossings', 'rider_results', 'custom_check'] },
     } });
   });
 
   await page.goto('/time/fixture-wave/review');
   await page.getByRole('button', { name: 'Review results' }).click();
   await expect(page.getByRole('list', { name: 'Freeze blockers' }).getByRole('listitem')).toHaveText([
-    'Record the actual gun time.', 'Confirm the lap exceptions.', 'custom_check',
+    'Record the actual gun time.', 'Fix the flagged crossings.', 'custom_check',
   ]);
   await expect(page.getByRole('list', { name: 'Results to review' }).getByRole('listitem'))
     .toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNF · Bib 102']);
@@ -163,4 +163,29 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
 
   await expect(page.getByRole('list', { name: 'Frozen results' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Review results' })).toBeEnabled();
+});
+
+test('a criterium lists the lap rulings a freeze confirms, and says when there are none @smoke', async ({ page }) => {
+  await signedInReview(page);
+  const ruling = { laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: null };
+  let lapRulings: object[] = [
+    { ...ruling, bib: 101, kind: 'free_lap', free_lap_reason: 'Fixture crash' },
+    { ...ruling, bib: 102, kind: 'laps_down', laps_down: 1 },
+    { ...ruling, bib: 103, kind: 'pulled', pull_lap: 4, pull_order: 2 },
+  ];
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
+    status: 'preview', revision: 'e'.repeat(64), results: twoRiders, lapRulings, snapshotSeq: 0,
+    readiness: { freezeBlockers: ['rider_results'] },
+  } }));
+
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByRole('list', { name: 'Lap rulings to confirm' }).getByRole('listitem')).toHaveText([
+    'Bib 101 · Free lap · Fixture crash', 'Bib 102 · 1 lap down', 'Bib 103 · Pulled on lap 4 · order 2',
+  ]);
+  lapRulings = [];
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByText('No lap rulings. Freezing confirms the laps as shown.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Lap rulings to confirm' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toBeVisible();
 });

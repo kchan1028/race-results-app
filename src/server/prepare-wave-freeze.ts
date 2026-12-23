@@ -118,7 +118,15 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
       officialResultsLoaded: false,
     });
 
-    const preview = { revision, readiness, results, snapshotSeq: inputs.head };
+    // A criterium approval confirms its lap rulings, so the preview carries the exact ones it reviews.
+    const bibByEntry = new Map(inputs.scoringRoster.map(({ entry_id, bib }) => [entry_id, bib]));
+    const lapRulings = inputs.discipline !== 'criterium' ? [] : (inputs.rulings as (Ruling & { free_lap_reason?: string | null })[])
+      .filter(({ kind }) => kind === 'laps_down' || kind === 'pulled' || kind === 'free_lap')
+      .map(({ entry_id, kind, laps_down, pull_lap, pull_order, free_lap_reason }) => ({
+        bib: bibByEntry.get(entry_id) ?? null, kind, laps_down, pull_lap, pull_order, free_lap_reason: free_lap_reason ?? null,
+      }))
+      .sort((a, b) => (a.bib ?? 0) - (b.bib ?? 0));
+    const preview = { revision, readiness, results, lapRulings, snapshotSeq: inputs.head };
     if (reviewedInput === undefined) return { status: 'preview', ...preview } as const;
     if (!readiness.canFreeze || results === null) return { status: 'blocked', ...preview } as const;
 

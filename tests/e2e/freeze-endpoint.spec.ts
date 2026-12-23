@@ -48,6 +48,7 @@ type OfficialLoadBody = {
 
 type FreezeBody = {
   status?: string;
+  lapRulings?: Record<string, unknown>[];
   error?: string;
   revision?: string;
   snapshotSeq?: number;
@@ -959,6 +960,9 @@ test.describe('freeze endpoint', () => {
         clock_offset_ms, source, state, device_id, operator_id, deleted, official_removal_reason
       ) values ('${removedCrossing}', 2, '${randomUUID()}', '${wave}', 33, ${gunMs + 6_000}, ${gunMs + 6_000},
         0, 'manual', 'accepted', '${device}', '${officialId}', true, 'Fixture duplicate');
+      -- Bib 31 has a free lap, which approving confirms with the laps.
+      insert into public.entry_rulings (entry_id, version, client_id, kind, free_lap_reason, source, made_by, made_at_ms)
+      values ('${finisher}', 1, '${randomUUID()}', 'free_lap', 'Fixture crash', 'judge', '${officialId}', ${gunMs});
       -- Laps already confirmed before approval: the new DNF makes this confirmation stale.
       insert into public.race_confirmations (race_id, observer_name, confirmed_by, ruling_watermark)
       select '${wave}', 'Fixture Observer', '${officialId}', timing_private.current_ruling_watermark('${wave}'::uuid);
@@ -969,7 +973,10 @@ test.describe('freeze endpoint', () => {
     expect(preview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
     expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 32, status: 'DNF' }));
     expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 33, status: 'DNF' }));
-    expect(psql(`select count(*) from public.entry_rulings where entry_id in ('${finisher}', '${missing}', '${removed}')`)).toBe('0');
+    expect(preview.body.lapRulings).toEqual([
+      { bib: 31, kind: 'free_lap', laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: 'Fixture crash' },
+    ]);
+    expect(psql(`select count(*) from public.entry_rulings where entry_id in ('${missing}', '${removed}')`)).toBe('0');
 
     const frozen = await freezeResponse(request, wave, { token: 'official', reviewedInput: preview.body.revision });
     expect(frozen.status).toBe(201);
@@ -979,7 +986,7 @@ test.describe('freeze endpoint', () => {
         || ' ' || (ruling.made_by = '${officialId}')::text, ',' order by entry.bib)
       from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
       where entry.race_id = '${wave}';
-    `)).toBe('32 1 dnf approval true,33 1 dnf approval true');
+    `)).toBe('31 1 free_lap judge true,32 1 dnf approval true,33 1 dnf approval true');
     expect(psql(`
       select (snapshot.rulings_watermark ->> '${missing}') || ' ' || confirmation.observer_name
       from public.result_snapshots as snapshot
@@ -1006,7 +1013,7 @@ test.describe('freeze endpoint', () => {
       select string_agg(entry.bib || ' ' || ruling.version || ' ' || ruling.kind, ',' order by entry.bib, ruling.version)
       from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
       where entry.race_id = '${wave}';
-    `)).toBe('32 1 dnf,32 2 clear,33 1 dnf');
+    `)).toBe('31 1 free_lap,32 1 dnf,32 2 clear,33 1 dnf');
     // Each criterium approval records its own confirmation, and the snapshot points to it.
     expect(psql(`
       select count(*) || ' ' || bool_and(confirmation.confirmed_by = '${officialId}')::text

@@ -135,7 +135,7 @@ test('the review page states this wave in plain English before a freeze', async 
   await page.goto('/time/wave-review-tokens/review');
   const summary = page.getByRole('region', { name: 'This wave' });
   await expect(summary).toContainText(
-    'This criterium has 1 rider. The finish order shows 1 rider. No crossings need a fix. The gun time is still missing. Lap exceptions are not confirmed yet. Freeze stays closed until the gun time is recorded and the lap exceptions are confirmed.',
+    'This criterium has 1 rider. The finish order shows 1 rider. No crossings need a fix. The gun time is still missing. Freezing confirms the laps and lap rulings shown with the results. Freeze stays closed until the gun time is recorded.',
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 

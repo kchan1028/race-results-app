@@ -16,18 +16,45 @@ type Preview = {
   results: Result[] | null;
   revision: string;
   readiness: { freezeBlockers: string[] };
+  lapRulings?: LapRuling[];
   snapshotSeq: number;
+};
+type LapRuling = {
+  bib: number | null;
+  kind: 'laps_down' | 'pulled' | 'free_lap';
+  laps_down: number | null;
+  pull_lap: number | null;
+  pull_order: number | null;
+  free_lap_reason: string | null;
 };
 type Snapshot = { results: Result[]; snapshotSeq: number };
 
 const blockerText: Record<string, string> = {
   gun_time: 'Record the actual gun time.',
   crossings: 'Fix the flagged crossings.',
-  lap_confirmation: 'Confirm the lap exceptions.',
-  stale_lap_confirmation: 'Confirm the updated lap exceptions.',
 };
 
-export function FreezePanel({ raceId, onFrozen }: { raceId: string; onFrozen: () => void }) {
+// Freezing a criterium confirms its lap rulings. They come with the preview, so the list is exactly
+// what the official submits.
+function LapRulings({ rulings }: { rulings: LapRuling[] }) {
+  if (rulings.length === 0) return <p>No lap rulings. Freezing confirms the laps as shown.</p>;
+  return (
+    <>
+      <h3>Lap rulings you’re confirming</h3>
+      <ul aria-label="Lap rulings to confirm">
+        {rulings.map((ruling) => (
+          <li key={ruling.bib}>
+            Bib {ruling.bib} · {ruling.kind === 'laps_down' ? `${ruling.laps_down} ${ruling.laps_down === 1 ? 'lap' : 'laps'} down`
+              : ruling.kind === 'pulled' ? `Pulled on lap ${ruling.pull_lap} · order ${ruling.pull_order}`
+              : `Free lap · ${ruling.free_lap_reason}`}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; criterium: boolean; onFrozen: () => void }) {
   const [preview, setPreview] = useState<Preview>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [message, setMessage] = useState('');
@@ -120,6 +147,7 @@ export function FreezePanel({ raceId, onFrozen }: { raceId: string; onFrozen: ()
           </ul>
         </>
       )}
+      {criterium && preview?.results && <LapRulings rulings={preview.lapRulings ?? []} />}
       {preview?.results && blockers.length === 0 && (
         <div className={styles.placement}>
           <button type="button" disabled={busy} onClick={() => setConfirming(true)}>
