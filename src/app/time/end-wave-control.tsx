@@ -19,15 +19,15 @@ const reasonText: Record<string, string> = {
 // approved automatically; otherwise the reply says what an official needs to check on Wave review.
 // done: the wave is approved or is an official's to approve, so there is nothing to check again.
 // The server remembers a wave that needed an official, so no phone can approve it later.
-async function finalizeWave(raceId: string): Promise<{ text: string; done: boolean }> {
+async function finalizeWave(raceId: string, signal: AbortSignal): Promise<{ text: string; done: boolean }> {
   try {
     const { data } = (await browserSupabase()?.auth.getSession()) ?? {};
     if (!data?.session) return { text: '', done: false };
     const response = await fetch(`/api/waves/${raceId}/finalize`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${data.session.access_token}` },
-      // A stalled request must not stop the later checks.
-      signal: AbortSignal.timeout(10_000),
+      // Already aborted when the timer reopened the wave during the session check, so nothing is sent.
+      signal,
     });
     const result = await response.json();
     if (result.status === 'approved') return { text: 'Results approved automatically.', done: true };
@@ -77,16 +77,23 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
       setApproval('');
       return;
     }
-    if (reportPending) return;
+    // Reopening the wave stops the check at once, before the reopen is saved.
+    if (reportPending || busy) return;
     let stopped = false;
     let done = false;
     let running = false;
     let next: ReturnType<typeof setTimeout> | undefined;
+    let request: AbortController | undefined;
     const check = async () => {
       if (stopped || done || running) return;
       running = true;
       clearTimeout(next);
-      const outcome = await finalizeWave(raceId);
+      const current = new AbortController();
+      request = current;
+      // A stalled request must not stop the later checks.
+      const timeout = setTimeout(() => current.abort(), 10_000);
+      const outcome = await finalizeWave(raceId, current.signal);
+      clearTimeout(timeout);
       running = false;
       if (stopped) return;
       done = outcome.done;
@@ -99,11 +106,12 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
     window.addEventListener('focus', again);
     return () => {
       stopped = true;
+      request?.abort();
       clearTimeout(next);
       window.removeEventListener('online', again);
       window.removeEventListener('focus', again);
     };
-  }, [finishId, reportPending, raceId]);
+  }, [finishId, reportPending, busy, raceId]);
 
   useEffect(() => {
     let cancelled = false;

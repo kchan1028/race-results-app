@@ -465,3 +465,36 @@ test('a wave the server can’t score on its own asks for an official and stops 
   await page.waitForTimeout(500);
   expect(calls).toBe(asked);
 });
+
+test('reopening the wave stops an approval check that is still waiting on sign-in', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => {
+    calls += 1;
+    return route.fulfill({ status: 503, json: { error: 'approval-unavailable' } });
+  });
+  let refresh: Route | undefined;
+  await page.route('**/auth/v1/token?*', (route) => { refresh = route; });
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('Couldn’t check the results yet.', { exact: false })).toBeVisible();
+
+  // The session runs out, so the next check has to wait for a new one.
+  const asked = calls;
+  await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('sb-127-auth-token')!);
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({ ...stored, expires_at: 1 }));
+    window.dispatchEvent(new Event('online'));
+  });
+  await expect.poll(() => refresh !== undefined).toBe(true);
+  await page.getByRole('button', { name: 'Reopen wave' }).click();
+  await expect(end).toBeVisible();
+  await refresh!.fulfill({
+    json: {
+      access_token: 'fixture-new-token', refresh_token: 'fixture-refresh-token', token_type: 'bearer',
+      expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: operatorId, aud: 'authenticated' },
+    },
+  });
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('sb-127-auth-token'))).toContain('fixture-new-token');
+  await page.waitForTimeout(500);
+  expect(calls).toBe(asked);
+});
