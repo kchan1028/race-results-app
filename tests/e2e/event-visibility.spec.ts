@@ -35,7 +35,18 @@ test('an event admin publishes a public draft, releases a frozen result, then ma
   await expect(page.getByText('Public event page is visible.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'View public page' })).toHaveAttribute('href', '/e/fixture-event');
 
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.getByRole('button', { name: 'Release snapshot 2' }).click();
+  const releaseDialog = page.getByRole('dialog', { name: 'Release this result?' });
+  await expect(releaseDialog).toContainText('snapshot 2');
+  await expect(releaseDialog).toContainText('Withdraw results');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await releaseDialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(releaseDialog).toHaveCount(0);
+  expect(waveWrites).toEqual([]);
+  await page.getByRole('button', { name: 'Release snapshot 2' }).click();
+  await page.getByRole('dialog', { name: 'Release this result?' }).getByRole('button', { name: 'Release this result', exact: true }).click();
   await expect(page.getByText('Released snapshot 2')).toBeVisible();
   await page.getByRole('radio', { name: 'Private', exact: true }).check();
   await page.getByRole('button', { name: 'Save visibility' }).click();
@@ -126,6 +137,7 @@ test('failed saves report an error and keep the stored settings', async ({ page 
   await expect(page.getByRole('button', { name: 'Save visibility' })).toBeEnabled();
 
   await page.getByRole('button', { name: 'Release snapshot 4' }).click();
+  await page.getByRole('dialog', { name: 'Release this result?' }).getByRole('button', { name: 'Release this result', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Couldn’t save the results setting. Try again.' })).toBeVisible();
   await expect(page.getByText('Released snapshot 2')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Release snapshot 4' })).toBeEnabled();
