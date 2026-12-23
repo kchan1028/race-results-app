@@ -56,6 +56,7 @@ export async function publicWave(eventId: string, waveId: string) {
     if (scored.status !== 'replayed') return { event, wave, rows: null };
 
     const roster = new Map(result.roster.map((rider) => [rider.bib, rider]));
+    const lapCount = scored.snapshot.lapCount;
     const publicRows = scored.results.flatMap((row) => {
       const rider = roster.get(row.bib);
       if (!rider) return [];
@@ -64,6 +65,7 @@ export async function publicWave(eventId: string, waveId: string) {
         time: 'groupElapsedMs' in row ? row.groupElapsedMs : row.elapsedMs,
         gap: 'gapMs' in row ? row.gapMs : null,
         lapsDown: row.lapsDown,
+        laps: lapCount !== null && row.lapsDown !== null ? lapCount - row.lapsDown : null,
       }];
     });
     return { event, wave, rows: publicRows };

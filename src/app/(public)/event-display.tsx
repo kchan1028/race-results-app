@@ -1,4 +1,5 @@
 import type { PublicEvent } from '../../server/public-results';
+import { resultClock } from '../../shared/results/clock';
 
 export function eventDate(date: string) {
   return new Date(date + 'T12:00:00Z');
@@ -16,6 +17,5 @@ export function ResultStatus({ available }: { available: boolean }) {
 
 export function elapsedTime(milliseconds: number | null) {
   if (milliseconds === null) return '—';
-  const seconds = Math.floor(milliseconds / 1_000);
-  return `${Math.floor(seconds / 3_600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  return resultClock(milliseconds);
 }

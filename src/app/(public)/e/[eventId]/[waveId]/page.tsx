@@ -32,7 +32,10 @@ export default async function RaceResultsPage({ params, searchParams }: PageProp
           <div><label htmlFor="result-rider">Find a rider</label><input id="result-rider" name="rider" type="search" maxLength={100} defaultValue={query} placeholder="Rider name, team or bib" /></div>
           <button>Apply filters</button>
         </form>
-        <h2>Finish order</h2>
+        <div className="public-finish-heading">
+          <h2>Finish order</h2>
+          <a className="public-download" href={`/e/${event.id}/${wave.id}/results.csv`}>Download results</a>
+        </div>
         {shown?.length ? <table className="public-finish-order" aria-label={`Finish order for ${selected?.name}`}>
           <thead><tr><th scope="col">Place</th><th scope="col">Rider</th><th scope="col">Time</th></tr></thead>
           <tbody>{shown.map((row) => <tr key={row.bib}>

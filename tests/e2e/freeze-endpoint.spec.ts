@@ -614,7 +614,7 @@ test.describe('freeze endpoint', () => {
     expect(publicResult.status()).toBe(200);
     expect((await publicResult.json()).rows).toEqual([{
       bib: 7, name: 'Fixture rider', team: null, place: 1, categoryId, status: 'OK',
-      time: 5_000, gap: null, lapsDown: 0,
+      time: 5_000, gap: null, lapsDown: 0, laps: 1,
     }]);
     psql(`update public.riders set hide_from_public_results = true where id = '${riderId}';`);
     expect((await (await request.get(publicUrl)).json()).rows).toEqual([]);
