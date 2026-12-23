@@ -1211,6 +1211,76 @@ test.describe('freeze endpoint', () => {
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${wave}'`)).toBe('1');
   });
 
+  test('a clean wave is approved automatically when its timer ends it, and only once', async ({ request }) => {
+    const category = randomUUID();
+    const device = randomUUID();
+    const clean = randomUUID();
+    const unreported = randomUUID();
+    const unreportedDevice = randomUUID();
+    const setup = (id: string, phone: string, reported: boolean) => `
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      select '${id}', event_id, 'Automatic wave', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${id}', 1, ${gunMs}, 'starter_phone', '${timerId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms) values ('${id}', '${phone}', 'primary', ${gunMs});
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq
+      ) values ('${randomUUID()}', 1, '${randomUUID()}', '${id}', 61, ${gunMs + 5_000}, ${gunMs + 5_000},
+        0, 'manual', 'accepted', '${phone}', '${timerId}', 1);
+      ${reported ? `insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values ('${randomUUID()}', '${id}', '${phone}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}');` : ''}
+    `;
+    psql(`
+      ${setup(clean, device, true)}
+      ${setup(unreported, unreportedDevice, false)}
+      insert into public.categories (id, race_id, name) values ('${category}', '${clean}', 'A');
+      with riders as (insert into public.riders (name) values ('Auto Finisher'), ('Auto Missing') returning id, name)
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select wave.event_id, wave.id, '${category}', riders.id, case riders.name when 'Auto Finisher' then 61 else 62 end
+      from riders cross join public.races as wave where wave.id = '${clean}';
+    `);
+    const finalize = (raceId: string, token: string) =>
+      request.post(`${driverOrigin}/api/waves/${raceId}/finalize`, { headers: bearer(token) });
+
+    // Someone not assigned to the event can't trigger it.
+    expect((await finalize(clean, 'outsider')).status()).toBe(403);
+
+    // A wave whose phone hasn't reported its end waits for an official.
+    const waiting = await finalize(unreported, 'timer');
+    expect(waiting.status()).toBe(200);
+    const waitingBody = await waiting.json();
+    expect(waitingBody.status).toBe('needs-attention');
+    expect(waitingBody.reasons).toContain('device_reports');
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${unreported}'`)).toBe('0');
+
+    const approved = await finalize(clean, 'timer');
+    expect(approved.status()).toBe(201);
+    expect(approved.headers()['cache-control']).toBe('private, no-store');
+    expect(await approved.json()).toEqual({ status: 'approved', snapshotSeq: 1 });
+    expect(psql(`
+      select snapshot.approval || ' ' || (snapshot.frozen_by = '${timerId}')::text || ' '
+        || (select string_agg(entry.bib || ':' || ruling.kind || ':' || ruling.source, ',')
+            from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
+            where entry.race_id = '${clean}')
+        || ' ' || (confirmation.confirmed_by = '${timerId}')::text
+      from public.result_snapshots as snapshot
+      join public.race_confirmations as confirmation on confirmation.id = snapshot.confirmation_id
+      where snapshot.race_id = '${clean}';
+    `)).toBe('automatic true 62:dnf:approval true');
+
+    // Ending it again on another phone doesn't approve it twice.
+    const again = await finalize(clean, 'timer');
+    expect(await again.json()).toEqual({ status: 'already-approved', snapshotSeq: 1 });
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${clean}'`)).toBe('1');
+
+    // The official path still records an official approval.
+    const replay = await freezeResponse(request, clean, { token: 'official', snapshot: '1' });
+    expect(replay.status).toBe(200);
+    expect(replay.body.results).toContainEqual(expect.objectContaining({ bib: 62, status: 'DNF' }));
+  });
+
   test('approving renews a stale lap confirmation and replay keeps the ruled result', async ({ request }) => {
     const ruledResults = [
       {

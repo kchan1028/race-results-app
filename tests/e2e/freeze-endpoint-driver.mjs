@@ -63,6 +63,7 @@ process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'fixture-publishable-key';
 const freeze = await import('../../src/app/api/waves/[raceId]/freeze/route.ts');
 const { publicWave } = await import('../../src/server/public-results.ts');
 const officialResults = await import('../../src/app/api/waves/[raceId]/official-results/route.ts');
+const finalize = await import('../../src/app/api/waves/[raceId]/finalize/route.ts');
 
 const app = createServer(async (request, response) => {
   try {
@@ -73,10 +74,10 @@ const app = createServer(async (request, response) => {
       response.end(JSON.stringify(result));
       return;
     }
-    const match = url.pathname.match(/^\/api\/waves\/([^/]+)\/(freeze|official-results)$/);
+    const match = url.pathname.match(/^\/api\/waves\/([^/]+)\/(freeze|official-results|finalize)$/);
     const handler = match?.[2] === 'freeze'
       ? ({ GET: freeze.GET, POST: freeze.POST })[request.method]
-      : request.method === 'POST' && officialResults.POST;
+      : request.method === 'POST' && (match?.[2] === 'finalize' ? finalize.POST : officialResults.POST);
     if (!match || !handler) {
       response.writeHead(404);
       response.end();
