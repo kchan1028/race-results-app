@@ -83,6 +83,7 @@ export const pages = {
       'After you fill a blank name, the page asks for the next blank name.',
       'Pick the time zone by its name, such as Pacific.',
       'Loading a spreadsheet replaces every wave on this step, including ones you typed.',
+      'A start written as 9:00 is shown as 09:00. A time that is not a 24-hour clock, such as 9:00 AM, stays out and the page names the row.',
       'Bib numbers stay in this browser until you create the event. The event does not keep them.',
       'If the save does not confirm, choose Retry. Reloading this page still checks the same event.',
       'If your clubs do not load after a failed save, choose Retry. That still checks the same event.',
