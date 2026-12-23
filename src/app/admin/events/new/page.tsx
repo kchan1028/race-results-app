@@ -15,6 +15,15 @@ const draftKey = 'race-results-event-draft';
 const retrySaveMessage = 'Couldn’t confirm the save. Retry to check the same event.';
 const clubLoadMessage = 'Couldn’t load your organizations. Reload the page to try again.';
 const draftStoreMessage = 'This browser could not keep the draft. Stay on this page until you create the event.';
+
+function loadFailureMessage(savePending: boolean, clubsFailed: boolean, draftFailed: boolean) {
+  return [
+    savePending ? retrySaveMessage : '',
+    clubsFailed ? clubLoadMessage : '',
+    draftFailed ? draftStoreMessage : '',
+  ].filter(Boolean).join(' ');
+}
+
 const timeZones = [
   ['America/Los_Angeles', 'Pacific'],
   ['America/Denver', 'Mountain'],
@@ -227,6 +236,8 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
   const [pending, setPending] = useState<Creation>();
   const pendingNow = useRef(pending);
   pendingNow.current = pending;
+  const clubsFailedNow = useRef(false);
+  const draftFailedNow = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState('');
   const writing = useRef(false);
@@ -263,8 +274,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     };
     try {
       sessionStorage.setItem(draftKey, JSON.stringify(draft));
+      draftFailedNow.current = false;
     } catch {
-      setMessage(pending ? `${retrySaveMessage} ${draftStoreMessage}` : draftStoreMessage);
+      draftFailedNow.current = true;
+      setMessage(loadFailureMessage(!!pending, clubsFailedNow.current, true));
     }
   }, [ready, saved, step, name, date, venue, discipline, timezone, organization, fields, pending]);
 
@@ -275,7 +288,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         .setHeader('Authorization', `Bearer ${token}`).abortSignal(request.signal);
       if (request.signal.aborted) return;
       setOrganizations(data ?? []);
-      if (error) setMessage(pendingNow.current ? `${retrySaveMessage} ${clubLoadMessage}` : clubLoadMessage);
+      if (error) {
+        clubsFailedNow.current = true;
+        setMessage(loadFailureMessage(!!pendingNow.current, true, draftFailedNow.current));
+      } else clubsFailedNow.current = false;
     })();
     return () => request.abort();
   }, [client, token]);
