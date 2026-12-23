@@ -92,6 +92,7 @@ src/app/time/timing-console.tsx=tests/e2e/race-number-panel.spec.ts
 src/app/time/timing-console.tsx=tests/e2e/timing-end-wave.spec.ts
 src/app/time/timing-console.tsx=tests/e2e/timing-offline-session.spec.ts
 src/app/time/timing-offline.ts=tests/e2e/timing-offline-session.spec.ts
+src/client/aborted.ts=tests/e2e/timing-end-wave.spec.ts
 src/client/outbox/**=tests/e2e/synthetic-timing-rehearsal.spec.ts
 src/client/outbox/**=tests/e2e/timing-console-capture.spec.ts
 src/client/outbox/**=tests/e2e/timing-outbox.spec.ts
