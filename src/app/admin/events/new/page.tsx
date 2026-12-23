@@ -53,11 +53,31 @@ function isWave(value: unknown): value is Wave {
     && typeof wave.distance === 'string' && Array.isArray(wave.categories) && wave.categories.every(isCategory);
 }
 
+function readCreation(value: unknown): Creation | undefined {
+  if (!value || typeof value !== 'object') return;
+  const request = value as Record<string, unknown>;
+  if (typeof request.target_organization !== 'string' || typeof request.new_event_id !== 'string'
+    || typeof request.event_name !== 'string' || typeof request.event_day !== 'string'
+    || typeof request.event_venue !== 'string' || typeof request.event_timezone !== 'string'
+    || (request.event_discipline !== 'criterium' && request.event_discipline !== 'road')
+    || !Array.isArray(request.waves)) return;
+  return {
+    target_organization: request.target_organization,
+    new_event_id: request.new_event_id,
+    event_name: request.event_name,
+    event_day: request.event_day,
+    event_venue: request.event_venue,
+    event_timezone: request.event_timezone,
+    event_discipline: request.event_discipline,
+    waves: request.waves,
+  };
+}
+
 function readDraft(raw: string) {
   try {
     const draft = JSON.parse(raw) as Partial<{
       step: Step; name: string; date: string; venue: string; discipline: string; timezone: string;
-      organization: string; waves: Wave[];
+      organization: string; waves: Wave[]; pending: unknown;
     }>;
     if (![1, 2, 3, 4].includes(draft.step ?? 0) || !Array.isArray(draft.waves) || !draft.waves.every(isWave)) return;
     return {
@@ -69,6 +89,7 @@ function readDraft(raw: string) {
       timezone: timeZones.find(([value]) => value === draft.timezone)?.[0] ?? 'America/Los_Angeles',
       organization: typeof draft.organization === 'string' ? draft.organization : '',
       waves: draft.waves.length ? draft.waves : [blankWave()],
+      pending: readCreation(draft.pending),
     };
   } catch {
     return;
@@ -184,7 +205,6 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
   useEffect(() => {
     const draft = readDraft(sessionStorage.getItem(draftKey) ?? '');
     if (draft) {
-      setStep(draft.step);
       setName(draft.name);
       setDate(draft.date);
       setVenue(draft.venue);
@@ -192,19 +212,27 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       setTimezone(draft.timezone);
       setOrganization(draft.organization);
       setFields(draft.waves);
+      if (draft.pending) {
+        setPending(draft.pending);
+        setStep(4);
+        setMessage('Couldn’t confirm the save. Retry to check the same event.');
+      } else setStep(draft.step);
     }
     setReady(true);
   }, []);
 
   useEffect(() => {
     if (!ready || saved) return;
-    const draft = { step, name, date, venue, discipline, timezone, organization, waves: fields };
+    const draft = {
+      step, name, date, venue, discipline, timezone, organization, waves: fields,
+      ...(pending ? { pending } : {}),
+    };
     try {
       sessionStorage.setItem(draftKey, JSON.stringify(draft));
     } catch {
       setMessage('This browser could not keep the draft. Stay on this page until you create the event.');
     }
-  }, [ready, saved, step, name, date, venue, discipline, timezone, organization, fields]);
+  }, [ready, saved, step, name, date, venue, discipline, timezone, organization, fields, pending]);
 
   useEffect(() => {
     const request = new AbortController();

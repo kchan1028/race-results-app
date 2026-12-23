@@ -95,3 +95,39 @@ test('this browser keeps the race day draft across a reload', async ({ page }) =
   await page.reload();
   await expect(page.getByLabel('Event name')).toHaveValue('Draft race');
 });
+
+test('a failed save retries the same event after a reload', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let firstRequest: unknown;
+  await page.route('**/rpc/create_organized_event', (route) => {
+    const data = route.request().postDataJSON();
+    if (!firstRequest) {
+      firstRequest = data;
+      return route.abort('connectionreset');
+    }
+    expect(data).toEqual(firstRequest);
+    return route.fulfill({ json: data.new_event_id });
+  });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Retry race');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  for (const [label, value] of [['Wave name', 'Early'], ['Start time', '09:00'], ['Laps', '12'], ['Category', 'Open']]) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+  }
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Create event', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Retry event creation' })).toBeVisible();
+  await page.waitForFunction(() => sessionStorage.getItem('race-results-event-draft')?.includes('new_event_id'));
+  const stored = await page.evaluate(() => sessionStorage.getItem('race-results-event-draft') ?? '');
+  expect(stored).not.toContain('fixture-access-token');
+  await page.reload();
+  await page.getByRole('button', { name: 'Retry event creation' }).click();
+  await expect(page.getByRole('status').getByText('Event created.')).toBeVisible();
+});
