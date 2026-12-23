@@ -60,6 +60,13 @@ function LapRulings({ rulings }: { rulings: LapRuling[] }) {
   );
 }
 
+// Reading the session can stall on a token refresh and can’t be cancelled, so the deadline races it.
+function aborted(signal: AbortSignal) {
+  return new Promise<never>((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}
+
 export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, notice, onReload, onDenied, onFrozen }: {
   raceId: string;
   criterium: boolean;
@@ -76,7 +83,8 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [message, setMessage] = useState('');
   // Kept apart from load errors: the approval may have been saved, so later messages must not hide it.
-  const [unconfirmed, setUnconfirmed] = useState(false);
+  // Holds the newest snapshot before that approval; only a later one shows what became of it.
+  const [unconfirmedAfter, setUnconfirmedAfter] = useState<number>();
   const [pending, setPending] = useState<'load' | 'approval'>();
   const busy = pending !== undefined;
   const [confirming, setConfirming] = useState(false);
@@ -120,10 +128,11 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
     // New results may replace the ones the dialog asked about, so it closes.
     setConfirming(false);
     let approved = false;
+    let sent = false;
     if (!keepMessage) setMessage('');
     try {
       const client = browserSupabase();
-      const { data } = (await client?.auth.getSession()) ?? {};
+      const { data } = (await Promise.race([client?.auth.getSession(), aborted(controller.signal)])) ?? {};
       if (replaced()) return;
       if (!data?.session) {
         clearResults();
@@ -135,6 +144,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         Authorization: `Bearer ${data.session.access_token}`,
         'Content-Type': 'application/json',
       };
+      sent = true;
       const response = await fetch(snapshotSeq ? `${url}?snapshot=${snapshotSeq}` : url, {
         headers,
         method: reviewedInput ? 'POST' : 'GET',
@@ -157,12 +167,12 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         setPreview(result);
       } else if (result.status === 'replayed') {
         onFrozen();
-        setUnconfirmed(false);
+        setUnconfirmedAfter((after) => after !== undefined && result.snapshotSeq > after ? undefined : after);
         setSnapshot(result);
         setPreview(undefined);
       } else if (result.status === 'frozen') {
         approved = true;
-        setUnconfirmed(false);
+        setUnconfirmedAfter(undefined);
         onFrozen();
         setPreview(undefined);
         setSnapshot(result);
@@ -175,13 +185,14 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         setPreview(result.readiness ? result : undefined);
         setMessage('The wave isn’t ready to approve. Finish any steps listed above, then reload the results.');
       } else if (reviewedInput && response.status >= 500) {
-        setUnconfirmed(true);
+        setUnconfirmedAfter(preview?.snapshotSeq ?? 0);
       } else {
         loadFailed();
       }
     } catch {
       if (replaced()) return;
-      if (reviewedInput) setUnconfirmed(true);
+      if (sent && reviewedInput) setUnconfirmedAfter(preview?.snapshotSeq ?? 0);
+      else if (reviewedInput) setMessage('Couldn’t send the approval. Reload the results, then try again.');
       else loadFailed();
     } finally {
       clearTimeout(timer);
@@ -271,7 +282,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         />
       )}
       <div aria-live="polite">
-        {unconfirmed && <p>Couldn’t confirm the approval. It may have been saved. Reload the results and check for a new snapshot before trying again.</p>}
+        {unconfirmedAfter !== undefined && <p>Couldn’t confirm the approval. It may have been saved. Reload the results and check for a new snapshot before trying again.</p>}
         <p>{message}</p>
       </div>
       {snapshot && <OfficialResultsPanel key={snapshot.snapshotSeq} raceId={raceId} snapshotSeq={snapshot.snapshotSeq} />}

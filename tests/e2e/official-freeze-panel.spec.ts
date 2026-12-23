@@ -700,3 +700,67 @@ test('a stalled approval times out, and its warning outlasts a failed reload unt
   await expect(page.getByText('Approved. Snapshot 1 saved.')).toBeVisible();
   await expect(warning).toHaveCount(0);
 });
+
+test('only a snapshot newer than the lost approval clears its warning', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let head = 1;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    if (route.request().method() === 'POST') return route.abort();
+    const opened = new URL(route.request().url()).searchParams.get('snapshot');
+    if (opened) return route.fulfill({ json: { status: 'replayed', snapshotSeq: Number(opened), results: twoRiders } });
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: 'f3'.repeat(32), results: twoRiders, snapshotSeq: head,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+  await page.goto('/time/fixture-wave/review');
+  await confirmFreeze(page);
+  const warning = page.getByText('Couldn’t confirm the approval. It may have been saved.', { exact: false });
+  await expect(warning).toBeVisible();
+  await page.getByRole('button', { name: 'Open snapshot 1' }).click();
+  await expect(page.getByRole('heading', { name: 'Snapshot 1', exact: true })).toBeVisible();
+  await expect(warning).toBeVisible();
+  head = 2;
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await page.getByRole('button', { name: 'Open snapshot 2' }).click();
+  await expect(page.getByRole('heading', { name: 'Snapshot 2', exact: true })).toBeVisible();
+  await expect(warning).toHaveCount(0);
+});
+
+test('an approval stuck refreshing the session times out without being sent', async ({ page }) => {
+  await signedInReview(page, 'road');
+  await page.clock.install();
+  let posts = 0;
+  let releaseToken = () => {};
+  const held = new Promise<void>((resolve) => { releaseToken = resolve; });
+  let refreshes = 0;
+  await page.route('**/auth/v1/token*', async (route) => {
+    refreshes += 1;
+    await held;
+    return route.abort();
+  });
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    if (route.request().method() === 'POST') posts += 1;
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: 'f4'.repeat(32), results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+  await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  // The session expires while the page is open, so approving has to refresh it first.
+  await page.evaluate(() => {
+    const key = 'sb-127-auth-token';
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), expires_at: 1 }));
+  });
+  await confirmFreeze(page);
+  await expect.poll(() => refreshes).toBeGreaterThan(0);
+  const reload = page.getByRole('button', { name: 'Reload results' });
+  await expect(reload).toBeDisabled();
+  await page.clock.fastForward(30_000);
+  await expect(page.getByText('Couldn’t send the approval. Reload the results, then try again.')).toBeVisible();
+  await expect(reload).toBeEnabled();
+  releaseToken();
+  await expect(page.getByText('Couldn’t confirm the approval.', { exact: false })).toHaveCount(0);
+  expect(posts).toBe(0);
+});
