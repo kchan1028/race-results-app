@@ -1003,3 +1003,22 @@ test('a review load already in flight cannot restore the wave after access is de
   await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Finish order' })).toHaveCount(0);
 });
+
+test('opening a saved snapshot leaves the gun time open until the review says it is locked', async ({ page }) => {
+  await signedInReview(page, 'road');
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.fulfill({ json: [{
+    discipline: 'road', gun_time_ms: 1000, lap_confirmation: 'current', device_evidence: [], wave_bibs: [101, 102], crossings: [],
+    gun_time_context: { version: 1, source: 'radio', timezone: 'America/Los_Angeles', event_date: '2030-04-07', locked: false },
+  }] }));
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({
+    json: new URL(route.request().url()).searchParams.has('snapshot')
+      ? { status: 'replayed', snapshotSeq: 1, results: twoRiders }
+      : { status: 'preview', reviewState: { gunTimeVersion: 1, crossingVersions: 0 }, revision: 'f6'.repeat(32),
+        results: twoRiders, snapshotSeq: 1, readiness: { freezeBlockers: [] } },
+  }));
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Open snapshot 1' }).click();
+  await expect(page.getByRole('list', { name: 'Approved results' })).toBeVisible();
+  await expect(page.getByLabel('Actual start')).toBeEnabled();
+  await expect(page.getByText('Gun time is locked after freeze.')).toHaveCount(0);
+});
