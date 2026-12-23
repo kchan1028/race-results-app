@@ -16,24 +16,53 @@ type Preview = {
   results: Result[] | null;
   revision: string;
   readiness: { freezeBlockers: string[] };
+  lapRulings?: LapRuling[];
   snapshotSeq: number;
+};
+type LapRuling = {
+  bib: number | null;
+  kind: 'laps_down' | 'pulled' | 'free_lap';
+  laps_down: number | null;
+  pull_lap: number | null;
+  pull_order: number | null;
+  free_lap_reason: string | null;
 };
 type Snapshot = { results: Result[]; snapshotSeq: number };
 
 const blockerText: Record<string, string> = {
   gun_time: 'Record the actual gun time.',
   crossings: 'Fix the flagged crossings.',
-  lap_confirmation: 'Confirm the lap exceptions.',
-  stale_lap_confirmation: 'Confirm the updated lap exceptions.',
 };
 
-export function FreezePanel({ raceId, onFrozen }: { raceId: string; onFrozen: () => void }) {
+// Freezing a criterium confirms its lap rulings. They come with the preview, so the list is exactly
+// what the official submits.
+function LapRulings({ rulings }: { rulings: LapRuling[] }) {
+  if (rulings.length === 0) return <p>No lap rulings. Freezing confirms the laps as shown.</p>;
+  return (
+    <>
+      <h3>Lap rulings you’re confirming</h3>
+      <ul aria-label="Lap rulings to confirm">
+        {rulings.map((ruling) => (
+          <li key={ruling.bib}>
+            Bib {ruling.bib} · {ruling.kind === 'laps_down' ? `${ruling.laps_down} ${ruling.laps_down === 1 ? 'lap' : 'laps'} down`
+              : ruling.kind === 'pulled' ? `Pulled on lap ${ruling.pull_lap} · order ${ruling.pull_order}`
+              : `Free lap · ${ruling.free_lap_reason}`}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; criterium: boolean; onFrozen: () => void }) {
   const [preview, setPreview] = useState<Preview>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const blockers = preview?.readiness.freezeBlockers.filter((item) => item !== 'rider_results') ?? [];
+  // A criterium freeze confirms its lap rulings, so it needs them on screen first.
+  const canFreeze = !!preview?.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
   const rows = snapshot?.results ?? preview?.results;
 
   async function request(reviewedInput?: string, snapshotSeq?: number) {
@@ -120,14 +149,17 @@ export function FreezePanel({ raceId, onFrozen }: { raceId: string; onFrozen: ()
           </ul>
         </>
       )}
-      {preview?.results && blockers.length === 0 && (
+      {criterium && preview?.results && (preview.lapRulings
+        ? <LapRulings rulings={preview.lapRulings} />
+        : <p>Couldn’t load the lap rulings. Reload this page before freezing.</p>)}
+      {canFreeze && (
         <div className={styles.placement}>
           <button type="button" disabled={busy} onClick={() => setConfirming(true)}>
             Confirm reviewed results and freeze
           </button>
         </div>
       )}
-      {confirming && preview?.results && blockers.length === 0 && (
+      {confirming && canFreeze && preview && (
         <ConfirmAction
           title="Freeze this wave?"
           body="Riders with no finish and no ruling are saved as DNF. A ruling you already chose stays as it is. To change a DNF, set a ruling or record the finish, then freeze again."

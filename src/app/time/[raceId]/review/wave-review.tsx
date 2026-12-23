@@ -21,7 +21,6 @@ type ReviewInput = {
   discipline: 'road' | 'criterium';
   gun_time_ms: number | null;
   gun_time_context?: GunTimeContext;
-  lap_confirmation: 'missing' | 'stale' | 'current';
   device_evidence: { device_id: string; status: string }[];
   wave_bibs: number[];
   crossings: (Parameters<typeof selectCrossingsToFix>[2][number] & {
@@ -107,7 +106,8 @@ export function WaveReview({ raceId }: { raceId: string }) {
             <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={refreshReview} />
             <EntryRulingsPanel key={`rulings:${reviewKey}`} raceId={raceId}
               criterium={wave.discipline === 'criterium'} onChanged={refreshReview} />
-            <FreezePanel key={`${reviewKey}:${refresh}`} raceId={raceId} onFrozen={() => setFrozenWave(reviewKey)} />
+            <FreezePanel key={`${reviewKey}:${refresh}`} raceId={raceId}
+              criterium={wave.discipline === 'criterium'} onFrozen={() => setFrozenWave(reviewKey)} />
           </>}
     </main>
     </HelpFrame>
@@ -146,14 +146,10 @@ function plainWaveSummary(wave: ReviewInput, view: {
     ? 'No crossings need a fix.'
     : `${counted(view.toFix, 'crossing')} still ${view.toFix === 1 ? 'needs' : 'need'} a fix.`;
   const gun = wave.gun_time_ms === null ? 'The gun time is still missing.' : 'The gun time is recorded.';
-  const laps = wave.discipline !== 'criterium' ? ''
-    : wave.lap_confirmation === 'current' ? 'Lap exceptions are confirmed.'
-      : wave.lap_confirmation === 'stale' ? 'Lap exceptions changed. Confirm them again.'
-        : 'Lap exceptions are not confirmed yet.';
+  const laps = wave.discipline === 'criterium' ? 'Freezing confirms the laps and lap rulings shown with the results.' : '';
   const waiting = [
     wave.gun_time_ms === null ? 'the gun time is recorded' : '',
     view.toFix > 0 ? 'the flagged crossings are fixed' : '',
-    wave.discipline === 'criterium' && wave.lap_confirmation !== 'current' ? 'the lap exceptions are confirmed' : '',
   ].filter(Boolean);
   const ready = waiting.length === 0;
   const freeze = ready
@@ -246,9 +242,6 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
         <WrapUpCheck done={toFix.length === 0}>
           {toFix.length} {toFix.length === 1 ? 'crossing' : 'crossings'} to fix
         </WrapUpCheck>
-        {wave.discipline === 'criterium' && (
-          <WrapUpCheck done={wave.lap_confirmation === 'current'}>Lap confirmation: {wave.lap_confirmation}</WrapUpCheck>
-        )}
         <WrapUpCheck advisory done={matchedDevices > 0 && matchedDevices === wave.device_evidence.length}>
           {matchedDevices} of {wave.device_evidence.length} device reports matched
         </WrapUpCheck>

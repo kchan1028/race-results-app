@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
 import styles from './wave-review.module.css';
-import { LapConfirmationForm } from './lap-confirmation-form';
 
 const rulingLabels = {
   laps_down: 'Laps down', pulled: 'Pulled', dns: 'Did not start', dnf: 'Did not finish',
@@ -9,7 +8,7 @@ const rulingLabels = {
 };
 const sourceLabels = { timer: 'Timer', video: 'Video', judge: 'Judge' };
 type Kind = keyof typeof rulingLabels;
-export type EntryRuling = {
+type EntryRuling = {
   entry_id: string;
   bib: number;
   version: number;
@@ -61,12 +60,6 @@ function EntryRulings({ raceId, criterium, onChanged }: {
     setRefresh((value) => value + 1);
   }
 
-  function confirmed(message: string) {
-    setStatus(message);
-    reload();
-    onChanged();
-  }
-
   return (
     <>
       {entries === undefined ? <p role="status">Loading wave entries…</p>
@@ -95,9 +88,6 @@ function EntryRulings({ raceId, criterium, onChanged }: {
                 if (reloadEntries) reload();
                 if (changed) onChanged();
               }}
-            />}
-            {criterium && <LapConfirmationForm raceId={raceId} entries={entries} saving={saving}
-              onSaving={setSaving} onReviewed={confirmed}
             />}
           </>
         )}

@@ -48,6 +48,7 @@ type OfficialLoadBody = {
 
 type FreezeBody = {
   status?: string;
+  lapRulings?: Record<string, unknown>[];
   error?: string;
   revision?: string;
   snapshotSeq?: number;
@@ -728,6 +729,7 @@ test.describe('freeze endpoint', () => {
     expect(preview.body.snapshotSeq).toBe(0);
     // Approving confirms criterium laps as shown, so lap confirmation no longer blocks.
     expect(preview.body.readiness?.freezeBlockers).toEqual(['gun_time', 'rider_results']);
+    expect(preview.body.lapRulings).toEqual([]);
 
     const blocked = await freezeResponse(request, emptyWaveId, {
       token: 'official',
@@ -739,11 +741,12 @@ test.describe('freeze endpoint', () => {
     expect(blocked.body.results).toBeNull();
     expect(blocked.body.readiness?.canFreeze).toBe(false);
     expect(blocked.body.readiness?.freezeBlockers).toEqual(['gun_time']);
+    expect(blocked.body.lapRulings).toEqual([]);
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${emptyWaveId}'`)).toBe('0');
 
     const road = await freezeResponse(request, roadWaveId, { token: 'official' });
     expect(road.status).toBe(200);
-    expect(road.body).toMatchObject({ status: 'preview', results: null, snapshotSeq: 0 });
+    expect(road.body).toMatchObject({ status: 'preview', results: null, snapshotSeq: 0, lapRulings: [] });
     const roadReplay = await freezeResponse(request, roadWaveId, { token: 'official', snapshot: '1' });
     expect(roadReplay.status).toBe(404);
     expect(roadReplay.body).toEqual({ status: 'missing-snapshot' });
@@ -959,6 +962,9 @@ test.describe('freeze endpoint', () => {
         clock_offset_ms, source, state, device_id, operator_id, deleted, official_removal_reason
       ) values ('${removedCrossing}', 2, '${randomUUID()}', '${wave}', 33, ${gunMs + 6_000}, ${gunMs + 6_000},
         0, 'manual', 'accepted', '${device}', '${officialId}', true, 'Fixture duplicate');
+      -- Bib 31 has a free lap, which approving confirms with the laps.
+      insert into public.entry_rulings (entry_id, version, client_id, kind, free_lap_reason, source, made_by, made_at_ms)
+      values ('${finisher}', 1, '${randomUUID()}', 'free_lap', 'Fixture crash', 'judge', '${officialId}', ${gunMs});
       -- Laps already confirmed before approval: the new DNF makes this confirmation stale.
       insert into public.race_confirmations (race_id, observer_name, confirmed_by, ruling_watermark)
       select '${wave}', 'Fixture Observer', '${officialId}', timing_private.current_ruling_watermark('${wave}'::uuid);
@@ -969,7 +975,10 @@ test.describe('freeze endpoint', () => {
     expect(preview.body.readiness?.freezeBlockers).toEqual(['rider_results']);
     expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 32, status: 'DNF' }));
     expect(preview.body.results).toContainEqual(expect.objectContaining({ bib: 33, status: 'DNF' }));
-    expect(psql(`select count(*) from public.entry_rulings where entry_id in ('${finisher}', '${missing}', '${removed}')`)).toBe('0');
+    expect(preview.body.lapRulings).toEqual([
+      { bib: 31, kind: 'free_lap', laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: 'Fixture crash' },
+    ]);
+    expect(psql(`select count(*) from public.entry_rulings where entry_id in ('${missing}', '${removed}')`)).toBe('0');
 
     const frozen = await freezeResponse(request, wave, { token: 'official', reviewedInput: preview.body.revision });
     expect(frozen.status).toBe(201);
@@ -979,7 +988,7 @@ test.describe('freeze endpoint', () => {
         || ' ' || (ruling.made_by = '${officialId}')::text, ',' order by entry.bib)
       from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
       where entry.race_id = '${wave}';
-    `)).toBe('32 1 dnf approval true,33 1 dnf approval true');
+    `)).toBe('31 1 free_lap judge true,32 1 dnf approval true,33 1 dnf approval true');
     expect(psql(`
       select (snapshot.rulings_watermark ->> '${missing}') || ' ' || confirmation.observer_name
       from public.result_snapshots as snapshot
@@ -998,6 +1007,10 @@ test.describe('freeze endpoint', () => {
     `);
     const later = await freezeResponse(request, wave, { token: 'official' });
     expect(later.body.results).toContainEqual(expect.objectContaining({ bib: 32, status: 'OK' }));
+    // Approval DNFs are not lap rulings, so the next preview still lists only the free lap.
+    expect(later.body.lapRulings).toEqual([
+      { bib: 31, kind: 'free_lap', laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: 'Fixture crash' },
+    ]);
     expect(later.body.results).toContainEqual(expect.objectContaining({ bib: 33, status: 'DNF' }));
     const again = await freezeResponse(request, wave, { token: 'official', reviewedInput: later.body.revision });
     expect(again.status).toBe(201);
@@ -1006,7 +1019,7 @@ test.describe('freeze endpoint', () => {
       select string_agg(entry.bib || ' ' || ruling.version || ' ' || ruling.kind, ',' order by entry.bib, ruling.version)
       from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id
       where entry.race_id = '${wave}';
-    `)).toBe('32 1 dnf,32 2 clear,33 1 dnf');
+    `)).toBe('31 1 free_lap,32 1 dnf,32 2 clear,33 1 dnf');
     // Each criterium approval records its own confirmation, and the snapshot points to it.
     expect(psql(`
       select count(*) || ' ' || bool_and(confirmation.confirmed_by = '${officialId}')::text
@@ -1015,6 +1028,67 @@ test.describe('freeze endpoint', () => {
           from public.result_snapshots as snapshot where snapshot.race_id = '${wave}' and snapshot.seq = 2)::text
       from public.race_confirmations as confirmation where confirmation.race_id = '${wave}';
     `)).toBe('3 true true');
+  });
+
+  test('a criterium preview lists only the current lap rulings, in bib order, and a road preview lists none', async ({ request }) => {
+    const crit = randomUUID();
+    const road = randomUUID();
+    const critCategory = randomUUID();
+    const roadCategory = randomUUID();
+    const pulled = randomUUID();
+    const laps = randomUUID();
+    const freeLap = randomUUID();
+    const replaced = randomUUID();
+    const didNotFinish = randomUUID();
+    const disqualified = randomUUID();
+    const roadEntry = randomUUID();
+    psql(`
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      select '${crit}', event_id, 'Lap ruling preview', ${gunMs}, 10 from public.races where id = '${rulingWaveId}';
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
+      select '${road}', event_id, 'Road lap ruling preview', ${gunMs}, null, 1000 from public.races where id = '${roadWaveId}';
+      insert into public.categories (id, race_id, name) values
+        ('${critCategory}', '${crit}', 'A'),
+        ('${roadCategory}', '${road}', 'A');
+      insert into public.riders (id, name) values
+        ('${pulled}', 'Pulled'), ('${laps}', 'Laps down'), ('${freeLap}', 'Free lap'),
+        ('${replaced}', 'Replaced lap'), ('${didNotFinish}', 'DNF'), ('${disqualified}', 'DQ'),
+        ('${roadEntry}', 'Road laps');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select rider.id, wave.event_id, wave.id, '${critCategory}', rider.id, rider.bib
+      from (values
+        ('${pulled}'::uuid, 802), ('${laps}'::uuid, 810), ('${freeLap}'::uuid, 790),
+        ('${replaced}'::uuid, 801), ('${didNotFinish}'::uuid, 830), ('${disqualified}'::uuid, 820)
+      ) as rider(id, bib)
+      cross join public.races as wave where wave.id = '${crit}';
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select '${roadEntry}', wave.event_id, wave.id, '${roadCategory}', '${roadEntry}', 301
+      from public.races as wave where wave.id = '${road}';
+      insert into public.entry_rulings (
+        entry_id, version, client_id, kind, laps_down, pull_lap, pull_order, free_lap_reason, source, made_by, made_at_ms
+      ) values
+        ('${replaced}', 1, '${randomUUID()}', 'laps_down', 2, null, null, null, 'judge', '${officialId}', ${gunMs}),
+        ('${replaced}', 2, '${randomUUID()}', 'dns', null, null, null, null, 'judge', '${officialId}', ${gunMs}),
+        ('${pulled}', 1, '${randomUUID()}', 'pulled', null, 4, 2, null, 'judge', '${officialId}', ${gunMs}),
+        ('${laps}', 1, '${randomUUID()}', 'laps_down', 2, null, null, null, 'video', '${officialId}', ${gunMs}),
+        ('${freeLap}', 1, '${randomUUID()}', 'free_lap', null, null, null, 'Fixture crash', 'timer', '${officialId}', ${gunMs}),
+        ('${didNotFinish}', 1, '${randomUUID()}', 'dnf', null, null, null, null, 'judge', '${officialId}', ${gunMs}),
+        ('${disqualified}', 1, '${randomUUID()}', 'dq', null, null, null, null, 'judge', '${officialId}', ${gunMs}),
+        ('${roadEntry}', 1, '${randomUUID()}', 'laps_down', 1, null, null, null, 'judge', '${officialId}', ${gunMs});
+    `);
+
+    const preview = await freezeResponse(request, crit, { token: 'official' });
+    expect(preview.status).toBe(200);
+    expect(preview.body.results).toBeNull();
+    expect(preview.body.lapRulings).toEqual([
+      { bib: 790, kind: 'free_lap', laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: 'Fixture crash' },
+      { bib: 802, kind: 'pulled', laps_down: null, pull_lap: 4, pull_order: 2, free_lap_reason: null },
+      { bib: 810, kind: 'laps_down', laps_down: 2, pull_lap: null, pull_order: null, free_lap_reason: null },
+    ]);
+
+    const roadPreview = await freezeResponse(request, road, { token: 'official' });
+    expect(roadPreview.status).toBe(200);
+    expect(roadPreview.body.lapRulings).toEqual([]);
   });
 
   test('approving keeps an official DNS and records DNF for a rider whose ruling was cleared', async ({ request }) => {
