@@ -85,6 +85,6 @@ Open the assigned wave while connected to prepare the page and clock offset. The
 
 ## Production timing rehearsal
 
-With Node, Docker and Chromium for Playwright installed, run `scripts/rehearse-timing.sh`. The runner builds the app, starts a disposable PostgreSQL database with fictional riders and staff, and runs the timing and official review screens. Ports 3154 and 3155 on loopback must be free.
+With Node, Docker and Chromium for Playwright installed, run `scripts/rehearse-timing.sh`. The runner builds the app, starts a disposable PostgreSQL database with fictional riders and staff, and runs the timing and official review screens. Ports 3154 and 3155 on loopback must be free. CI runs the same script on every pull request and keeps the evidence folder for 7 days when the job fails.
 
 Each run saves its Playwright trace, screenshots and server logs in a new folder under `rehearsal-results/`. The run passes when the device reports all 12 captures, including one accidental Mark that is undone. The database keeps the original capture and its Undo revision. The official places the missed rider, and the frozen comparison returns PASS for all 12 finishers. The fixture supplies local authentication. The test sets synthetic finish times and uses the same schedule to prepare its official rows before freezing.
