@@ -1418,6 +1418,7 @@ test.describe('freeze endpoint', () => {
       insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
       select gen_random_uuid(), race_id, device_id, 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}'
       from public.race_devices where race_id = '${earlyUnreported}';
+      update public.race_devices set active_to_ms = ${gunMs + 10_000} where race_id = '${earlyUnreported}';
       insert into public.race_devices (race_id, device_id, role, active_from_ms)
       values ('${earlyUnreported}', '${randomUUID()}', 'replacement', ${gunMs + 10_000});
     `);
