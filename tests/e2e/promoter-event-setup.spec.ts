@@ -247,6 +247,26 @@ test('a failed club list and a failed draft save still ask you to retry', async 
   expect(stored).not.toContain('fixture-access-token');
 });
 
+test('filling one blank name shows the next blank name', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Event name is required. Spaces alone do not count.');
+  await page.getByLabel('Event name').fill('Two blanks');
+  await expect(page.getByRole('status')).toHaveText('Venue is required. Spaces alone do not count.');
+  await expect(page.getByLabel('Event name')).toHaveAttribute('aria-invalid', 'false');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(page.getByRole('group', { name: 'Race day' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 test('a name that is only spaces stays on that step', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({

@@ -60,6 +60,15 @@ function markName(input: HTMLInputElement) {
   return problem;
 }
 
+function isNameAsk(message: string) {
+  return message.endsWith('is required. Spaces alone do not count.');
+}
+
+function nextNameAsk(form: HTMLFormElement | null) {
+  return [...form?.querySelectorAll<HTMLInputElement>('[data-name-label]') ?? []]
+    .find((field) => field.validationMessage)?.validationMessage ?? '';
+}
+
 function firstBlank(dayName: string, venue: string, waves: Wave[]) {
   if (!dayName.trim()) return { message: nameProblem(dayName, 'Event name'), step: 1 as Step };
   if (!venue.trim()) return { message: nameProblem(venue, 'Venue'), step: 1 as Step };
@@ -242,6 +251,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
   const [saved, setSaved] = useState('');
   const writing = useRef(false);
   const moved = useRef(false);
+  const nameAnnounce = useRef(0);
   const road = discipline === 'road';
   const locked = !!pending || reading;
   const club = organizations?.length === 1 ? organizations[0].id : organization;
@@ -341,10 +351,29 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     }
   }
 
+  useEffect(() => () => window.clearTimeout(nameAnnounce.current), []);
+
+  function reportName(field: HTMLInputElement) {
+    const problem = markName(field);
+    if (!problem) return;
+    const form = field.form;
+    setMessage((current) => (!current || isNameAsk(current)) ? nextNameAsk(form) || problem : current);
+  }
+
   function syncName(input: HTMLInputElement) {
     markName(input);
-    const still = [...input.form?.querySelectorAll<HTMLInputElement>('[data-name-label]') ?? []].some((field) => field.validationMessage);
-    if (!still) setMessage('');
+    window.clearTimeout(nameAnnounce.current);
+    const form = input.form;
+    const next = nextNameAsk(form);
+    if (!next) {
+      setMessage('');
+      return;
+    }
+    if (!isNameAsk(message)) return;
+    // The next blank name replaces the one they just filled. Wait so that sentence is not read over the field.
+    nameAnnounce.current = window.setTimeout(() => {
+      setMessage((latest) => (isNameAsk(latest) ? nextNameAsk(form) : latest));
+    }, 500);
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -435,17 +464,11 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
                 </select>
               </>}
             <label htmlFor="event-name">Event name</label>
-            <input id="event-name" name="name" autoComplete="off" required data-name-label="Event name" aria-invalid="false" value={name} onChange={(event) => { setName(event.target.value); syncName(event.currentTarget); }} onInvalid={(event) => {
-              const problem = markName(event.currentTarget);
-              if (problem) setMessage((current) => current || problem);
-            }} />
+            <input id="event-name" name="name" autoComplete="off" required data-name-label="Event name" aria-invalid="false" value={name} onChange={(event) => { setName(event.target.value); syncName(event.currentTarget); }} onInvalid={(event) => reportName(event.currentTarget)} />
             <label htmlFor="event-date">Event date</label>
             <input id="event-date" name="date" type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
             <label htmlFor="event-venue">Venue</label>
-            <input id="event-venue" name="venue" autoComplete="off" required data-name-label="Venue" aria-invalid="false" value={venue} onChange={(event) => { setVenue(event.target.value); syncName(event.currentTarget); }} onInvalid={(event) => {
-              const problem = markName(event.currentTarget);
-              if (problem) setMessage((current) => current || problem);
-            }} />
+            <input id="event-venue" name="venue" autoComplete="off" required data-name-label="Venue" aria-invalid="false" value={venue} onChange={(event) => { setVenue(event.target.value); syncName(event.currentTarget); }} onInvalid={(event) => reportName(event.currentTarget)} />
             <label htmlFor="discipline">Discipline</label>
             <select id="discipline" name="discipline" value={discipline} onChange={(event) => setDiscipline(event.target.value)}>
               <option value="criterium">Criterium</option>
@@ -471,10 +494,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
               <fieldset key={index} className={`${styles.wave} stack`} aria-describedby="wave-help">
                 <legend>Start wave {index + 1}</legend>
                 <label htmlFor={`name-${index}`}>Wave name</label>
-                <input id={`name-${index}`} required data-name-label="Wave name" aria-invalid="false" value={field.name} onChange={(event) => { changeWave(index, { name: event.target.value }); syncName(event.currentTarget); }} onInvalid={(event) => {
-                  const problem = markName(event.currentTarget);
-                  if (problem) setMessage((current) => current || problem);
-                }} />
+                <input id={`name-${index}`} required data-name-label="Wave name" aria-invalid="false" value={field.name} onChange={(event) => { changeWave(index, { name: event.target.value }); syncName(event.currentTarget); }} onInvalid={(event) => reportName(event.currentTarget)} />
                 <label htmlFor={`start-${index}`}>Start time</label>
                 <input id={`start-${index}`} type="time" step={60} required value={field.start}
                   onChange={(event) => changeWave(index, { start: event.target.value.slice(0, 5) })} />
@@ -493,10 +513,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
                   <div className="stack" key={place}>
                     <label htmlFor={`category-${index}-${place}`}>{place === 0 ? 'Category' : `Category ${place + 1}`}</label>
                     <input id={`category-${index}-${place}`} required={place === 0} data-name-label="Category name" aria-invalid="false" value={category.name}
-                      onChange={(event) => { changeCategory(index, place, { name: event.target.value }); syncName(event.currentTarget); }} onInvalid={(event) => {
-                        const problem = markName(event.currentTarget);
-                        if (problem) setMessage((current) => current || problem);
-                      }} />
+                      onChange={(event) => { changeCategory(index, place, { name: event.target.value }); syncName(event.currentTarget); }} onInvalid={(event) => reportName(event.currentTarget)} />
                     {place > 0 && <button type="button" className="secondary"
                       onClick={() => changeWave(index, { categories: field.categories.filter((_item, spot) => spot !== place) })}>
                       Remove category {place + 1}
