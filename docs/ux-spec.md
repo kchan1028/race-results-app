@@ -106,15 +106,15 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 
 ## Event setup wizard (promoter, target under 30 minutes)
 
-The Phase 1 [event setup screen](../src/app/admin/events/new/page.tsx) asks for the race day (name, date, venue, discipline, and a time zone chosen by name), then each start wave. A criterium wave asks for laps. A road wave asks for distance. Categories are entered one at a time. A spreadsheet with the field headings is optional and replaces the waves on the page. Saving opens rider import. The wizard below stays Planned for Phase 1.5.
+The [event setup screen](../src/app/admin/events/new/page.tsx) walks five steps in this browser. This browser keeps the draft until you create the event. Coming back on another computer is still later, because the draft is not stored on the server.
 
-1. Event: name, date, venue, timezone, discipline.
-2. Races and categories: start from a template (e.g. "Standard crit day"), then edit waves, start times, laps, categories per wave.
-3. Bib ranges per category; auto-assign.
-4. Import riders (next screen) or add manually.
-5. Review, then Publish.
+1. Race day: name, date, venue, time zone, and discipline.
+2. Start waves: use a standard crit day or a standard road day, then edit the waves, start times, laps or distance, and categories. A spreadsheet with the field headings can replace the waves.
+3. Bib numbers: a first and last bib for each category, or number the categories. These ranges stay in this browser. The event does not store them.
+4. Review, then Create event. Creating the event saves the race day and the waves. It does not publish the event and it does not add riders.
+5. Riders: after the save, use the links to import riders or manage visibility. Adding riders by hand on this page, and an editor at `/admin/events/[id]`, are still later.
 
-Progress saved at each step; can leave and come back.
+You can leave this page and come back in the same browser tab until you create the event.
 
 ## Staff page help
 

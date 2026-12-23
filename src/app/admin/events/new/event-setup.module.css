@@ -1,3 +1,40 @@
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  overflow-wrap: anywhere;
+}
+
+.steps [aria-current='step'] {
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.plainSummary p {
+  margin: 0;
+  max-inline-size: 40rem;
+  overflow-wrap: anywhere;
+}
+
+.plainSummary h2:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .lead,
 .hint,
 .club {
