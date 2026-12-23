@@ -25,6 +25,7 @@ begin
       'timing_private.write_snapshot(uuid,uuid,text,jsonb,text)',
       'timing_private.write_approval_defaults(uuid,uuid,jsonb,boolean)',
       'timing_private.wave_freeze_inputs(uuid)',
+      'timing_private.ended_by_phone(uuid)',
       'timing_private.hold_for_official(uuid,uuid)'
     ]) as fn
     where has_function_privilege(role_name, fn, 'execute')
@@ -82,6 +83,14 @@ begin
   end if;
   insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
   values (gen_random_uuid(), wave, phone, 'end', 0, 0, 2000, 'device', timer);
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, captured_at_ms, source, entered_by)
+  values (gen_random_uuid(), wave, phone, 'resume', 2100, 'device', timer);
+  perform timing_private.hold_for_official(wave, timer);
+  if (select needs_official from public.races where id = wave) then
+    raise exception 'A wave its phone reopened must not be held for an official';
+  end if;
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+  values (gen_random_uuid(), wave, phone, 'end', 0, 0, 2200, 'device', timer);
   perform timing_private.hold_for_official(wave, timer);
   begin
     perform timing_private.append_automatic_freeze(wave, timer, 'road-finish-v1', '[]'::jsonb, false);

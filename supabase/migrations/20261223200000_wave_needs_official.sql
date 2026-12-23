@@ -1,5 +1,6 @@
--- A wave with a problem when the server checks it, after a phone ended it, waits for an official. The mark is on the wave, so
--- another phone that ends later can't approve it halfway through the official's corrections.
+-- A wave with a problem when the server checks it, after a phone ended it, waits for an official.
+-- The mark is on the wave, so another phone that ends later can't approve it halfway through the
+-- official's corrections.
 alter table public.races add column needs_official boolean not null default false;
 
 -- An official may already have been working on a wave that ended before this mark existed.
@@ -8,6 +9,29 @@ where exists (
   select from public.device_wave_events as report
   where report.race_id = wave.id and report.source = 'device' and report.kind = 'end'
 ) and not exists (select from public.result_snapshots as snapshot where snapshot.race_id = wave.id);
+
+-- True while at least one phone's latest own report ends the wave. A wave every phone has reopened is
+-- still being timed.
+create function timing_private.ended_by_phone(wave_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select from public.race_devices as device
+    cross join lateral (
+      select report.kind from public.device_wave_events as report
+      where report.race_id = device.race_id and report.device_id = device.device_id and report.source = 'device'
+      order by report.received_at desc, report.client_id desc
+      limit 1
+    ) as latest
+    where device.race_id = wave_id and latest.kind = 'end'
+  );
+$$;
+
+revoke all on function timing_private.ended_by_phone(uuid) from public, anon, authenticated, service_role;
 
 create function timing_private.hold_for_official(wave_id uuid, actor_id uuid)
 returns void
@@ -19,12 +43,9 @@ begin
   if timing_private.automatic_freeze_view(wave_id, actor_id) is null then
     raise exception 'A timer or official assigned to the event must end this wave' using errcode = '42501';
   end if;
-  -- A request sent before any phone ends the wave can't take it out of automatic approval.
+  -- A request sent while the wave is still being timed can't take it out of automatic approval.
   update public.races set needs_official = true
-  where id = wave_id and not needs_official and exists (
-    select from public.device_wave_events as report
-    where report.race_id = wave_id and report.source = 'device' and report.kind = 'end'
-  );
+  where id = wave_id and not needs_official and timing_private.ended_by_phone(wave_id);
 end;
 $$;
 
@@ -50,10 +71,7 @@ begin
     changed_wave := new.race_id;
   end if;
   update public.races set needs_official = true
-  where id = changed_wave and not needs_official and exists (
-    select from public.device_wave_events as report
-    where report.race_id = changed_wave and report.source = 'device' and report.kind = 'end'
-  );
+  where id = changed_wave and not needs_official and timing_private.ended_by_phone(changed_wave);
   return null;
 end;
 $$;
