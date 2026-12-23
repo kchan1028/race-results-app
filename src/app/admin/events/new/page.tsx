@@ -223,6 +223,48 @@ function markSkip(form: HTMLFormElement, ask: string, focus: boolean) {
   if (focus) first?.focus();
 }
 
+function missingStart(waves: Wave[]) {
+  for (const field of waves) {
+    const name = field.name.trim();
+    if (!name || field.start.trim()) continue;
+    return { name };
+  }
+}
+
+function startAsk(name: string) {
+  return `${name} needs a start time.`;
+}
+
+function isStartAsk(message: string) {
+  return message.endsWith(' needs a start time.');
+}
+
+function startWaveName(message: string) {
+  return isStartAsk(message) ? message.slice(0, -' needs a start time.'.length) : '';
+}
+
+function markStart(form: HTMLFormElement, ask: string, focus: boolean) {
+  const name = startWaveName(ask);
+  let first: HTMLInputElement | undefined;
+  form.querySelectorAll<HTMLInputElement>('input[type="time"]').forEach((input) => {
+    const waveName = input.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
+    const match = name !== '' && waveName === name && !input.value.trim();
+    if (!match) {
+      if (isStartAsk(input.validationMessage)) input.setCustomValidity('');
+      if (!input.validationMessage && input.value) {
+        input.setAttribute('aria-invalid', 'false');
+        linkStatus(input, false);
+      }
+      return;
+    }
+    input.setCustomValidity(ask);
+    input.setAttribute('aria-invalid', 'true');
+    linkStatus(input, true);
+    first ??= input;
+  });
+  if (focus) first?.focus();
+}
+
 // The stored start is milliseconds from 1970-01-01 UTC. An earlier instant cannot be saved.
 function localUtc(day: string, time: string, zone: string) {
   const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
@@ -593,16 +635,25 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
   useEffect(() => {
     const form = document.querySelector('form[aria-labelledby="create-event-heading"]');
     if (!(form instanceof HTMLFormElement)) return;
+    if (step === 2 && isStartAsk(message)) {
+      markSkip(form, '', false);
+      markMeasure(form, '', false);
+      markStart(form, message, true);
+      return;
+    }
     if (step === 2 && isRepeatAsk(message)) {
+      markStart(form, '', false);
       markSkip(form, '', false);
       markRepeat(form, message, true);
       return;
     }
     if (step === 2 && isSkipAsk(message)) {
+      markStart(form, '', false);
       markSkip(form, message, true);
       return;
     }
     if (step === 2 && isMeasureAsk(message)) {
+      markStart(form, '', false);
       markSkip(form, '', false);
       markMeasure(form, message, true);
       return;
@@ -618,6 +669,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         linkStatus(input, false);
       }
     });
+    markStart(form, '', false);
     markSkip(form, '', false);
     markMeasure(form, '', false);
     markEarly(form, '', false);
@@ -688,6 +740,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       markRepeat(form, message, false);
       return;
     }
+    if (form && isStartAsk(message)) {
+      markStart(form, message, false);
+      return;
+    }
     if (form && isSkipAsk(message)) {
       markSkip(form, message, false);
       return;
@@ -713,9 +769,18 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
   }
 
   function syncStart(input: HTMLInputElement) {
-    if (!isSkipAsk(message)) return;
     const form = input.form;
     if (!form) return;
+    if (isStartAsk(message)) {
+      const waveName = input.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
+      if (input.value.trim() && waveName === startWaveName(message)) {
+        setMessage('');
+        return;
+      }
+      markStart(form, message, false);
+      return;
+    }
+    if (!isSkipAsk(message)) return;
     const times = [...form.querySelectorAll<HTMLInputElement>('input[type="time"]')];
     const names = [...form.querySelectorAll<HTMLInputElement>('[data-name-label="Wave name"]')];
     const waves = times.map((field, index) => ({ ...blankWave(), name: names[index]?.value ?? '', start: field.value.slice(0, 5) }));
@@ -759,6 +824,14 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       return;
     }
     if (step >= 2) {
+      const missing = missingStart(fields);
+      if (missing) {
+        const ask = startAsk(missing.name);
+        setMessage(ask);
+        if (step === 2) markStart(event.currentTarget, ask, true);
+        else setStep(2);
+        return;
+      }
       const repeated = repeatedCategory(fields);
       if (repeated) {
         const ask = repeatAsk(repeated);
@@ -907,7 +980,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
                 <label htmlFor={`name-${index}`}>Wave name</label>
                 <input id={`name-${index}`} required data-name-label="Wave name" aria-invalid="false" value={field.name} onChange={(event) => { changeWave(index, { name: event.target.value }); syncName(event.currentTarget); }} onInvalid={(event) => reportName(event.currentTarget)} />
                 <label htmlFor={`start-${index}`}>Start time</label>
-                <input id={`start-${index}`} type="time" step={60} required aria-invalid="false" value={field.start}
+                <input id={`start-${index}`} type="time" step={60} aria-invalid="false" value={field.start}
                   onChange={(event) => {
                     changeWave(index, { start: event.target.value.slice(0, 5) });
                     syncStart(event.currentTarget);
