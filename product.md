@@ -58,7 +58,7 @@ For Phase 1, a field is a start wave and its categories. A promoter can enter fi
 
 ### Timing console (P0)
 
-1. The starter can record the actual gun time with one tap on a phone or report it by radio. An assigned official can save the reported time or correct it before the first freeze. The finish timer sees elapsed time from the saved start.
+1. The starter can record the actual gun time with one tap on a phone or report it by radio. An assigned official can save the reported time or correct it until an official approves the wave. The finish timer sees elapsed time from the saved start.
 2. Record a crossing by entering a bib on the touch keypad or a physical keyboard, then choosing Record bib or pressing Enter. Each crossing stores the device timestamp in ms, the bib, the source (manual, CV, chip) and the operator.
 3. An "unknown rider" button logs a crossing with no bib, to fix later, so a timer never stops to search.
 4. Undo the last capture from this device within ten seconds. Undo keeps the original crossing in the history and must reach the server before freeze. Edit, delete or insert a crossing; reorder the finish when a sprint is called in a different order.
@@ -106,7 +106,7 @@ Each discipline sorts finishers differently; non-finishers always rank last, in 
 - **Gap:** shown against the category leader, as "+0:34" or "-2 laps".
 - **Determinism:** the same crossings and flags always produce the same results.
 - **Approving a wave (December 10, 2026):** an official approves a wave in one step, which freezes the results shown. A rider with no finish crossing and no ruling is recorded as DNF when the wave is approved; the official sees these riders as DNF in the results before approving and can give any of them another ruling first. If such a rider's finish arrives later, the next approval clears that DNF and places them; it never changes a ruling an official made. For a criterium, each approval records its own confirmation of the laps and lap rulings as shown, so there is no separate lap confirmation. Device reports and paper finish counts are advisory and never block approval. Releasing results to a public page stays a separate step.
-- **Automatic approval (December 23, 2026; Planned):** a clean wave needs no official review. A wave is clean when the gun time is recorded, no crossing needs fixing and every phone's finish report matches its synced crossings. When its timers end a clean wave, the server approves it with the same DNF and lap rules and records that the approval was automatic. Any other wave waits for an official, who approves it on Wave review. A wave is approved automatically at most once; an official can approve it again later. An automatic approval is not official sign-off, and releasing results to a public page stays a separate step. What it locks is open in [OD-12](#od-12-what-an-automatic-approval-locks).
+- **Automatic approval (December 23, 2026; Planned):** a clean wave needs no official review. A wave is clean when the gun time is recorded, no crossing needs fixing and every phone's finish report matches its synced crossings. When its timers end a clean wave, the server approves it with the same DNF and lap rules and records that the approval was automatic. Any other wave waits for an official, who approves it on Wave review. A wave is approved automatically at most once; an official can approve it again later. An automatic approval is not official sign-off, and releasing results to a public page stays a separate step. The gun time and phone replacement stay open until an official approves the wave; timer Undo closes at either approval ([OD-12](#od-12-what-an-automatic-approval-locks)).
 
 **Manual road timing for the club trial (December 4, 2026).** The app compares consecutive measured finishers across the wave. A gap below 1,000 ms keeps riders in the same group. A gap of 1,000 ms or more starts a new group. Preserve finish order within each group and place riders within their categories. Flag gaps within 300 ms of the cutoff for comparison. An unmeasured placement keeps its finish position. If it makes the next measured group boundary uncertain, flag that group’s times for review. The chief judge retains authority over the official results. [USA Cycling rule 3H4(b)](https://assets.usacycling.org/prod/documents/USACycling_RuleBook_8_2025.pdf#page=89).
 
@@ -285,11 +285,9 @@ Unanswered questions that affect requirements. Each entry records:
 
 - **Question:** After an automatic approval, should an official still be able to correct the gun time and approve a replacement phone, until an official approves the wave?
 - **Raised:** 2026-12-23, **Owner:** Product owner
-- **Why it matters:** the first approval locks the gun time and closes phone replacement and timer Undo. That suits an official who has just checked the wave. An automatic approval happens before anyone has checked it, so a wrong gun time could not be corrected.
-- **Provisional assumption:** none.
-- **Can proceed / blocked:** the database function and server route can proceed. Turning automatic approval on from the timing console is blocked until this is answered.
-- **Revisit when:** before the timing console asks for automatic approval.
-- **Resolution:**
+- **Why it matters:** when this was raised, the first approval of any kind locked the gun time and closed phone replacement and timer Undo. That suits an official who has just checked the wave. An automatic approval happens before anyone has checked it, so a wrong gun time could not be corrected.
+- **Can proceed / blocked:** can proceed.
+- **Resolution:** 2026-12-23, project owner: both stay open after an automatic approval and lock when an official approves. A correction does not change the automatic snapshot; the official approves again to save the corrected results. Timer Undo and the unresolved-sprint mark still close at the first approval of either kind.
 
 ## Research baseline
 
