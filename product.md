@@ -36,7 +36,7 @@ Use a [synthetic Playwright rehearsal](docs/testing/test-plan.md#automated-timin
 
 Phase 1 is a private trial alongside OnTheDay, which supplies the official results for the Omnium. Signed-in club timing staff time one selected wave at a time. Promoters assigned to the club can create a private event for each race day, set up its fields, and import riders with their bibs. Timing staff record and correct crossings with offline sync, and compute results for the road race and criterium. In the race wrap-up, they record manual rulings, freeze a results snapshot before entering or importing official results, and compare the two. The app publishes no results during the trial. See the [approved comparison criteria](docs/designs/club-mvp-shadow-mode.md#success-criteria).
 
-The requirements below describe the broader product. Phase 1.5 adds time trials, a second timer, live lap counts, public results, sign-off and its audit log, CSV export, printable start lists, event and series indexes, the full setup wizard, a separate results view, a review queue and a drag finish-order editor.
+The requirements below describe the broader product. Promoters create an event in five steps in this browser, and that setup is Implemented. Phase 1.5 still adds time trials, a second timer, live lap counts, public results, sign-off and its audit log, CSV export, printable start lists, event and series indexes, a separate results view, a review queue and a drag finish-order editor.
 
 ### Events (P0)
 
