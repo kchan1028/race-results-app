@@ -915,12 +915,12 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
                 {road
                   ? <>
                     <label htmlFor={`distance-${index}`}>Distance in metres</label>
-                    <input id={`distance-${index}`} type="number" step="any" inputMode="numeric" required aria-invalid="false" value={field.distance}
+                    <input id={`distance-${index}`} type="number" step="any" inputMode="numeric" aria-invalid="false" value={field.distance}
                       onChange={(event) => { changeWave(index, { distance: event.target.value }); syncMeasure(event.currentTarget); }} />
                   </>
                   : <>
                     <label htmlFor={`laps-${index}`}>Laps</label>
-                    <input id={`laps-${index}`} type="number" step="any" inputMode="numeric" required aria-invalid="false" value={field.laps}
+                    <input id={`laps-${index}`} type="number" step="any" inputMode="numeric" aria-invalid="false" value={field.laps}
                       onChange={(event) => { changeWave(index, { laps: event.target.value }); syncMeasure(event.currentTarget); }} />
                   </>}
                 {field.categories.map((category, place) => (

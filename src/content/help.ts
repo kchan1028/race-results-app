@@ -88,6 +88,7 @@ export const pages = {
       'A start the local clock skips stays on the wave step. Choose another time.',
       'A laps or distance written as 12.0 is shown as 12. A value that is not a whole number stays on the wave step.',
       'A laps or distance of 0 stays on the wave step.',
+      'A blank laps or distance stays on the wave step.',
       'A start before this page can store stays on the race day step. Choose a later date or time.',
       'Bib numbers stay in this browser until you create the event. The event does not keep them.',
       'If the save does not confirm, choose Retry. Reloading this page still checks the same event.',
