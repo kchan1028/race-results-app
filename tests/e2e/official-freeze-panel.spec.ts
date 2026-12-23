@@ -139,7 +139,7 @@ test('a wave that changed after review reloads the results before it can be appr
 
 test('blocked, unknown and failed freeze responses show a message and freeze nothing', async ({ page }) => {
   await signedInReview(page);
-  const replies: Array<'blocked' | 'error' | 'abort'> = ['blocked', 'error', 'abort'];
+  const replies: Array<'blocked' | 'error' | 'abort' | 'bare'> = ['blocked', 'error', 'abort', 'bare'];
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
     if (route.request().method() === 'GET') {
       return route.fulfill({ json: {
@@ -149,6 +149,7 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
     }
     const reply = replies.shift();
     if (reply === 'abort') return route.abort();
+    if (reply === 'bare') return route.fulfill({ status: 409, json: { status: 'blocked' } });
     if (reply === 'blocked') return route.fulfill({ status: 409, json: {
       status: 'blocked', revision: 'd'.repeat(64), results: twoRiders, lapRulings: [], snapshotSeq: 0, readiness: { freezeBlockers: [] },
     } });
@@ -163,6 +164,14 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
   await expect(page.getByText('Couldn’t load the results. Check the wave, then reload the results.')).toBeVisible();
   await confirmFreeze(page);
   await expect(page.getByText('Couldn’t confirm the request. Check the current results before trying again.')).toBeVisible();
+
+  // A refusal that carries no results drops the old ones, so nothing can be approved until they reload.
+  await confirmFreeze(page);
+  await expect(page.getByText('Finish the steps listed above before approving.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
 
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reload results' })).toBeEnabled();
@@ -343,4 +352,28 @@ test('a session that ended clears the results instead of leaving them ready to a
   await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'This wave' })).toHaveCount(0);
+});
+
+test('results can’t be approved beside an out-of-date gun time and corrections', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let reviewFails = false;
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => reviewFails
+    ? route.fulfill({ status: 503, json: { message: 'unavailable' } })
+    : route.fallback());
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
+    status: 'preview', revision: '6'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+  } }));
+  await page.goto('/time/fixture-wave/review');
+  const approve = page.getByRole('button', { name: 'Approve results' });
+  await expect(approve).toBeVisible();
+  reviewFails = true;
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByText('Couldn’t refresh this wave.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reload results' })).toBeEnabled();
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toBeVisible();
+  await expect(approve).toHaveCount(0);
+  reviewFails = false;
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(approve).toBeVisible();
+  await expect(page.getByText('Couldn’t refresh this wave.', { exact: false })).toHaveCount(0);
 });

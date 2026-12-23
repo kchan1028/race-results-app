@@ -54,7 +54,7 @@ function WrapUpCheck({ done, advisory = false, children }: { done: boolean; advi
 
 export function WaveReview({ raceId }: { raceId: string }) {
   const [operator, setOperator] = useState<string | null>();
-  const [loaded, setLoaded] = useState<{ account: string; race: string; wave: ReviewInput | null; stale?: boolean }>();
+  const [loaded, setLoaded] = useState<{ account: string; race: string; wave: ReviewInput | null; version: number; stale?: boolean }>();
   const [refresh, setRefresh] = useState(0);
   const [notice, setNotice] = useState('');
   // Bumped when access is denied, so a load already in flight can’t bring the review back.
@@ -85,13 +85,13 @@ export function WaveReview({ raceId }: { raceId: string }) {
     const failed = () => setLoaded((previous) =>
       previous?.account === operator && previous.race === raceId && previous.wave
         ? { ...previous, stale: true }
-        : { account: operator, race: raceId, wave: null });
+        : { account: operator, race: raceId, wave: null, version: refresh });
 
     void client.rpc('load_official_wave_review', { wave_id: raceId }).then(({ data, error, status }) => {
       if (!current()) return;
       const denied = status === 401 || status === 403 || error?.code === '42501';
       if (error && !denied) failed();
-      else setLoaded({ account: operator, race: raceId, wave: error ? null : (data?.[0] ?? null) as ReviewInput | null });
+      else setLoaded({ account: operator, race: raceId, version: refresh, wave: error ? null : (data?.[0] ?? null) as ReviewInput | null });
     }, () => { if (current()) failed(); });
     return () => { cancelled = true; };
   }, [operator, raceId, refresh]);
@@ -133,7 +133,7 @@ export function WaveReview({ raceId }: { raceId: string }) {
             )}
             <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={refreshReview}>
               <FreezePanel key={`freeze:${reviewKey}`} raceId={raceId} criterium={wave.discipline === 'criterium'}
-                reviewVersion={refresh} notice={notice} onReload={reloadReview} onDenied={clearReview}
+                reviewVersion={refresh} reviewCurrent={loaded?.version === refresh} notice={notice} onReload={reloadReview} onDenied={clearReview}
                 onFrozen={() => setFrozenWave(reviewKey)} />
             </ReviewDetails>
             <EntryRulingsPanel key={`rulings:${reviewKey}`} raceId={raceId} reviewVersion={refresh}

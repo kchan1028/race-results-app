@@ -54,11 +54,13 @@ function LapRulings({ rulings }: { rulings: LapRuling[] }) {
   );
 }
 
-export function FreezePanel({ raceId, criterium, reviewVersion, notice, onReload, onDenied, onFrozen }: {
+export function FreezePanel({ raceId, criterium, reviewVersion, reviewCurrent, notice, onReload, onDenied, onFrozen }: {
   raceId: string;
   criterium: boolean;
   /** Changes whenever the review reloads, so the results load again with it. */
   reviewVersion: number;
+  /** Whether the gun time and corrections on screen come from that same reload. */
+  reviewCurrent: boolean;
   notice: string;
   onReload: (notice?: string) => void;
   onDenied: () => void;
@@ -71,7 +73,8 @@ export function FreezePanel({ raceId, criterium, reviewVersion, notice, onReload
   const [confirming, setConfirming] = useState(false);
   const blockers = preview?.readiness.freezeBlockers.filter((item) => item !== 'rider_results') ?? [];
   // Approving a criterium confirms its lap rulings, so it needs them on screen first.
-  const canFreeze = !!preview?.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
+  // The gun time and corrections must be as fresh as the results, since approving locks the gun time.
+  const canFreeze = reviewCurrent && !!preview?.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
   const rows = snapshot?.results ?? preview?.results;
 
   // This panel stays mounted while the review reloads, so an approval in flight keeps its reply.
