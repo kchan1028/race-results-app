@@ -856,3 +856,142 @@ test('a ruling saved while an open snapshot reloads replaces that reload', async
   await expect(rows).toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNS · Bib 102']);
   expect(loads).toBe(3);
 });
+
+test('approval uses the gun time version and every crossing version on screen @smoke', async ({ page }) => {
+  await signedInReview(page, 'road');
+  const gunTime = {
+    version: 3, source: 'radio' as const, timezone: 'America/Los_Angeles', event_date: '2026-06-01', locked: false,
+  };
+  // Two saved versions of one crossing. The screen counts both, not only the latest.
+  const crossings = [1, 2].map((version) => ({
+    race_id: 'fixture-wave', crossing_id: 'crossing-101', version, bib: 101,
+    state: 'accepted', deleted: false, captured_at_ms: version * 1_000,
+    crossed_at_ms: version * 1_000, insert_before_crossing_id: null,
+  }));
+  let gunVersion = gunTime.version;
+  let reviewState: { gunTimeVersion: number; crossingVersions: number } | undefined = {
+    gunTimeVersion: 2, crossingVersions: crossings.length,
+  };
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.fulfill({ json: [{
+    discipline: 'road', gun_time_ms: 1_000, gun_time_context: { ...gunTime, version: gunVersion },
+    lap_confirmation: 'current', device_evidence: [], wave_bibs: [101], crossings,
+  }] }));
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
+    status: 'preview', revision: 'c2'.repeat(32), results: twoRiders, snapshotSeq: 0,
+    readiness: { freezeBlockers: [] },
+    ...(reviewState ? { reviewState } : {}),
+  } }));
+
+  await page.goto('/time/fixture-wave/review');
+  const mismatch = page.getByText('The wave changed while it loaded. Reload the results before approving.');
+  const approve = page.getByRole('button', { name: 'Approve results' });
+  await expect(mismatch).toBeVisible();
+  await expect(approve).toHaveCount(0);
+
+  reviewState = { gunTimeVersion: gunTime.version, crossingVersions: 1 };
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(mismatch).toBeVisible();
+  await expect(approve).toHaveCount(0);
+
+  reviewState = undefined;
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(mismatch).toBeVisible();
+  await expect(approve).toHaveCount(0);
+
+  reviewState = { gunTimeVersion: gunTime.version, crossingVersions: crossings.length };
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(approve).toBeEnabled();
+  await expect(mismatch).toHaveCount(0);
+
+  gunVersion = gunTime.version + 1;
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(mismatch).toBeVisible();
+  await expect(approve).toHaveCount(0);
+});
+
+test('a denied review reload clears the results instead of keeping a stale copy', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let review: 'open' | 'expired' | 'unassigned' = 'open';
+  await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => {
+    if (review === 'expired') return route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'JWT expired', code: 'PGRST301' }),
+    });
+    if (review === 'unassigned') return route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'permission denied', code: '42501' }),
+    });
+    return route.fallback();
+  });
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
+    status: 'preview', reviewState: emptyReview, revision: 'd2'.repeat(32), results: twoRiders, snapshotSeq: 0,
+    readiness: { freezeBlockers: [] },
+  } }));
+
+  await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
+
+  review = 'expired';
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByText('Couldn’t open this wave for review.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Couldn’t refresh this wave.', { exact: false })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'This wave' })).toHaveCount(0);
+
+  review = 'open';
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
+
+  review = 'unassigned';
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByText('Couldn’t open this wave for review.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Couldn’t refresh this wave.', { exact: false })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
+});
+
+test('a review load already in flight cannot restore the wave after access is denied', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let arm: Promise<void> | null = null;
+  let release = () => {};
+  let pendingLate = 0;
+  let settledLate = 0;
+  await page.route('**/rest/v1/rpc/load_official_wave_review', async (route) => {
+    const wait = arm;
+    if (!wait) return route.fallback();
+    pendingLate += 1;
+    await wait;
+    settledLate += 1;
+    return route.fulfill({ json: [{
+      discipline: 'road', gun_time_ms: 1_000, lap_confirmation: 'current',
+      device_evidence: [], wave_bibs: [999], crossings: [],
+    }] });
+  });
+  let loads = 0;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    loads += 1;
+    if (loads > 1) return route.fulfill({ status: 401, json: { status: 'unauthorized' } });
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: 'e2'.repeat(32), results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+
+  await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  arm = new Promise<void>((resolve) => { release = resolve; });
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByText('Couldn’t open this wave for review.', { exact: false })).toBeVisible();
+  await expect.poll(() => pendingLate).toBeGreaterThan(0);
+  const waiting = pendingLate;
+  release();
+  await expect.poll(() => settledLate).toBe(waiting);
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)));
+  }));
+  await expect(page.getByText('Couldn’t open this wave for review.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This wave' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Finish order' })).toHaveCount(0);
+});
