@@ -12,6 +12,8 @@ import styles from './event-setup.module.css';
 
 const headings = ['Wave', 'Start', 'Laps', 'Distance metres', 'Categories'];
 const draftKey = 'race-results-event-draft';
+const retrySaveMessage = 'Couldn’t confirm the save. Retry to check the same event.';
+const clubLoadMessage = 'Couldn’t load your organizations. Reload the page to try again.';
 const timeZones = [
   ['America/Los_Angeles', 'Pacific'],
   ['America/Denver', 'Mountain'],
@@ -222,6 +224,8 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
   const [message, setMessage] = useState('');
   const [reading, setReading] = useState(false);
   const [pending, setPending] = useState<Creation>();
+  const pendingNow = useRef(pending);
+  pendingNow.current = pending;
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState('');
   const writing = useRef(false);
@@ -241,9 +245,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       setOrganization(draft.organization);
       setFields(draft.waves);
       if (draft.pending) {
+        pendingNow.current = draft.pending;
         setPending(draft.pending);
         setStep(4);
-        setMessage('Couldn’t confirm the save. Retry to check the same event.');
+        setMessage(retrySaveMessage);
       } else setStep(draft.step);
     }
     setReady(true);
@@ -269,7 +274,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         .setHeader('Authorization', `Bearer ${token}`).abortSignal(request.signal);
       if (request.signal.aborted) return;
       setOrganizations(data ?? []);
-      if (error) setMessage('Couldn’t load your organizations. Reload the page to try again.');
+      if (error) setMessage(pendingNow.current ? `${retrySaveMessage} ${clubLoadMessage}` : clubLoadMessage);
     })();
     return () => request.abort();
   }, [client, token]);
@@ -364,17 +369,18 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         setPending(undefined);
         setMessage(error.code === '22023' || error.code === '42501'
           ? error.message : 'Error: each start wave needs a name, a start time, at least one category, and laps for a criterium or a distance for a road race.');
-      } else setMessage('Couldn’t confirm the save. Retry to check the same event.');
+      } else setMessage(retrySaveMessage);
     } catch {
-      setMessage('Couldn’t confirm the save. Retry to check the same event.');
+      setMessage(retrySaveMessage);
     } finally {
       writing.current = false;
       setSaving(false);
     }
   }
 
-  if (!organizations) return <p role="status">Loading organizations…</p>;
-  if (!organizations.length) return <p role="status">{message || 'You aren’t assigned to create events for an organization.'}</p>;
+  if (!organizations && !pending) return <p role="status">Loading organizations…</p>;
+  if (!organizations?.length && !pending) return <p role="status">{message || 'You aren’t assigned to create events for an organization.'}</p>;
+  const clubs = organizations ?? [];
   if (saved) {
     return (
       <>
@@ -402,13 +408,13 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         {step === 1 && (
           <fieldset className={`${styles.day} stack`} disabled={locked}>
             <legend>Race day</legend>
-            {organizations.length === 1
-              ? <p className={styles.club}>{organizations[0].name}</p>
+            {clubs.length === 1
+              ? <p className={styles.club}>{clubs[0].name}</p>
               : <>
                 <label htmlFor="organization">Club</label>
                 <select id="organization" name="organization" autoComplete="organization" required value={organization} onChange={(event) => setOrganization(event.target.value)}>
                   <option value="">Choose a club</option>
-                  {organizations.map(({ id, name: clubName }) => <option key={id} value={id}>{clubName}</option>)}
+                  {clubs.map(({ id, name: clubName }) => <option key={id} value={id}>{clubName}</option>)}
                 </select>
               </>}
             <label htmlFor="event-name">Event name</label>
