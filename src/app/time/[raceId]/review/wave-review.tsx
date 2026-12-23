@@ -135,13 +135,16 @@ export function WaveReview({ raceId }: { raceId: string }) {
                 context={wave.gun_time_context} frozen={frozenWave === reviewKey} onChanged={refreshReview}
               />
             )}
-            <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={refreshReview}>
-              <FreezePanel key={`freeze:${reviewKey}`} raceId={raceId} criterium={wave.discipline === 'criterium'}
-                reviewVersion={refresh} reviewState={reviewState} notice={notice} onReload={reloadReview} onDenied={clearReview}
-                onFrozen={() => setFrozenWave(reviewKey)} />
-            </ReviewDetails>
-            <EntryRulingsPanel key={`rulings:${reviewKey}`} raceId={raceId} reviewVersion={refresh}
-              criterium={wave.discipline === 'criterium'} onChanged={refreshReview} />
+            <ReviewDetails key={reviewKey} raceId={raceId} wave={wave} onPlaced={refreshReview}
+              results={(
+                <FreezePanel raceId={raceId} criterium={wave.discipline === 'criterium'}
+                  reviewVersion={refresh} reviewState={reviewState} notice={notice} onReload={reloadReview} onDenied={clearReview}
+                  onFrozen={() => setFrozenWave(reviewKey)} />
+              )}
+              rulings={(
+                <EntryRulingsPanel raceId={raceId} reviewVersion={refresh}
+                  criterium={wave.discipline === 'criterium'} onChanged={refreshReview} />
+              )} />
           </>}
     </main>
     </HelpFrame>
@@ -192,15 +195,26 @@ function plainWaveSummary(wave: ReviewInput, view: {
   return { text: [riders, finish, fixes, gun, laps, freeze].filter(Boolean).join(' '), ready };
 }
 
-/** `children` is the results panel, shown under the summary and above the checks and corrections. */
-function ReviewDetails({ raceId, wave, onPlaced, children }: {
-  raceId: string; wave: ReviewInput; onPlaced: () => void; children: ReactNode;
+/**
+ * The results sit under the summary. Corrections fold under Fix something and device checks under
+ * More checks: a clean wave needs neither, so both start closed unless a crossing needs fixing.
+ */
+function ReviewDetails({ raceId, wave, onPlaced, results, rulings }: {
+  raceId: string; wave: ReviewInput; onPlaced: () => void; results: ReactNode; rulings: ReactNode;
 }) {
   const summaryId = useId();
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState('');
   const [retry, setRetry] = useState<{ id: string; input: string }>();
   const toFix = selectCrossingsToFix(raceId, new Set(wave.wave_bibs), wave.crossings);
+  // Opens when a crossing needs fixing, unless the official closed it. Finishing the last fix leaves it
+  // open, so the confirmation stays on screen.
+  const needsFix = toFix.length > 0;
+  const [fixOpen, setFixOpen] = useState(needsFix);
+  const closedByOfficial = useRef(false);
+  useEffect(() => {
+    if (needsFix && !closedByOfficial.current) setFixOpen(true);
+  }, [needsFix]);
   const matchedDevices = wave.device_evidence.filter((item) => item.status === 'matched').length;
   const scoring = selectScoringCrossings(raceId, wave.crossings);
   const anchors = orderCrossings(scoring.filter((row) => row.crossed_at_ms !== null));
@@ -271,75 +285,87 @@ function ReviewDetails({ raceId, wave, onPlaced, children }: {
           {summary.ready && <> A rider with no finish and no ruling is saved as <HelpTerm entry={glossary.dnf} />.</>}
         </p>
       </section>
-      {children}
-      <h2 id="wrap-up-heading">Wrap-up checks</h2>
-      <ul className={styles.checks} role="list" aria-labelledby="wrap-up-heading">
-        <WrapUpCheck done={wave.gun_time_ms !== null}>
-          Gun time: {wave.gun_time_ms === null ? 'Missing' : 'Recorded'}
-        </WrapUpCheck>
-        <WrapUpCheck done={toFix.length === 0}>
-          {toFix.length} {toFix.length === 1 ? 'crossing' : 'crossings'} to fix
-        </WrapUpCheck>
-        <WrapUpCheck advisory done={matchedDevices > 0 && matchedDevices === wave.device_evidence.length}>
-          {matchedDevices} of {wave.device_evidence.length} device reports matched
-        </WrapUpCheck>
-      </ul>
-      <ul aria-label="Finish evidence by device" className="ruled-rows" role="list">
-        {wave.device_evidence.map(({ device_id, status: evidence }) => (
-          <li key={device_id}>{device_id.slice(0, 8)} · {evidenceLabel[evidence] ?? 'Unknown status'}</li>
-        ))}
-      </ul>
-      {wave.device_evidence.length > 0 && <PaperCountForm raceId={raceId} devices={wave.device_evidence} onSaved={onPlaced} />}
-      <h2>Finish order preview</h2>
-      {missingAnchor ? <p>A placement refers to a crossing that no longer has a measured time.</p>
-        : finish.length === 0 ? <p>No accepted crossings yet.</p>
-        : (
-          <ol aria-label="Finish order" className="ruled-rows" role="list">
-            {finish.map((row) => (
-              <li key={row.crossing_id}>
-                {row.bib === null ? 'Unknown rider'
-                  : <><span className="visually-hidden">Bib </span><span className="bib">{row.bib}</span></>}
-                {row.crossed_at_ms === null && ' · No measured time'}
-              </li>
-            ))}
-          </ol>
-        )}
-      <BibCorrectionForm raceId={raceId} crossings={anchors} bibs={wave.wave_bibs}
-        gunTimeMs={wave.gun_time_ms} onChanged={onPlaced} />
-      {(scoring.length > 0 || wave.crossings.some((row) => row.deleted)) && (
-        <RemoveCrossingForm raceId={raceId} crossings={[...anchors, ...scoring.filter((row) => row.crossed_at_ms === null)]}
+      {results}
+      <details className={styles.fold} open={fixOpen} onToggle={(event) => {
+        const { open } = event.currentTarget;
+        if (open === fixOpen) return;
+        if (!open) closedByOfficial.current = true;
+        setFixOpen(open);
+      }}>
+        <summary className={styles.reviewSummary}><h2 className={styles.foldHeading}>Fix something</h2></summary>
+        <h3>Finish order</h3>
+        {missingAnchor ? <p>A placement refers to a crossing that no longer has a measured time.</p>
+          : finish.length === 0 ? <p>No accepted crossings yet.</p>
+          : (
+            <ol aria-label="Finish order" className="ruled-rows" role="list">
+              {finish.map((row) => (
+                <li key={row.crossing_id}>
+                  {row.bib === null ? 'Unknown rider'
+                    : <><span className="visually-hidden">Bib </span><span className="bib">{row.bib}</span></>}
+                  {row.crossed_at_ms === null && ' · No measured time'}
+                </li>
+              ))}
+            </ol>
+          )}
+        <BibCorrectionForm raceId={raceId} crossings={anchors} bibs={wave.wave_bibs}
           gunTimeMs={wave.gun_time_ms} onChanged={onPlaced} />
-      )}
-      <h2>Place an unmeasured finish</h2>
-      {anchors.length === 0 ? <p>Record a measured crossing before placing a rider.</p> : (
-        <form onSubmit={place} className={styles.placement}>
-          <label htmlFor="placement-bib">Rider bib</label>
-          <input id="placement-bib" name="bib" inputMode="numeric" required />
-          <label htmlFor="placement-anchor">Place before</label>
-          <select id="placement-anchor" name="anchor" required defaultValue="">
-            <option value="" disabled>Select a measured crossing</option>
-            {anchors.map((row, index) => {
-              const rider = row.bib === null ? 'Unknown rider' : `Bib ${row.bib}`;
-              const elapsed = wave.gun_time_ms === null ? null : row.crossed_at_ms! - wave.gun_time_ms;
-              const repeated = (anchorCounts.get(row.bib) ?? 0) > 1;
-              const label = repeated ? `${rider} · Crossing ${index + 1}` : rider;
-              return (
-                <option key={row.crossing_id} value={row.crossing_id}>
-                  {label}{repeated && elapsed !== null ? ` · ${(elapsed / 1_000).toFixed(3)} s` : ''}
-                </option>
-              );
-            })}
-          </select>
-          <label htmlFor="placement-evidence">Evidence</label>
-          <select id="placement-evidence" name="evidence" required defaultValue="">
-            <option value="" disabled>Select evidence</option>
-            <option value="video">Video</option>
-            <option value="judge">Judge’s ruling</option>
-          </select>
-          <button type="submit" disabled={pending}>{pending ? 'Saving…' : 'Save placement'}</button>
-        </form>
-      )}
-      <p role="status">{status}</p>
+        {(scoring.length > 0 || wave.crossings.some((row) => row.deleted)) && (
+          <RemoveCrossingForm raceId={raceId} crossings={[...anchors, ...scoring.filter((row) => row.crossed_at_ms === null)]}
+            gunTimeMs={wave.gun_time_ms} onChanged={onPlaced} />
+        )}
+        <h3>Place an unmeasured finish</h3>
+        {anchors.length === 0 ? <p>Record a measured crossing before placing a rider.</p> : (
+          <form onSubmit={place} className={styles.placement}>
+            <label htmlFor="placement-bib">Rider bib</label>
+            <input id="placement-bib" name="bib" inputMode="numeric" required />
+            <label htmlFor="placement-anchor">Place before</label>
+            <select id="placement-anchor" name="anchor" required defaultValue="">
+              <option value="" disabled>Select a measured crossing</option>
+              {anchors.map((row, index) => {
+                const rider = row.bib === null ? 'Unknown rider' : `Bib ${row.bib}`;
+                const elapsed = wave.gun_time_ms === null ? null : row.crossed_at_ms! - wave.gun_time_ms;
+                const repeated = (anchorCounts.get(row.bib) ?? 0) > 1;
+                const label = repeated ? `${rider} · Crossing ${index + 1}` : rider;
+                return (
+                  <option key={row.crossing_id} value={row.crossing_id}>
+                    {label}{repeated && elapsed !== null ? ` · ${(elapsed / 1_000).toFixed(3)} s` : ''}
+                  </option>
+                );
+              })}
+            </select>
+            <label htmlFor="placement-evidence">Evidence</label>
+            <select id="placement-evidence" name="evidence" required defaultValue="">
+              <option value="" disabled>Select evidence</option>
+              <option value="video">Video</option>
+              <option value="judge">Judge’s ruling</option>
+            </select>
+            <button type="submit" disabled={pending}>{pending ? 'Saving…' : 'Save placement'}</button>
+          </form>
+        )}
+        <p role="status">{status}</p>
+        {rulings}
+      </details>
+      <details className={styles.fold}>
+        <summary className={styles.reviewSummary}><h2 className={styles.foldHeading}>More checks</h2></summary>
+        <h3 id="wrap-up-heading">Wrap-up checks</h3>
+        <ul className={styles.checks} role="list" aria-labelledby="wrap-up-heading">
+          <WrapUpCheck done={wave.gun_time_ms !== null}>
+            Gun time: {wave.gun_time_ms === null ? 'Missing' : 'Recorded'}
+          </WrapUpCheck>
+          <WrapUpCheck done={toFix.length === 0}>
+            {toFix.length} {toFix.length === 1 ? 'crossing' : 'crossings'} to fix
+          </WrapUpCheck>
+          <WrapUpCheck advisory done={matchedDevices > 0 && matchedDevices === wave.device_evidence.length}>
+            {matchedDevices} of {wave.device_evidence.length} device reports matched
+          </WrapUpCheck>
+        </ul>
+        <ul aria-label="Finish evidence by device" className="ruled-rows" role="list">
+          {wave.device_evidence.map(({ device_id, status: evidence }) => (
+            <li key={device_id}>{device_id.slice(0, 8)} · {evidenceLabel[evidence] ?? 'Unknown status'}</li>
+          ))}
+        </ul>
+        {wave.device_evidence.length > 0 && <PaperCountForm raceId={raceId} devices={wave.device_evidence} onSaved={onPlaced} />}
+      </details>
     </>
   );
 }

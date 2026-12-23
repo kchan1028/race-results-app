@@ -1,5 +1,6 @@
 // @covers src/app/time/**/review/**
 import { expect, test } from '@playwright/test';
+import { openReviewFolds } from './wave-review-folds';
 
 // What a preview reports for a wave with no saved gun time version and no crossings.
 const emptyReview = { gunTimeVersion: 0, crossingVersions: 0 };
@@ -45,7 +46,7 @@ test('an official reviews the current input and replays the frozen synthetic fin
   const headingOrder = await page.evaluate(() => [...document.querySelectorAll('h2')].map((heading) => heading.textContent));
   expect(headingOrder).toContain('This wave');
   expect(headingOrder.indexOf('This wave')).toBeLessThan(headingOrder.indexOf('Results'));
-  expect(headingOrder.indexOf('Results')).toBeLessThan(headingOrder.indexOf('Wrap-up checks'));
+  expect(headingOrder.indexOf('Results')).toBeLessThan(headingOrder.indexOf('More checks'));
   await confirmFreeze(page);
 
   const expected = ['Place 1 · Bib 101 · 2.000 s', 'Place 2 · Bib 102 · No measured time', 'Place 3 · Bib 103 · 4.000 s'];
@@ -96,7 +97,7 @@ test('freeze blockers are listed and the freeze button stays hidden until they c
 
   await page.goto('/time/fixture-wave/review');
   await expect(page.getByRole('list', { name: 'Freeze blockers' }).getByRole('listitem')).toHaveText([
-    'Record the actual gun time.', 'Fix the flagged crossings.', 'custom_check',
+    'Record the actual gun time.', 'Fix the flagged crossings under Fix something.', 'custom_check',
   ]);
   await expect(page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem'))
     .toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNF · Bib 102']);
@@ -328,6 +329,7 @@ test('a correction reloads the results to approve without another tap @smoke', a
   });
 
   await page.goto('/time/fixture-wave/review');
+  await openReviewFolds(page);
   const rows = page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem');
   await expect(rows).toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNF · Bib 102']);
   await page.getByText('Rider rulings', { exact: true }).click();
@@ -446,6 +448,7 @@ test('a correction replaces a stalled load, and the late reply changes nothing',
   await page.route('**/rest/v1/rpc/record_entry_ruling', (route) => route.fulfill({ json: 1 }));
   await page.goto('/time/fixture-wave/review');
   await expect.poll(() => loads).toBe(1);
+  await openReviewFolds(page);
   await page.getByText('Rider rulings', { exact: true }).click();
   await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
   const form = page.getByRole('form', { name: 'Ruling for bib 102' });
@@ -488,7 +491,7 @@ test('incomplete device reports are noted and do not block approval @smoke', asy
     readiness: { freezeBlockers: [], liveDeviceEvidenceComplete: evidenceComplete },
   } }));
   await page.goto('/time/fixture-wave/review');
-  const note = page.getByText('Device reports are incomplete. This doesn’t block approval.');
+  const note = page.getByText('Device reports are incomplete. This doesn’t block approval; see More checks.');
   await expect(note).toBeVisible();
   await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
   evidenceComplete = true;
@@ -555,6 +558,7 @@ test('a correction during approval keeps the snapshot and says to reload', async
   await page.goto('/time/fixture-wave/review');
   await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
   const loaded = gets;
+  await openReviewFolds(page);
   await page.getByText('Rider rulings', { exact: true }).click();
   await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
   const form = page.getByRole('form', { name: 'Ruling for bib 102' });
@@ -608,6 +612,7 @@ for (const { reply, warning } of [
   await page.goto('/time/fixture-wave/review');
   await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
   const loaded = gets;
+  await openReviewFolds(page);
   await page.getByText('Rider rulings', { exact: true }).click();
   await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
   const form = page.getByRole('form', { name: 'Ruling for bib 102' });
@@ -638,6 +643,7 @@ test('an open ruling editor picks up a ruling saved elsewhere when the review re
     readiness: { freezeBlockers: [] },
   } }));
   await page.goto('/time/fixture-wave/review');
+  await openReviewFolds(page);
   await page.getByText('Rider rulings', { exact: true }).click();
   const rider = page.getByLabel('Rider bib for ruling');
   await expect(rider.locator('option')).toHaveText(['Select a bib', '102']);
@@ -794,6 +800,7 @@ test('a correction keeps an open snapshot and the official results being entered
   const draft = page.getByLabel('Official results for snapshot 1');
   await draft.fill('101\tOK\t1');
   const loaded = loads;
+  await openReviewFolds(page);
   await page.getByText('Rider rulings', { exact: true }).click();
   await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
   const form = page.getByRole('form', { name: 'Ruling for bib 102' });
@@ -841,6 +848,7 @@ test('a ruling saved while an open snapshot reloads replaces that reload', async
   await page.goto('/time/fixture-wave/review');
   await page.getByRole('button', { name: 'Open snapshot 1' }).click();
   await expect(page.getByRole('list', { name: 'Approved results' })).toBeVisible();
+  await openReviewFolds(page);
   await page.getByText('Rider rulings', { exact: true }).click();
   await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
   const form = page.getByRole('form', { name: 'Ruling for bib 102' });

@@ -37,7 +37,7 @@ const requestTimeoutMs = 30_000;
 
 const blockerText: Record<string, string> = {
   gun_time: 'Record the actual gun time.',
-  crossings: 'Fix the flagged crossings.',
+  crossings: 'Fix the flagged crossings under Fix something.',
 };
 
 // Approving a criterium confirms its lap rulings. They come with the preview, so the list is exactly
@@ -256,7 +256,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         <p>The wave changed while it loaded. Reload the results before approving.</p>
       )}
       {canFreeze && preview?.readiness.liveDeviceEvidenceComplete === false && (
-        <p>Device reports are incomplete. This doesn’t block approval.</p>
+        <p>Device reports are incomplete. This doesn’t block approval; see More checks.</p>
       )}
       {canFreeze && (
         <div className={styles.placement}>
