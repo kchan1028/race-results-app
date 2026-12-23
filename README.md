@@ -8,7 +8,7 @@ The first release is a private timing trial for Berkeley Bicycle Club at the 202
 
 ## What works today
 
-The home page introduces the Berkeley Omnium timing trial. The timing console is planned. [Feature overview](feature.md).
+The home page introduces the Berkeley Omnium timing trial. The timing console is implemented and tested with fictional data. The private trial at the 2027 Berkeley Omnium is still ahead. [Feature overview](feature.md).
 
 | Desktop | Phone |
 | --- | --- |
