@@ -38,19 +38,17 @@ test('an official reviews the current input and replays the frozen synthetic fin
   });
 
   await page.goto('/time/fixture-wave/review');
-  await page.getByRole('button', { name: 'Review results' }).click();
-  await expect(page.getByRole('list', { name: 'Results to review' }).getByRole('listitem')).toHaveCount(3);
+  await expect(page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem')).toHaveCount(3);
   await confirmFreeze(page);
 
   const expected = ['Place 1 · Bib 101 · 2.000 s', 'Place 2 · Bib 102 · No measured time', 'Place 3 · Bib 103 · 4.000 s'];
-  await expect(page.getByText('Snapshot 1 saved. Device evidence is incomplete.')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Frozen results' }).getByRole('listitem')).toHaveText(expected);
+  await expect(page.getByText('Snapshot 1 saved. Device reports are incomplete.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Approved results' }).getByRole('listitem')).toHaveText(expected);
 
   expect(replays).toBe(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Review results' }).click();
   await page.getByRole('button', { name: 'Open snapshot 1' }).click();
-  await expect(page.getByRole('list', { name: 'Frozen results' }).getByRole('listitem')).toHaveText(expected);
+  await expect(page.getByRole('list', { name: 'Approved results' }).getByRole('listitem')).toHaveText(expected);
   expect(snapshots).toBe(1);
   expect(replays).toBe(1);
 });
@@ -74,8 +72,8 @@ const twoRiders = [
 ];
 
 async function confirmFreeze(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
-  await page.getByRole('dialog', { name: 'Freeze this wave?' }).getByRole('button', { name: 'Freeze this wave', exact: true }).click();
+  await page.getByRole('button', { name: 'Approve results' }).click();
+  await page.getByRole('dialog', { name: 'Approve these results?' }).getByRole('button', { name: 'Approve results', exact: true }).click();
 }
 
 test('freeze blockers are listed and the freeze button stays hidden until they clear @smoke', async ({ page }) => {
@@ -90,27 +88,28 @@ test('freeze blockers are listed and the freeze button stays hidden until they c
   });
 
   await page.goto('/time/fixture-wave/review');
-  await page.getByRole('button', { name: 'Review results' }).click();
   await expect(page.getByRole('list', { name: 'Freeze blockers' }).getByRole('listitem')).toHaveText([
     'Record the actual gun time.', 'Fix the flagged crossings.', 'custom_check',
   ]);
-  await expect(page.getByRole('list', { name: 'Results to review' }).getByRole('listitem'))
+  await expect(page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem'))
     .toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNF · Bib 102']);
-  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Open snapshot/ })).toHaveCount(0);
   expect(posts).toBe(0);
 });
 
-test('a wave that changed after review clears the preview and asks for a fresh review', async ({ page }) => {
+test('a wave that changed after review reloads the results before it can be approved', async ({ page }) => {
   await signedInReview(page);
   const revision = 'c'.repeat(64);
   let posts = 0;
-  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+  let release = () => {};
+  await page.route('**/api/waves/fixture-wave/freeze*', async (route) => {
     if (route.request().method() === 'POST') {
       posts += 1;
       expect(route.request().postDataJSON()).toEqual({ reviewedInput: revision });
       return route.fulfill({ status: 409, json: { status: 'changed' } });
     }
+    if (posts > 0) await new Promise<void>((resolve) => { release = resolve; });
     return route.fulfill({ json: {
       status: 'preview', revision, results: twoRiders, lapRulings: [], snapshotSeq: 0,
       readiness: { freezeBlockers: [] },
@@ -118,21 +117,22 @@ test('a wave that changed after review clears the preview and asks for a fresh r
   });
 
   await page.goto('/time/fixture-wave/review');
-  await page.getByRole('button', { name: 'Review results' }).click();
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Freeze this wave?' });
+  await page.getByRole('button', { name: 'Approve results' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Approve these results?' });
   await expect(dialog).toContainText('saved as DNF');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await dialog.getByRole('button', { name: 'Go back' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('list', { name: 'Results to review' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toBeVisible();
   expect(posts).toBe(0);
   await confirmFreeze(page);
-  await expect(page.getByText('The wave changed. Review the current results before freezing.')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Results to review' })).toHaveCount(0);
-  await expect(page.getByRole('list', { name: 'Frozen results' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toHaveCount(0);
+  await expect(page.getByText('The wave changed. Check the updated results, then approve.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
+  release();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
+  expect(posts).toBe(1);
 });
 
 test('blocked, unknown and failed freeze responses show a message and freeze nothing', async ({ page }) => {
@@ -147,22 +147,23 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
     }
     const reply = replies.shift();
     if (reply === 'abort') return route.abort();
-    if (reply === 'blocked') return route.fulfill({ status: 409, json: { status: 'blocked' } });
+    if (reply === 'blocked') return route.fulfill({ status: 409, json: {
+      status: 'blocked', revision: 'd'.repeat(64), results: twoRiders, lapRulings: [], snapshotSeq: 0, readiness: { freezeBlockers: [] },
+    } });
     return route.fulfill({ status: 500, json: { error: 'boom' } });
   });
 
   await page.goto('/time/fixture-wave/review');
-  await page.getByRole('button', { name: 'Review results' }).click();
 
   await confirmFreeze(page);
-  await expect(page.getByText('Complete the wrap-up checks before freezing.')).toBeVisible();
+  await expect(page.getByText('Finish the steps listed above before approving.')).toBeVisible();
   await confirmFreeze(page);
-  await expect(page.getByText('Couldn’t load the freeze results. Check the wave and try again.')).toBeVisible();
+  await expect(page.getByText('Couldn’t load the results. Check the wave, then reload the results.')).toBeVisible();
   await confirmFreeze(page);
-  await expect(page.getByText('Couldn’t confirm the request. Review the current results before trying again.')).toBeVisible();
+  await expect(page.getByText('Couldn’t confirm the request. Check the current results before trying again.')).toBeVisible();
 
-  await expect(page.getByRole('list', { name: 'Frozen results' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Review results' })).toBeEnabled();
+  await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reload results' })).toBeEnabled();
 });
 
 test('a criterium lists the lap rulings a freeze confirms, and says when there are none @smoke', async ({ page }) => {
@@ -179,15 +180,14 @@ test('a criterium lists the lap rulings a freeze confirms, and says when there a
   } }));
 
   await page.goto('/time/fixture-wave/review');
-  await page.getByRole('button', { name: 'Review results' }).click();
   await expect(page.getByRole('list', { name: 'Lap rulings to confirm' }).getByRole('listitem')).toHaveText([
     'Bib 101 · Free lap · Fixture crash', 'Bib 102 · 1 lap down', 'Bib 103 · Pulled on lap 4 · order 2',
   ]);
   lapRulings = [];
-  await page.getByRole('button', { name: 'Review results' }).click();
-  await expect(page.getByText('No lap rulings. Freezing confirms the laps as shown.')).toBeVisible();
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByText('No lap rulings. Approving confirms the laps as shown.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Lap rulings to confirm' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
 });
 
 test('a criterium preview without its lap rulings can’t be frozen', async ({ page }) => {
@@ -197,10 +197,9 @@ test('a criterium preview without its lap rulings can’t be frozen', async ({ p
     readiness: { freezeBlockers: ['rider_results'] },
   } }));
   await page.goto('/time/fixture-wave/review');
-  await page.getByRole('button', { name: 'Review results' }).click();
-  await expect(page.getByText('Couldn’t load the lap rulings. Reload this page before freezing.')).toBeVisible();
+  await expect(page.getByText('Couldn’t load the lap rulings. Reload the results before approving.')).toBeVisible();
   await expect(page.getByText('No lap rulings.', { exact: false })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
 });
 
 test('a freeze retries the same rulings after a lost reply, and shows changed rulings before freezing them @smoke', async ({ page }) => {
@@ -227,16 +226,12 @@ test('a freeze retries the same rulings after a lost reply, and shows changed ru
 
   await page.goto('/time/fixture-wave/review');
   const rulings = page.getByRole('list', { name: 'Lap rulings to confirm' });
-  await page.getByRole('button', { name: 'Review results' }).click();
   await expect(rulings).toHaveText('Bib 101 · 2 laps down');
   await confirmFreeze(page);
-  await expect(page.getByText('Couldn’t confirm the request. Review the current results before trying again.')).toBeVisible();
+  await expect(page.getByText('Couldn’t confirm the request. Check the current results before trying again.')).toBeVisible();
   await expect(rulings).toHaveText('Bib 101 · 2 laps down');
   await confirmFreeze(page);
-  await expect(page.getByText('The wave changed. Review the current results before freezing.')).toBeVisible();
-  await expect(rulings).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByText('The wave changed. Check the updated results, then approve.')).toBeVisible();
   await expect(rulings).toHaveText('Bib 101 · 3 laps down');
   await confirmFreeze(page);
   await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();
@@ -264,16 +259,63 @@ test('a road wave freezes without listing or requiring lap rulings @smoke', asyn
   });
 
   await page.goto('/time/fixture-wave/review');
-  await expect(page.getByRole('region', { name: 'This wave' })).not.toContainText('Freezing confirms the laps');
-  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByRole('region', { name: 'This wave' })).not.toContainText('Approving confirms the laps');
   await expect(page.getByRole('list', { name: 'Lap rulings to confirm' })).toHaveCount(0);
-  await expect(page.getByText('No lap rulings. Freezing confirms the laps as shown.')).toHaveCount(0);
-  await expect(page.getByText('Couldn’t load the lap rulings. Reload this page before freezing.')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toBeVisible();
+  await expect(page.getByText('No lap rulings. Approving confirms the laps as shown.')).toHaveCount(0);
+  await expect(page.getByText('Couldn’t load the lap rulings. Reload the results before approving.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
 
   includeRulings = false;
-  await page.getByRole('button', { name: 'Review results' }).click();
-  await expect(page.getByText('Couldn’t load the lap rulings. Reload this page before freezing.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByText('Couldn’t load the lap rulings. Reload the results before approving.')).toHaveCount(0);
   await confirmFreeze(page);
   await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();
+});
+
+test('a correction reloads the results to approve without another tap @smoke', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let results = twoRiders;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
+    status: 'preview', revision: '3'.repeat(64), results, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+  } }));
+  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [{
+    entry_id: 'entry-102', bib: 102, version: 0, kind: null, source: null,
+    laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: null,
+  }] }));
+  await page.route('**/rest/v1/rpc/record_entry_ruling', (route) => {
+    results = [twoRiders[0], { ...twoRiders[1], status: 'DNS' }];
+    return route.fulfill({ json: 1 });
+  });
+
+  await page.goto('/time/fixture-wave/review');
+  const rows = page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem');
+  await expect(rows).toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNF · Bib 102']);
+  await page.getByText('Rider rulings', { exact: true }).click();
+  await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
+  const form = page.getByRole('form', { name: 'Ruling for bib 102' });
+  await form.getByLabel('Ruling', { exact: true }).selectOption('dns');
+  await form.getByLabel('Ruling source').selectOption('judge');
+  await form.getByRole('button', { name: 'Save ruling' }).click();
+  await expect(rows).toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNS · Bib 102']);
+});
+
+test('losing access clears the results and the review, and Try again loads them back', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let denied = false;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => denied
+    ? route.fulfill({ status: 403, json: { status: 'forbidden' } })
+    : route.fulfill({ json: {
+      status: 'preview', revision: '4'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+    } }));
+  await page.goto('/time/fixture-wave/review');
+  const results = page.getByRole('list', { name: 'Results to approve' });
+  await expect(results).toBeVisible();
+  denied = true;
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByText('Couldn’t open this wave for review.', { exact: false })).toBeVisible();
+  await expect(results).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'This wave' })).toHaveCount(0);
+  denied = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(results).toBeVisible();
 });

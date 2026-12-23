@@ -953,9 +953,8 @@ test('an official saves and corrects a reported gun time before freeze @smoke', 
   expect(writes).toEqual([first, first, { ...first, expected_version: 1, gun_time_ms: first.gun_time_ms + 250, start_source: 'radio' }]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
-  await page.getByRole('button', { name: 'Review results' }).click();
-  await page.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
-  await page.getByRole('dialog', { name: 'Freeze this wave?' }).getByRole('button', { name: 'Freeze this wave', exact: true }).click();
+  await page.getByRole('button', { name: 'Approve results' }).click();
+  await page.getByRole('dialog', { name: 'Approve these results?' }).getByRole('button', { name: 'Approve results', exact: true }).click();
   await expect(section.getByText('Gun time is locked after freeze.')).toBeVisible();
   await expect(save).toHaveCount(0);
   await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();
@@ -1018,7 +1017,7 @@ test('a wave that is already frozen opens with the saved gun time locked @smoke'
   await expect(section.getByText('Gun time is locked after freeze.')).toBeVisible();
   await expect(section.getByLabel('Actual start')).toHaveCount(0);
   await expect(section.getByRole('button', { name: 'Save gun time' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Freeze results' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Results', exact: true })).toBeVisible();
 });
 
 test('an official records and clears a lap ruling with its source @smoke', async ({ page }) => {

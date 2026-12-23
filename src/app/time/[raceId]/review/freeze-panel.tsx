@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
 import type { computeCriteriumResults } from '../../../../shared/engine/criterium-results';
 import { ConfirmAction } from '../../../confirm-action';
@@ -15,7 +15,7 @@ type Preview = {
   status: 'preview';
   results: Result[] | null;
   revision: string;
-  readiness: { freezeBlockers: string[] };
+  readiness: { freezeBlockers: string[]; liveDeviceEvidenceComplete?: boolean };
   lapRulings?: LapRuling[];
   snapshotSeq: number;
 };
@@ -34,10 +34,10 @@ const blockerText: Record<string, string> = {
   crossings: 'Fix the flagged crossings.',
 };
 
-// Freezing a criterium confirms its lap rulings. They come with the preview, so the list is exactly
+// Approving a criterium confirms its lap rulings. They come with the preview, so the list is exactly
 // what the official submits.
 function LapRulings({ rulings }: { rulings: LapRuling[] }) {
-  if (rulings.length === 0) return <p>No lap rulings. Freezing confirms the laps as shown.</p>;
+  if (rulings.length === 0) return <p>No lap rulings. Approving confirms the laps as shown.</p>;
   return (
     <>
       <h3>Lap rulings you’re confirming</h3>
@@ -54,25 +54,53 @@ function LapRulings({ rulings }: { rulings: LapRuling[] }) {
   );
 }
 
-export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; criterium: boolean; onFrozen: () => void }) {
+export function FreezePanel({ raceId, criterium, reviewVersion, notice, onReload, onDenied, onFrozen }: {
+  raceId: string;
+  criterium: boolean;
+  /** Changes whenever the review reloads, so the results load again with it. */
+  reviewVersion: number;
+  notice: string;
+  onReload: (notice?: string) => void;
+  onDenied: () => void;
+  onFrozen: () => void;
+}) {
   const [preview, setPreview] = useState<Preview>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const blockers = preview?.readiness.freezeBlockers.filter((item) => item !== 'rider_results') ?? [];
-  // A criterium freeze confirms its lap rulings, so it needs them on screen first.
+  // Approving a criterium confirms its lap rulings, so it needs them on screen first.
   const canFreeze = !!preview?.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
   const rows = snapshot?.results ?? preview?.results;
 
-  async function request(reviewedInput?: string, snapshotSeq?: number) {
+  // This panel stays mounted while the review reloads, so an approval in flight keeps its reply.
+  // A reload that arrives during a request runs after it, unless that request approved the wave.
+  const inFlight = useRef(false);
+  const reloadQueued = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    setMessage(notice);
+    if (inFlight.current) reloadQueued.current = true;
+    else void request(undefined, undefined, true);
+  }, [reviewVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function request(reviewedInput?: string, snapshotSeq?: number, keepMessage = false) {
     setBusy(true);
-    setMessage('');
+    // New results may replace the ones the dialog asked about, so it closes.
+    setConfirming(false);
+    inFlight.current = true;
+    let approved = false;
+    if (!keepMessage) setMessage('');
     try {
       const client = browserSupabase();
       const { data } = (await client?.auth.getSession()) ?? {};
       if (!data?.session) {
-        setMessage('Sign in to review or freeze a wave.');
+        setMessage('Sign in to approve a wave.');
         return;
       }
 
@@ -86,10 +114,18 @@ export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; c
         method: reviewedInput ? 'POST' : 'GET',
         body: reviewedInput ? JSON.stringify({ reviewedInput }) : undefined,
       });
+      if (!mounted.current) return;
+      if (response.status === 401 || response.status === 403) {
+        setPreview(undefined);
+        setSnapshot(undefined);
+        onDenied();
+        return;
+      }
       const result = await response.json();
       if (result.status === 'changed') {
+        // Approve stays unavailable until the reloaded review brings fresh results.
         setPreview(undefined);
-        setMessage('The wave changed. Review the current results before freezing.');
+        onReload('The wave changed. Check the updated results, then approve.');
       } else if (result.status === 'preview') {
         setSnapshot(undefined);
         setPreview(result);
@@ -98,37 +134,43 @@ export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; c
         setSnapshot(result);
         setPreview(undefined);
       } else if (result.status === 'frozen') {
+        approved = true;
         onFrozen();
         setPreview(undefined);
         setSnapshot(result);
         setMessage(result.deviceEvidenceComplete
-          ? `Snapshot ${result.snapshotSeq} saved.`
-          : `Snapshot ${result.snapshotSeq} saved. Device evidence is incomplete.`);
+          ? `Approved. Snapshot ${result.snapshotSeq} saved.`
+          : `Approved. Snapshot ${result.snapshotSeq} saved. Device reports are incomplete.`);
       } else if (result.status === 'blocked') {
-        setMessage('Complete the wrap-up checks before freezing.');
+        // The refusal carries the current results and blockers; show those, not the older preview.
+        setSnapshot(undefined);
+        setPreview(result.readiness ? { ...result, status: 'preview' } : undefined);
+        setMessage('Finish the steps listed above before approving.');
       } else {
-        setMessage('Couldn’t load the freeze results. Check the wave and try again.');
+        if (!reviewedInput && !snapshotSeq) setPreview(undefined);
+        setMessage('Couldn’t load the results. Check the wave, then reload the results.');
       }
     } catch {
-      setMessage('Couldn’t confirm the request. Review the current results before trying again.');
+      // A failed load must not leave older results ready to approve.
+      if (!reviewedInput && !snapshotSeq) setPreview(undefined);
+      setMessage('Couldn’t confirm the request. Check the current results before trying again.');
     } finally {
       setBusy(false);
+      inFlight.current = false;
+      const queued = reloadQueued.current;
+      reloadQueued.current = false;
+      if (queued && mounted.current) {
+        // A correction saved during the approval may have missed the snapshot, so say so.
+        if (approved) setMessage((current) => `${current} The wave changed while you approved it. Reload the results to check.`);
+        else void request(undefined, undefined, true);
+      }
     }
   }
 
   return (
     <section aria-labelledby="freeze-heading">
-      <h2 id="freeze-heading">Freeze results</h2>
-      <div className={styles.placement}>
-        <button type="button" disabled={busy} onClick={() => void request()}>
-          {busy ? 'Working…' : 'Review results'}
-        </button>
-        {!!preview?.snapshotSeq && (
-          <button type="button" disabled={busy} onClick={() => void request(undefined, preview.snapshotSeq)}>
-            Open snapshot {preview.snapshotSeq}
-          </button>
-        )}
-      </div>
+      <h2 id="freeze-heading">Results</h2>
+      {!rows && busy && <p>Loading results…</p>}
       {blockers.length > 0 && (
         <ul aria-label="Freeze blockers">
           {blockers.map((item) => <li key={item}>{blockerText[item] ?? item}</li>)}
@@ -136,8 +178,8 @@ export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; c
       )}
       {rows && (
         <>
-          <h3>{snapshot ? `Snapshot ${snapshot.snapshotSeq}` : 'Results to review'}</h3>
-          <ul aria-label={snapshot ? 'Frozen results' : 'Results to review'}>
+          <h3>{snapshot ? `Snapshot ${snapshot.snapshotSeq}` : 'Results to approve'}</h3>
+          <ul aria-label={snapshot ? 'Approved results' : 'Results to approve'}>
             {rows.map(({ bib, place, status, elapsedMs, groupElapsedMs, uncertainGroupTime }) => (
               <li key={bib}>
                 {place === null ? status : `Place ${place}`} · Bib {bib}
@@ -151,19 +193,32 @@ export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; c
       )}
       {criterium && preview?.results && (preview.lapRulings
         ? <LapRulings rulings={preview.lapRulings} />
-        : <p>Couldn’t load the lap rulings. Reload this page before freezing.</p>)}
+        : <p>Couldn’t load the lap rulings. Reload the results before approving.</p>)}
+      {canFreeze && preview?.readiness.liveDeviceEvidenceComplete === false && (
+        <p>Device reports are incomplete. This doesn’t block approval.</p>
+      )}
       {canFreeze && (
         <div className={styles.placement}>
           <button type="button" disabled={busy} onClick={() => setConfirming(true)}>
-            Confirm reviewed results and freeze
+            Approve results
           </button>
         </div>
       )}
+      <div className={styles.placement}>
+        <button type="button" className="secondary" disabled={busy} onClick={() => onReload()}>
+          Reload results
+        </button>
+        {!!preview?.snapshotSeq && (
+          <button type="button" className="secondary" disabled={busy} onClick={() => void request(undefined, preview.snapshotSeq)}>
+            Open snapshot {preview.snapshotSeq}
+          </button>
+        )}
+      </div>
       {confirming && canFreeze && preview && (
         <ConfirmAction
-          title="Freeze this wave?"
-          body="Riders with no finish and no ruling are saved as DNF. A ruling you already chose stays as it is. To change a DNF, set a ruling or record the finish, then freeze again."
-          confirmLabel="Freeze this wave"
+          title="Approve these results?"
+          body="Riders with no finish and no ruling are saved as DNF. A ruling you already chose stays as it is. Approving locks the gun time. To change a DNF later, set a ruling or record the finish, then approve again."
+          confirmLabel="Approve results"
           onConfirm={() => {
             setConfirming(false);
             void request(preview.revision);
