@@ -173,10 +173,10 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
   await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Reload results' }).click();
   await confirmFreeze(page);
-  await expect(page.getByText('Couldn’t load the results. Check the wave, then reload the results.')).toBeVisible();
+  await expect(page.getByText('Couldn’t confirm the approval. It may have been saved. Reload the results and check for a new snapshot before trying again.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
   await confirmFreeze(page);
-  await expect(page.getByText('Couldn’t confirm the request. Check the current results before trying again.')).toBeVisible();
+  await expect(page.getByText('Couldn’t confirm the approval. It may have been saved. Reload the results and check for a new snapshot before trying again.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reload results' })).toBeEnabled();
 
@@ -258,7 +258,7 @@ test('a freeze retries the same rulings after a lost reply, and shows changed ru
   const rulings = page.getByRole('list', { name: 'Lap rulings to confirm' });
   await expect(rulings).toHaveText('Bib 101 · 2 laps down');
   await confirmFreeze(page);
-  await expect(page.getByText('Couldn’t confirm the request. Check the current results before trying again.')).toBeVisible();
+  await expect(page.getByText('Couldn’t confirm the approval. It may have been saved. Reload the results and check for a new snapshot before trying again.')).toBeVisible();
   await expect(rulings).toHaveText('Bib 101 · 2 laps down');
   await confirmFreeze(page);
   await expect(page.getByText('The wave changed. Check the updated results, then approve.')).toBeVisible();
@@ -419,10 +419,10 @@ test('results can’t be approved when the gun time or a crossing changed betwee
   await expect(mismatch).toHaveCount(0);
 });
 
-test('a reload queued behind a failed load clears its error', async ({ page }) => {
+test('a correction replaces a stalled load, and the late reply changes nothing', async ({ page }) => {
   await signedInReview(page, 'road');
-  let failFirst = () => {};
-  const held = new Promise<void>((resolve) => { failFirst = resolve; });
+  let releaseFirst = () => {};
+  const held = new Promise<void>((resolve) => { releaseFirst = resolve; });
   let loads = 0;
   await page.route('**/api/waves/fixture-wave/freeze*', async (route) => {
     loads += 1;
@@ -450,11 +450,11 @@ test('a reload queued behind a failed load clears its error', async ({ page }) =
   const reviewReloaded = page.waitForResponse('**/rest/v1/rpc/load_official_wave_review');
   await form.getByRole('button', { name: 'Save ruling' }).click();
   await reviewReloaded;
-  expect(loads).toBe(1);
-  failFirst();
   await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
   expect(loads).toBe(2);
-  await expect(page.getByText('Couldn’t confirm the request.', { exact: false })).toHaveCount(0);
+  releaseFirst();
+  await expect(page.getByText('Couldn’t load the results.', { exact: false })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
 });
 
 test('a failed reload drops the results so they can’t be approved', async ({ page }) => {
@@ -471,7 +471,7 @@ test('a failed reload drops the results so they can’t be approved', async ({ p
   await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
   failReload = true;
   await page.getByRole('button', { name: 'Reload results' }).click();
-  await expect(page.getByText('Couldn’t confirm the request. Check the current results before trying again.')).toBeVisible();
+  await expect(page.getByText('Couldn’t load the results. Check the wave, then reload the results.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
 });
@@ -573,7 +573,7 @@ test('a correction during approval keeps the snapshot and says to reload', async
 
 for (const { reply, warning } of [
   { reply: 'blocked', warning: 'The wave isn’t ready to approve.' },
-  { reply: 'lost', warning: 'Couldn’t confirm the request.' },
+  { reply: 'lost', warning: 'Couldn’t confirm the approval.' },
 ]) test(`a correction during a ${reply} approval reloads the results and ${reply === 'lost' ? 'keeps' : 'clears'} the warning`, async ({ page }) => {
   await signedInReview(page, 'road');
   let releasePost = () => {};
@@ -640,4 +640,63 @@ test('an open ruling editor picks up a ruling saved elsewhere when the review re
   ruling = { ...ruling, version: 1, kind: 'dns', source: 'judge' };
   await page.getByRole('button', { name: 'Reload results' }).click();
   await expect(rider.locator('option')).toHaveText(['Select a bib', '102 · Did not start']);
+});
+
+test('Reload results replaces a stalled load without waiting for it', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let loads = 0;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    loads += 1;
+    if (loads === 1) return; // Never answered.
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: 'f1'.repeat(32), results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+  await page.goto('/time/fixture-wave/review');
+  await expect.poll(() => loads).toBe(1);
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  expect(loads).toBe(2);
+});
+
+test('a stalled approval times out, and its warning outlasts a failed reload until an approval is saved', async ({ page }) => {
+  await signedInReview(page, 'road');
+  await page.clock.install();
+  let posts = 0;
+  let failLoads = false;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    if (route.request().method() === 'POST') {
+      posts += 1;
+      if (posts === 1) return; // Never answered.
+      return route.fulfill({ status: 201, json: {
+        status: 'frozen', snapshotSeq: 1, deviceEvidenceComplete: true, results: twoRiders,
+      } });
+    }
+    if (failLoads) return route.fulfill({ status: 503, json: { error: 'freeze-unavailable' } });
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: 'f2'.repeat(32), results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+  await page.goto('/time/fixture-wave/review');
+  await confirmFreeze(page);
+  await expect.poll(() => posts).toBe(1);
+  const reload = page.getByRole('button', { name: 'Reload results' });
+  await expect(reload).toBeDisabled();
+  await page.clock.fastForward(30_000);
+  const warning = page.getByText('Couldn’t confirm the approval. It may have been saved.', { exact: false });
+  await expect(warning).toBeVisible();
+
+  failLoads = true;
+  await reload.click();
+  await expect(page.getByText('Couldn’t load the results. Check the wave, then reload the results.')).toBeVisible();
+  await expect(warning).toBeVisible();
+
+  failLoads = false;
+  await reload.click();
+  await expect(warning).toBeVisible();
+  await confirmFreeze(page);
+  await expect(page.getByText('Approved. Snapshot 1 saved.')).toBeVisible();
+  await expect(warning).toHaveCount(0);
 });

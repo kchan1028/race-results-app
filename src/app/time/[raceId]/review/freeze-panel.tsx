@@ -33,6 +33,8 @@ type LapRuling = {
 };
 type Snapshot = { results: Result[]; snapshotSeq: number };
 
+const requestTimeoutMs = 30_000;
+
 const blockerText: Record<string, string> = {
   gun_time: 'Record the actual gun time.',
   crossings: 'Fix the flagged crossings.',
@@ -73,7 +75,10 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
   const [preview, setPreview] = useState<Preview>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  // Kept apart from load errors: the approval may have been saved, so later messages must not hide it.
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [pending, setPending] = useState<'load' | 'approval'>();
+  const busy = pending !== undefined;
   const [confirming, setConfirming] = useState(false);
   const blockers = preview?.readiness.freezeBlockers.filter((item) => item !== 'rider_results') ?? [];
   // Approving a criterium confirms its lap rulings, so it needs them on screen first.
@@ -85,17 +90,14 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
   const rows = snapshot?.results ?? preview?.results;
 
   // This panel stays mounted while the review reloads, so an approval in flight keeps its reply.
-  // A reload that arrives during a request runs after it, unless that request approved the wave.
-  const inFlight = useRef(false);
+  // A newer load replaces an older one. A reload that arrives during an approval runs after it.
+  const latest = useRef<AbortController>(undefined);
+  const approving = useRef(false);
   const queuedNotice = useRef<string>(undefined);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+  useEffect(() => () => { latest.current = undefined; }, []);
   useEffect(() => {
     setMessage(notice);
-    if (inFlight.current) queuedNotice.current = notice;
+    if (approving.current) queuedNotice.current = notice;
     else void request(undefined, undefined, true);
   }, [reviewVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -107,18 +109,22 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
   }
 
   async function request(reviewedInput?: string, snapshotSeq?: number, keepMessage = false) {
-    setBusy(true);
+    latest.current?.abort();
+    const controller = new AbortController();
+    latest.current = controller;
+    const replaced = () => latest.current !== controller;
+    // A stalled request must not keep Approve and Reload unavailable.
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
+    approving.current = !!reviewedInput;
+    setPending(reviewedInput ? 'approval' : 'load');
     // New results may replace the ones the dialog asked about, so it closes.
     setConfirming(false);
-    inFlight.current = true;
     let approved = false;
-    // An approval stays unconfirmed until the server gives a reply that settles it.
-    let unconfirmed = !!reviewedInput;
     if (!keepMessage) setMessage('');
     try {
       const client = browserSupabase();
       const { data } = (await client?.auth.getSession()) ?? {};
-      if (!mounted.current) return;
+      if (replaced()) return;
       if (!data?.session) {
         clearResults();
         return;
@@ -133,13 +139,15 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         headers,
         method: reviewedInput ? 'POST' : 'GET',
         body: reviewedInput ? JSON.stringify({ reviewedInput }) : undefined,
+        signal: controller.signal,
       });
-      if (!mounted.current) return;
+      if (replaced()) return;
       if (response.status === 401 || response.status === 403) {
         clearResults();
         return;
       }
       const result = await response.json();
+      if (replaced()) return;
       if (result.status === 'changed') {
         // Approve stays unavailable until the reloaded review brings fresh results.
         setPreview(undefined);
@@ -149,10 +157,12 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         setPreview(result);
       } else if (result.status === 'replayed') {
         onFrozen();
+        setUnconfirmed(false);
         setSnapshot(result);
         setPreview(undefined);
       } else if (result.status === 'frozen') {
         approved = true;
+        setUnconfirmed(false);
         onFrozen();
         setPreview(undefined);
         setSnapshot(result);
@@ -162,31 +172,39 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
       } else if (result.status === 'blocked') {
         // The refusal carries the current results and blockers; show those, not the older preview.
         setSnapshot(undefined);
-        unconfirmed = false;
         setPreview(result.readiness ? result : undefined);
         setMessage('The wave isn’t ready to approve. Finish any steps listed above, then reload the results.');
+      } else if (reviewedInput && response.status >= 500) {
+        setUnconfirmed(true);
       } else {
-        if (!reviewedInput && !snapshotSeq) setPreview(undefined);
-        setMessage('Couldn’t load the results. Check the wave, then reload the results.');
+        loadFailed();
       }
     } catch {
-      // A failed load must not leave older results ready to approve.
-      if (!reviewedInput && !snapshotSeq) setPreview(undefined);
-      setMessage('Couldn’t confirm the request. Check the current results before trying again.');
+      if (replaced()) return;
+      if (reviewedInput) setUnconfirmed(true);
+      else loadFailed();
     } finally {
-      setBusy(false);
-      inFlight.current = false;
-      const queued = queuedNotice.current;
-      queuedNotice.current = undefined;
-      if (queued !== undefined && mounted.current) {
-        // A correction saved during the approval may have missed the snapshot, so say so.
-        if (approved) setMessage((current) => `${current} The wave changed while you approved it. Reload the results to check.`);
-        else {
-          // The reload replaces a failed load’s error or a refusal. An unconfirmed approval keeps its warning.
-          if (!unconfirmed) setMessage(queued);
-          void request(undefined, undefined, true);
+      clearTimeout(timer);
+      if (!replaced()) {
+        approving.current = false;
+        setPending(undefined);
+        const queued = queuedNotice.current;
+        queuedNotice.current = undefined;
+        if (queued !== undefined) {
+          // A correction saved during the approval may have missed the snapshot, so say so.
+          if (approved) setMessage((current) => `${current} The wave changed while you approved it. Reload the results to check.`);
+          else {
+            setMessage(queued);
+            void request(undefined, undefined, true);
+          }
         }
       }
+    }
+
+    function loadFailed() {
+      // A failed load must not leave older results ready to approve.
+      if (!reviewedInput && !snapshotSeq) setPreview(undefined);
+      setMessage('Couldn’t load the results. Check the wave, then reload the results.');
     }
   }
 
@@ -231,7 +249,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         </div>
       )}
       <div className={styles.placement}>
-        <button type="button" className="secondary" disabled={busy} onClick={() => onReload()}>
+        <button type="button" className="secondary" disabled={pending === 'approval'} onClick={() => onReload()}>
           Reload results
         </button>
         {!!preview?.snapshotSeq && (
@@ -252,7 +270,10 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
           onDismiss={() => setConfirming(false)}
         />
       )}
-      <p aria-live="polite">{message}</p>
+      <div aria-live="polite">
+        {unconfirmed && <p>Couldn’t confirm the approval. It may have been saved. Reload the results and check for a new snapshot before trying again.</p>}
+        <p>{message}</p>
+      </div>
       {snapshot && <OfficialResultsPanel key={snapshot.snapshotSeq} raceId={raceId} snapshotSeq={snapshot.snapshotSeq} />}
     </section>
   );
