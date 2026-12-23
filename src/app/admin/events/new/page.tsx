@@ -139,6 +139,90 @@ function markRepeat(form: HTMLFormElement, ask: string, focus: boolean) {
   });
   if (focus) first?.focus();
 }
+
+function wallParts(ms: number, zone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit',
+  }).formatToParts(new Date(ms));
+  const map = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  const hour = Number(map.hour);
+  return {
+    year: Number(map.year), month: Number(map.month), day: Number(map.day),
+    hour: hour === 24 ? 0 : hour, minute: Number(map.minute),
+  };
+}
+
+function zoneOffset(ms: number, zone: string) {
+  const wall = wallParts(ms, zone);
+  return Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute) - ms;
+}
+
+// A spring-forward gap is not a real local time. A repeated fall-back hour still is.
+function clockSkips(day: string, time: string, zone: string) {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  const timeMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!dateMatch || !timeMatch || !timeZones.some(([value]) => value === zone)) return false;
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const date = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  const probe = new Date(Date.UTC(year, month - 1, date));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== date) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+  } catch {
+    return false;
+  }
+  const guess = Date.UTC(year, month - 1, date, hour, minute);
+  const utc = guess - zoneOffset(guess - zoneOffset(guess, zone), zone);
+  const wall = wallParts(utc, zone);
+  return wall.year !== year || wall.month !== month || wall.day !== date || wall.hour !== hour || wall.minute !== minute;
+}
+
+function skippedWave(day: string, zone: string, waves: Wave[]) {
+  for (const field of waves) {
+    const start = field.start.slice(0, 5);
+    if (clockSkips(day, start, zone)) return { name: field.name.trim(), start };
+  }
+}
+
+function skipAsk(name: string, start: string) {
+  return `${name} starts at ${start}. The local clock skips that time. Choose another time.`;
+}
+
+function isSkipAsk(message: string) {
+  return message.endsWith('The local clock skips that time. Choose another time.');
+}
+
+function skippedClock(message: string) {
+  const lead = message.slice(0, message.indexOf('. The local clock skips that time.'));
+  const at = lead.lastIndexOf(' starts at ');
+  return at < 0 ? '' : lead.slice(at + ' starts at '.length).trim();
+}
+
+function markSkip(form: HTMLFormElement, ask: string, focus: boolean) {
+  const start = skippedClock(ask);
+  let first: HTMLInputElement | undefined;
+  form.querySelectorAll<HTMLInputElement>('input[type="time"]').forEach((input) => {
+    const match = start !== '' && input.value.slice(0, 5) === start;
+    if (!match) {
+      if (isSkipAsk(input.validationMessage)) input.setCustomValidity('');
+      if (!input.validationMessage && input.value) {
+        input.setAttribute('aria-invalid', 'false');
+        linkStatus(input, false);
+      }
+      return;
+    }
+    input.setCustomValidity(ask);
+    input.setAttribute('aria-invalid', 'true');
+    linkStatus(input, true);
+    first ??= input;
+  });
+  if (focus) first?.focus();
+}
+
 const standardCrit = (): Wave[] => [
   { name: 'Juniors', start: '08:00', laps: '15', distance: '', categories: [blankCategory('Junior')] },
   { name: 'Women', start: '09:00', laps: '25', distance: '', categories: [blankCategory('Women')] },
@@ -380,7 +464,12 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     const form = document.querySelector('form[aria-labelledby="create-event-heading"]');
     if (!(form instanceof HTMLFormElement)) return;
     if (step === 2 && isRepeatAsk(message)) {
+      markSkip(form, '', false);
       markRepeat(form, message, true);
+      return;
+    }
+    if (step === 2 && isSkipAsk(message)) {
+      markSkip(form, message, true);
       return;
     }
     form.querySelectorAll<HTMLInputElement>('[data-name-label="Category name"]').forEach((input) => {
@@ -390,6 +479,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         linkStatus(input, false);
       }
     });
+    markSkip(form, '', false);
   }, [message, step]);
 
   function changeWave(index: number, patch: Partial<Wave>) {
@@ -452,6 +542,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       markRepeat(form, message, false);
       return;
     }
+    if (form && isSkipAsk(message)) {
+      markSkip(form, message, false);
+      return;
+    }
     const next = nextNameAsk(form);
     if (!next) {
       setMessage('');
@@ -462,6 +556,20 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     nameAnnounce.current = window.setTimeout(() => {
       setMessage((latest) => (isNameAsk(latest) ? nextNameAsk(form) : latest));
     }, 500);
+  }
+
+  function syncStart(input: HTMLInputElement) {
+    if (!isSkipAsk(message)) return;
+    const form = input.form;
+    if (!form) return;
+    const times = [...form.querySelectorAll<HTMLInputElement>('input[type="time"]')];
+    const names = [...form.querySelectorAll<HTMLInputElement>('[data-name-label="Wave name"]')];
+    const waves = times.map((field, index) => ({ ...blankWave(), name: names[index]?.value ?? '', start: field.value.slice(0, 5) }));
+    if (!skippedWave(date, timezone, waves)) {
+      setMessage('');
+      return;
+    }
+    markSkip(form, message, false);
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -478,6 +586,14 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         const ask = repeatAsk(repeated);
         setMessage(ask);
         if (step === 2) markRepeat(event.currentTarget, ask, true);
+        else setStep(2);
+        return;
+      }
+      const skipped = skippedWave(date, timezone, fields);
+      if (skipped) {
+        const ask = skipAsk(skipped.name, skipped.start);
+        setMessage(ask);
+        if (step === 2) markSkip(event.currentTarget, ask, true);
         else setStep(2);
         return;
       }
@@ -594,8 +710,11 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
                 <label htmlFor={`name-${index}`}>Wave name</label>
                 <input id={`name-${index}`} required data-name-label="Wave name" aria-invalid="false" value={field.name} onChange={(event) => { changeWave(index, { name: event.target.value }); syncName(event.currentTarget); }} onInvalid={(event) => reportName(event.currentTarget)} />
                 <label htmlFor={`start-${index}`}>Start time</label>
-                <input id={`start-${index}`} type="time" step={60} required value={field.start}
-                  onChange={(event) => changeWave(index, { start: event.target.value.slice(0, 5) })} />
+                <input id={`start-${index}`} type="time" step={60} required aria-invalid="false" value={field.start}
+                  onChange={(event) => {
+                    changeWave(index, { start: event.target.value.slice(0, 5) });
+                    syncStart(event.currentTarget);
+                  }} />
                 {road
                   ? <>
                     <label htmlFor={`distance-${index}`}>Distance in metres</label>
