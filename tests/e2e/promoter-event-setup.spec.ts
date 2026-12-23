@@ -1048,6 +1048,69 @@ test('a blank event date stays on the race day step', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+test('an unfinished event date stays on the race day step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Unfinished date');
+  const date = page.getByLabel('Event date');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await date.pressSequentially('2');
+  expect(await date.evaluate((input) => !(input as HTMLInputElement).validity.valid)).toBe(true);
+  await expect(page.getByRole('status')).toHaveText('');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Choose an event date.');
+  await expect(page.getByRole('group', { name: 'Race day' })).toBeVisible();
+  await expect(date).toHaveAttribute('aria-invalid', 'true');
+  await expect(date).toBeFocused();
+  expect(created).toBe(false);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Race day' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Choose an event date.');
+  expect(created).toBe(false);
+  await date.fill('2030-04-07');
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(date).toHaveAttribute('aria-invalid', 'false');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  expect(created).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('an unfinished event date does not hide a blank venue', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Unfinished date');
+  const date = page.getByLabel('Event date');
+  const venue = page.getByLabel('Venue');
+  await date.pressSequentially('2');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Venue is required. Spaces alone do not count.');
+  await expect(page.getByRole('group', { name: 'Race day' })).toBeVisible();
+  await expect(venue).toHaveAttribute('aria-invalid', 'true');
+  await expect(venue).toBeFocused();
+  expect(created).toBe(false);
+  await venue.fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Choose an event date.');
+  await expect(date).toHaveAttribute('aria-invalid', 'true');
+  await expect(date).toBeFocused();
+  expect(created).toBe(false);
+});
+
 test('a blank event date on review returns to the race day step', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
