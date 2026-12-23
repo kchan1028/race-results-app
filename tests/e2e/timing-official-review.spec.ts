@@ -1051,6 +1051,10 @@ test('an official records and clears a lap ruling with its source @smoke', async
   await page.goto(`/time/${waveId}/review`);
   await page.getByText('Rider rulings', { exact: true }).click();
   await page.getByLabel('Rider bib for ruling').selectOption(entryId);
+  // Freezing the wave confirms the laps. The rulings panel no longer has its own confirmation.
+  await expect(page.getByRole('region', { name: 'Confirm lap exceptions' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirm lap exceptions' })).toHaveCount(0);
+  await expect(page.getByLabel('Observer name')).toHaveCount(0);
   const form = page.getByRole('form', { name: 'Ruling for bib 101' });
   await form.getByLabel('Ruling', { exact: true }).selectOption('laps_down');
   await form.getByLabel('Laps down', { exact: true }).fill('2');

@@ -55,7 +55,7 @@ test('an official reviews the current input and replays the frozen synthetic fin
   expect(replays).toBe(1);
 });
 
-async function signedInReview(page: import('@playwright/test').Page) {
+async function signedInReview(page: import('@playwright/test').Page, discipline: 'criterium' | 'road' = 'criterium') {
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
     access_token: 'fixture-access-token',
     refresh_token: 'fixture-refresh-token',
@@ -63,7 +63,7 @@ async function signedInReview(page: import('@playwright/test').Page) {
     user: { id: 'fixture-official', aud: 'authenticated' },
   })));
   await page.route('**/rest/v1/rpc/load_official_wave_review', (route) => route.fulfill({
-    json: [{ discipline: 'criterium', gun_time_ms: 1000, lap_confirmation: 'current',
+    json: [{ discipline, gun_time_ms: 1000, lap_confirmation: 'current',
       device_evidence: [], wave_bibs: [101, 102], crossings: [] }],
   }));
 }
@@ -241,4 +241,39 @@ test('a freeze retries the same rulings after a lost reply, and shows changed ru
   await confirmFreeze(page);
   await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();
   expect(posts).toEqual(['1'.repeat(64), '1'.repeat(64), '2'.repeat(64)]);
+});
+
+test('a road wave freezes without listing or requiring lap rulings @smoke', async ({ page }) => {
+  await signedInReview(page, 'road');
+  const revision = 'f'.repeat(64);
+  let includeRulings = true;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ reviewedInput: revision });
+      return route.fulfill({ status: 201, json: {
+        status: 'frozen', snapshotSeq: 1, deviceEvidenceComplete: true, results: twoRiders,
+      } });
+    }
+    return route.fulfill({ json: {
+      status: 'preview', revision, results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: [] },
+      ...(includeRulings ? { lapRulings: [{
+        bib: 101, kind: 'free_lap', laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: 'Fixture crash',
+      }] } : {}),
+    } });
+  });
+
+  await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('region', { name: 'This wave' })).not.toContainText('Freezing confirms the laps');
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByRole('list', { name: 'Lap rulings to confirm' })).toHaveCount(0);
+  await expect(page.getByText('No lap rulings. Freezing confirms the laps as shown.')).toHaveCount(0);
+  await expect(page.getByText('Couldn’t load the lap rulings. Reload this page before freezing.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirm reviewed results and freeze' })).toBeVisible();
+
+  includeRulings = false;
+  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByText('Couldn’t load the lap rulings. Reload this page before freezing.')).toHaveCount(0);
+  await confirmFreeze(page);
+  await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();
 });
