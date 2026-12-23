@@ -3,13 +3,6 @@
 -- official's corrections.
 alter table public.races add column needs_official boolean not null default false;
 
--- An official may already have been working on a wave that ended before this mark existed.
-update public.races as wave set needs_official = true
-where exists (
-  select from public.device_wave_events as report
-  where report.race_id = wave.id and report.source = 'device' and report.kind = 'end'
-) and not exists (select from public.result_snapshots as snapshot where snapshot.race_id = wave.id);
-
 -- True while at least one phone's latest own report ends the wave. A wave every phone has reopened is
 -- still being timed.
 create function timing_private.ended_by_phone(wave_id uuid)
@@ -32,6 +25,11 @@ as $$
 $$;
 
 revoke all on function timing_private.ended_by_phone(uuid) from public, anon, authenticated, service_role;
+
+-- An official may already be working on a wave that ended before this mark existed.
+update public.races as wave set needs_official = true
+where timing_private.ended_by_phone(wave.id)
+  and not exists (select from public.result_snapshots as snapshot where snapshot.race_id = wave.id);
 
 create function timing_private.hold_for_official(wave_id uuid, actor_id uuid)
 returns void
