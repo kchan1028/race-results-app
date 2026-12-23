@@ -13,7 +13,7 @@ type Inputs = Omit<Parameters<typeof computeCriteriumResults>[0], 'gunTimeMs' | 
   lapCount: number | null;
   scoringRoster: Parameters<typeof computeCriteriumResults>[0]['roster'];
   devices: Parameters<typeof scoringCrossingsInDeviceWindows>[2];
-  gunTime: { epochMs: number } | null;
+  gunTime: { version: number; epochMs: number } | null;
   head: number;
   lapConfirmation: Parameters<typeof raceReadiness>[0]['lapConfirmation'];
   deviceEvidence: Parameters<typeof raceReadiness>[0]['deviceEvidence'];
@@ -126,7 +126,12 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
         bib: bibByEntry.get(entry_id) ?? null, kind, laps_down, pull_lap, pull_order, free_lap_reason: free_lap_reason ?? null,
       }))
       .sort((a, b) => (a.bib ?? 0) - (b.bib ?? 0));
-    const preview = { revision, readiness, results, lapRulings, snapshotSeq: inputs.head };
+    // Both histories only grow, so equal numbers mean the review screen loaded this same gun time and crossings.
+    const reviewState = {
+      gunTimeVersion: inputs.gunTime?.version ?? 0,
+      crossingVersions: (inputs.crossings as readonly (Inputs['crossings'][number] & { version: number })[]).reduce((total, { version }) => total + version, 0),
+    };
+    const preview = { revision, reviewState, readiness, results, lapRulings, snapshotSeq: inputs.head };
     if (reviewedInput === undefined) return { status: 'preview', ...preview } as const;
     if (!readiness.canFreeze || results === null) return { status: 'blocked', ...preview } as const;
 

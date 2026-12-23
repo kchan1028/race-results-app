@@ -91,6 +91,7 @@ export const pages = {
       'A blank laps or distance stays on the wave step.',
       'A blank start time stays on the wave step.',
       'A blank event date stays on the race day step.',
+      'A blank club stays on the race day step.',
       'A start before this page can store stays on the race day step. Choose a later date or time.',
       'Bib numbers stay in this browser until you create the event. The event does not keep them.',
       'If the save does not confirm, choose Retry. Reloading this page still checks the same event.',
@@ -237,7 +238,7 @@ export const pages = {
     goal: 'Check this wave before you approve it.',
     why: 'Approval freezes the results people will see. A rider with no finish and no ruling is recorded as DNF.',
     example: 'Three riders have no finish. You mark two DNS, leave one as DNF, then approve.',
-    does: 'This page opens with a plain summary of the wave, then the finish order, the gun time, and the rulings. Approving freezes that result.',
+    does: 'This page opens with a plain summary of the wave, then the results to approve, the checks, and the rulings. Approving freezes that result.',
     tasks: [
       'Check the gun time. A wrong start changes every time in the wave.',
       'Give a ruling to any rider who should not stay DNF.',

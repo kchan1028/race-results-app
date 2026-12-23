@@ -67,7 +67,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Correct a measured crossing’s bib on Wave review | Implemented | [Browser test](tests/e2e/measured-bib-correction.spec.ts) and [database policy test](supabase/tests/correct_measured_bib.sql) |
 | Official timing review and unmeasured placements | Implemented | [Review browser test](tests/e2e/timing-official-review.spec.ts) |
 | Freeze and reopen criterium and road results | Implemented | [Freeze panel browser test](tests/e2e/official-freeze-panel.spec.ts) |
-| One-step approval screen on Wave review | Planned | [Results rules](product.md#results-rules) |
+| One-step approval screen on Wave review | In progress: the results load on arrival with one approve button. Folding corrections and checks away is Planned. | [Freeze panel browser test](tests/e2e/official-freeze-panel.spec.ts) |
 | Automatic approval of clean waves | In progress: the database function is implemented, and the gun time and phone replacement stay open until an official approves ([OD-12](product.md#od-12-what-an-automatic-approval-locks)). The server route and the timing console are Planned. | [Database tests](supabase/tests/automatic_wave_approval.sql) |
 | Compare frozen road and criterium results with mapped CSV or pasted official rows | Implemented | [Comparison panel browser test](tests/e2e/official-comparison-panel.spec.ts) |
 | Series and federation exports (Phase 1.5) | Planned | |

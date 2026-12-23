@@ -34,7 +34,6 @@ test('an official previews tab-separated results and retries the same comparison
   });
 
   await page.goto('/time/fixture-wave/review');
-  await page.getByRole('button', { name: 'Review results' }).click();
   await page.getByRole('button', { name: 'Open snapshot 1' }).click();
   const input = page.getByLabel('Official results for snapshot 1');
   await input.fill('101\tOK\t1\t0\t2000\tsolo\n101\tDNF');
@@ -73,7 +72,7 @@ async function openSnapshot(page: import('@playwright/test').Page) {
       : { status: 'preview', results: [], readiness: { freezeBlockers: ['rider_results'] }, snapshotSeq: 1 },
   }));
   await page.goto('/time/fixture-wave/review');
-  await page.getByRole('button', { name: 'Review results' }).click();
+  await expect(page.getByRole('button', { name: 'Open snapshot 1' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Compare official results' })).toBeHidden();
   await page.getByRole('button', { name: 'Open snapshot 1' }).click();
   return page.getByLabel('Official results for snapshot 1');

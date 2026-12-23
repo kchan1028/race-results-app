@@ -20,23 +20,26 @@ type EntryRuling = {
   free_lap_reason: string | null;
 };
 
-export function EntryRulingsPanel({ raceId, criterium, onChanged }: {
+// reviewVersion changes whenever the review reloads, so an open editor never keeps an old ruling version.
+export function EntryRulingsPanel({ raceId, criterium, reviewVersion, onChanged }: {
   raceId: string;
   criterium: boolean;
+  reviewVersion: number;
   onChanged: () => void;
 }) {
   const [opened, setOpened] = useState(false);
   return (
     <details onToggle={(event) => { if (event.currentTarget.open) setOpened(true); }}>
       <summary className={styles.reviewSummary}>Rider rulings</summary>
-      {opened && <EntryRulings raceId={raceId} criterium={criterium} onChanged={onChanged} />}
+      {opened && <EntryRulings raceId={raceId} criterium={criterium} reviewVersion={reviewVersion} onChanged={onChanged} />}
     </details>
   );
 }
 
-function EntryRulings({ raceId, criterium, onChanged }: {
+function EntryRulings({ raceId, criterium, reviewVersion, onChanged }: {
   raceId: string;
   criterium: boolean;
+  reviewVersion: number;
   onChanged: () => void;
 }) {
   const [entries, setEntries] = useState<EntryRuling[] | null>();
@@ -53,7 +56,7 @@ function EntryRulings({ raceId, criterium, onChanged }: {
       if (active) setEntries(error || !Array.isArray(data) ? null : data as EntryRuling[]);
     }, () => { if (active) setEntries(null); });
     return () => { active = false; };
-  }, [raceId, refresh]);
+  }, [raceId, refresh, reviewVersion]);
 
   function reload() {
     setEntries(undefined);

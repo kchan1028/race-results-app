@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
 import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
@@ -54,8 +54,11 @@ function WrapUpCheck({ done, advisory = false, children }: { done: boolean; advi
 
 export function WaveReview({ raceId }: { raceId: string }) {
   const [operator, setOperator] = useState<string | null>();
-  const [loaded, setLoaded] = useState<{ account: string; race: string; wave: ReviewInput | null }>();
+  const [loaded, setLoaded] = useState<{ account: string; race: string; wave: ReviewInput | null; version: number; stale?: boolean }>();
   const [refresh, setRefresh] = useState(0);
+  const [notice, setNotice] = useState('');
+  // Bumped when access is denied, so a load already in flight can’t bring the review back.
+  const loadGeneration = useRef(0);
   const [unconfigured, setUnconfigured] = useState(false);
   const [frozenWave, setFrozenWave] = useState<string>();
 
@@ -76,18 +79,39 @@ export function WaveReview({ raceId }: { raceId: string }) {
     const client = browserSupabase();
     if (!client || !operator) return;
     let cancelled = false;
+    const generation = ++loadGeneration.current;
+    const current = () => !cancelled && generation === loadGeneration.current;
+    // A failed reload keeps the last good review, marked stale, so an approval in flight keeps its reply.
+    const failed = () => setLoaded((previous) =>
+      previous?.account === operator && previous.race === raceId && previous.wave
+        ? { ...previous, stale: true }
+        : { account: operator, race: raceId, wave: null, version: refresh });
 
-    void client.rpc('load_official_wave_review', { wave_id: raceId }).then(({ data, error }) => {
-      if (!cancelled) setLoaded({ account: operator, race: raceId, wave: error ? null : (data?.[0] ?? null) as ReviewInput | null });
-    }, () => {
-      if (!cancelled) setLoaded({ account: operator, race: raceId, wave: null });
-    });
+    void client.rpc('load_official_wave_review', { wave_id: raceId }).then(({ data, error, status }) => {
+      if (!current()) return;
+      const denied = status === 401 || status === 403 || error?.code === '42501';
+      if (error && !denied) failed();
+      else setLoaded({ account: operator, race: raceId, version: refresh, wave: error ? null : (data?.[0] ?? null) as ReviewInput | null });
+    }, () => { if (current()) failed(); });
     return () => { cancelled = true; };
   }, [operator, raceId, refresh]);
 
   const wave = operator && loaded?.account === operator && loaded.race === raceId ? loaded.wave : undefined;
+  // The review lists every crossing version, so its length matches the server’s count.
+  const reviewState = wave && loaded?.version === refresh
+    ? { gunTimeVersion: wave.gun_time_context?.version ?? 0, crossingVersions: wave.crossings.length }
+    : undefined;
   const reviewKey = `${operator}:${raceId}`;
-  const refreshReview = () => setRefresh((value) => value + 1);
+  const reloadReview = (reason = '') => {
+    setNotice(reason);
+    setRefresh((value) => value + 1);
+  };
+  const refreshReview = () => reloadReview();
+  // Private crossings and results must not stay on screen once access is withdrawn.
+  const clearReview = () => {
+    loadGeneration.current += 1;
+    setLoaded((previous) => previous && { ...previous, wave: null, stale: false });
+  };
 
   return (
     <HelpFrame page="waveReview">
@@ -96,18 +120,28 @@ export function WaveReview({ raceId }: { raceId: string }) {
       {unconfigured ? <p>Timing isn’t set up for this installation.</p>
         : operator === null ? <p><Link href="/sign-in">Sign in to review a wave</Link></p>
         : wave === undefined ? <p role="status">Loading wave review…</p>
-        : wave === null ? <p>Couldn’t open this wave for review. Check your event assignment and connection.</p>
+        : wave === null ? (
+          <div className={styles.placement}>
+            <p>Couldn’t open this wave for review. Check your event assignment and connection.</p>
+            <button type="button" onClick={refreshReview}>Try again</button>
+          </div>
+        )
         : <>
+            {loaded?.stale && (
+              <p role="status">Couldn’t refresh this wave. What you see may be out of date. Reload the results to try again.</p>
+            )}
             {wave.gun_time_context && (
               <GunTimeControl key={`gun-time:${reviewKey}`} raceId={raceId} gunTimeMs={wave.gun_time_ms}
                 context={wave.gun_time_context} frozen={frozenWave === reviewKey} onChanged={refreshReview}
               />
             )}
-            <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={refreshReview} />
-            <EntryRulingsPanel key={`rulings:${reviewKey}`} raceId={raceId}
+            <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={refreshReview}>
+              <FreezePanel key={`freeze:${reviewKey}`} raceId={raceId} criterium={wave.discipline === 'criterium'}
+                reviewVersion={refresh} reviewState={reviewState} notice={notice} onReload={reloadReview} onDenied={clearReview}
+                onFrozen={() => setFrozenWave(reviewKey)} />
+            </ReviewDetails>
+            <EntryRulingsPanel key={`rulings:${reviewKey}`} raceId={raceId} reviewVersion={refresh}
               criterium={wave.discipline === 'criterium'} onChanged={refreshReview} />
-            <FreezePanel key={`${reviewKey}:${refresh}`} raceId={raceId}
-              criterium={wave.discipline === 'criterium'} onFrozen={() => setFrozenWave(reviewKey)} />
           </>}
     </main>
     </HelpFrame>
@@ -146,19 +180,22 @@ function plainWaveSummary(wave: ReviewInput, view: {
     ? 'No crossings need a fix.'
     : `${counted(view.toFix, 'crossing')} still ${view.toFix === 1 ? 'needs' : 'need'} a fix.`;
   const gun = wave.gun_time_ms === null ? 'The gun time is still missing.' : 'The gun time is recorded.';
-  const laps = wave.discipline === 'criterium' ? 'Freezing confirms the laps and lap rulings shown with the results.' : '';
+  const laps = wave.discipline === 'criterium' ? 'Approving confirms the laps and lap rulings shown with the results.' : '';
   const waiting = [
     wave.gun_time_ms === null ? 'the gun time is recorded' : '',
     view.toFix > 0 ? 'the flagged crossings are fixed' : '',
   ].filter(Boolean);
   const ready = waiting.length === 0;
   const freeze = ready
-    ? 'When the results look right, review them and then freeze.'
-    : `Freeze stays closed until ${joinedAnd(waiting)}.`;
+    ? 'When the results look right, approve them.'
+    : `You can’t approve the results until ${joinedAnd(waiting)}.`;
   return { text: [riders, finish, fixes, gun, laps, freeze].filter(Boolean).join(' '), ready };
 }
 
-function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: ReviewInput; onPlaced: () => void }) {
+/** `children` is the results panel, shown under the summary and above the checks and corrections. */
+function ReviewDetails({ raceId, wave, onPlaced, children }: {
+  raceId: string; wave: ReviewInput; onPlaced: () => void; children: ReactNode;
+}) {
   const summaryId = useId();
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState('');
@@ -234,6 +271,7 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
           {summary.ready && <> A rider with no finish and no ruling is saved as <HelpTerm entry={glossary.dnf} />.</>}
         </p>
       </section>
+      {children}
       <h2 id="wrap-up-heading">Wrap-up checks</h2>
       <ul className={styles.checks} role="list" aria-labelledby="wrap-up-heading">
         <WrapUpCheck done={wave.gun_time_ms !== null}>

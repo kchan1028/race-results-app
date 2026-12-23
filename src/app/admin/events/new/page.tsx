@@ -54,7 +54,7 @@ function nameProblem(value: string, label: string) {
   return value.trim() ? '' : `${label} is required. Spaces alone do not count.`;
 }
 
-function linkStatus(input: HTMLInputElement, shown: boolean) {
+function linkStatus(input: HTMLElement, shown: boolean) {
   const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== 'setup-status');
   if (shown) ids.push('setup-status');
   if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
@@ -334,6 +334,31 @@ function markDate(form: HTMLFormElement, ask: string, focus: boolean) {
   if (!input) return;
   if (!ask) {
     if (isDateAsk(input.validationMessage)) input.setCustomValidity('');
+    if (!input.validationMessage && input.value) {
+      input.setAttribute('aria-invalid', 'false');
+      linkStatus(input, false);
+    }
+    return;
+  }
+  input.setCustomValidity(ask);
+  input.setAttribute('aria-invalid', 'true');
+  linkStatus(input, true);
+  if (focus) input.focus();
+}
+
+function clubAsk() {
+  return 'Choose a club.';
+}
+
+function isClubAsk(message: string) {
+  return message.endsWith('Choose a club.');
+}
+
+function markClub(form: HTMLFormElement, ask: string, focus: boolean) {
+  const input = form.querySelector<HTMLSelectElement>('#organization');
+  if (!input) return;
+  if (!ask) {
+    if (isClubAsk(input.validationMessage)) input.setCustomValidity('');
     if (!input.validationMessage && input.value) {
       input.setAttribute('aria-invalid', 'false');
       linkStatus(input, false);
@@ -662,6 +687,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     if (!(form instanceof HTMLFormElement)) return;
     if (step === 2 && isStartAsk(message)) {
       markDate(form, '', false);
+      markClub(form, '', false);
       markSkip(form, '', false);
       markMeasure(form, '', false);
       markStart(form, message, true);
@@ -669,6 +695,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     }
     if (step === 2 && isRepeatAsk(message)) {
       markDate(form, '', false);
+      markClub(form, '', false);
       markStart(form, '', false);
       markSkip(form, '', false);
       markRepeat(form, message, true);
@@ -676,12 +703,14 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     }
     if (step === 2 && isSkipAsk(message)) {
       markDate(form, '', false);
+      markClub(form, '', false);
       markStart(form, '', false);
       markSkip(form, message, true);
       return;
     }
     if (step === 2 && isMeasureAsk(message)) {
       markDate(form, '', false);
+      markClub(form, '', false);
       markStart(form, '', false);
       markSkip(form, '', false);
       markMeasure(form, message, true);
@@ -689,11 +718,19 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     }
     if (step === 1 && isDateAsk(message)) {
       markEarly(form, '', false);
+      markClub(form, '', false);
       markDate(form, message, true);
+      return;
+    }
+    if (step === 1 && isClubAsk(message)) {
+      markDate(form, '', false);
+      markEarly(form, '', false);
+      markClub(form, message, true);
       return;
     }
     if (step === 1 && isEarlyAsk(message)) {
       markDate(form, '', false);
+      markClub(form, '', false);
       markEarly(form, message, true);
       return;
     }
@@ -708,6 +745,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     markSkip(form, '', false);
     markMeasure(form, '', false);
     markDate(form, '', false);
+    markClub(form, '', false);
     markEarly(form, '', false);
   }, [message, step]);
 
@@ -792,6 +830,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       markDate(form, message, false);
       return;
     }
+    if (form && isClubAsk(message)) {
+      markClub(form, message, false);
+      return;
+    }
     if (form && isEarlyAsk(message)) {
       markEarly(form, message, false);
       return;
@@ -843,8 +885,23 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     markMeasure(form, message, false);
   }
 
+  function syncClub(select: HTMLSelectElement) {
+    const form = select.form;
+    if (!form || !isClubAsk(message)) return;
+    if (select.value.trim()) {
+      markClub(form, '', false);
+      setMessage('');
+      return;
+    }
+    markClub(form, message, false);
+  }
+
   function syncEarly(form: HTMLFormElement | null) {
     if (!form) return;
+    if (isClubAsk(message)) {
+      markClub(form, message, false);
+      return;
+    }
     if (isDateAsk(message)) {
       const typed = form.querySelector<HTMLInputElement>('#event-date')?.value ?? '';
       if (typed.trim()) {
@@ -911,6 +968,13 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       const ask = dateAsk();
       setMessage(ask);
       if (step === 1) markDate(event.currentTarget, ask, true);
+      else setStep(1);
+      return;
+    }
+    if ((organizations?.length ?? 0) > 1 && !organization.trim()) {
+      const ask = clubAsk();
+      setMessage(ask);
+      if (step === 1) markClub(event.currentTarget, ask, true);
       else setStep(1);
       return;
     }
@@ -1000,7 +1064,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
               ? <p className={styles.club}>{clubs[0].name}</p>
               : <>
                 <label htmlFor="organization">Club</label>
-                <select id="organization" name="organization" autoComplete="organization" required value={organization} onChange={(event) => setOrganization(event.target.value)}>
+                <select id="organization" name="organization" autoComplete="organization" aria-invalid="false" value={organization} onChange={(event) => { setOrganization(event.target.value); syncClub(event.currentTarget); }}>
                   <option value="">Choose a club</option>
                   {clubs.map(({ id, name: clubName }) => <option key={id} value={id}>{clubName}</option>)}
                 </select>
