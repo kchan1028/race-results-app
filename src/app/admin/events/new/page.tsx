@@ -223,6 +223,80 @@ function markSkip(form: HTMLFormElement, ask: string, focus: boolean) {
   if (focus) first?.focus();
 }
 
+const integerMax = 2147483647;
+
+// Postgres stores laps and distance as integers. 12.0 and 56,000 are that integer. 12.5 is not.
+function wholeNumber(value: string) {
+  let text = value.trim();
+  if (/^\d{1,3}(,\d{3})+(\.0+)?$/.test(text)) text = text.replace(/,/g, '');
+  const zeros = /^(\d+)\.0+$/.exec(text);
+  if (zeros) text = zeros[1];
+  if (!/^\d+$/.test(text)) return '';
+  const number = Number(text);
+  if (!Number.isSafeInteger(number) || number < 1 || number > integerMax) return '';
+  return String(number);
+}
+
+function measureAsk(name: string, raw: string, unit: string) {
+  return raw ? `${name} needs a whole number of ${unit}.` : `${name} needs a number of ${unit}.`;
+}
+
+function isMeasureAsk(message: string) {
+  return / needs a (whole )?number of (laps|metres)\.$/.test(message);
+}
+
+function measureWaveName(message: string) {
+  const match = / needs a (whole )?number of (laps|metres)\.$/.exec(message);
+  return match ? message.slice(0, match.index) : '';
+}
+
+function badMeasure(discipline: string, waves: Wave[]) {
+  const road = discipline === 'road';
+  const unit = road ? 'metres' : 'laps';
+  for (const field of waves) {
+    const raw = (road ? field.distance : field.laps).trim();
+    if (wholeNumber(raw)) continue;
+    return measureAsk(field.name.trim(), raw, unit);
+  }
+  return '';
+}
+
+function countedWaves(discipline: string, waves: Wave[]) {
+  const road = discipline === 'road';
+  return waves.map((field) => {
+    const raw = road ? field.distance : field.laps;
+    const counted = wholeNumber(raw);
+    if (!counted || counted === raw) return field;
+    return road ? { ...field, distance: counted } : { ...field, laps: counted };
+  });
+}
+
+function markMeasure(form: HTMLFormElement, ask: string, focus: boolean) {
+  const name = measureWaveName(ask);
+  const metres = / of metres\.$/.test(ask);
+  const laps = / of laps\.$/.test(ask);
+  let first: HTMLInputElement | undefined;
+  form.querySelectorAll<HTMLInputElement>('input[id^="distance-"], input[id^="laps-"]').forEach((input) => {
+    const kind = input.id.startsWith('distance-') ? 'metres' : 'laps';
+    const waveName = input.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
+    const match = name !== '' && waveName === name && !wholeNumber(input.value)
+      && ((metres && kind === 'metres') || (laps && kind === 'laps'));
+    if (!match) {
+      if (isMeasureAsk(input.validationMessage)) input.setCustomValidity('');
+      if (!input.validationMessage && input.value) {
+        input.setAttribute('aria-invalid', 'false');
+        linkStatus(input, false);
+      }
+      return;
+    }
+    input.setCustomValidity(ask);
+    input.setAttribute('aria-invalid', 'true');
+    linkStatus(input, true);
+    first ??= input;
+  });
+  if (focus) first?.focus();
+}
+
 const standardCrit = (): Wave[] => [
   { name: 'Juniors', start: '08:00', laps: '15', distance: '', categories: [blankCategory('Junior')] },
   { name: 'Women', start: '09:00', laps: '25', distance: '', categories: [blankCategory('Women')] },
@@ -472,6 +546,11 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       markSkip(form, message, true);
       return;
     }
+    if (step === 2 && isMeasureAsk(message)) {
+      markSkip(form, '', false);
+      markMeasure(form, message, true);
+      return;
+    }
     form.querySelectorAll<HTMLInputElement>('[data-name-label="Category name"]').forEach((input) => {
       if (isRepeatAsk(input.validationMessage)) input.setCustomValidity('');
       if (!input.validationMessage && input.value.trim()) {
@@ -480,6 +559,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       }
     });
     markSkip(form, '', false);
+    markMeasure(form, '', false);
   }, [message, step]);
 
   function changeWave(index: number, patch: Partial<Wave>) {
@@ -507,7 +587,12 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         const startTime = clockTime(start);
         if (!startTime) throw new Error(`Row ${row} needs a start time like 09:00.`);
         const categories = listed.split('|').map((item) => item.trim()).filter(Boolean).map((item) => blankCategory(item));
-        return { name: waveName, start: startTime, laps, distance, categories: categories.length ? categories : [blankCategory()] };
+        return {
+          name: waveName, start: startTime,
+          laps: wholeNumber(laps) || laps,
+          distance: wholeNumber(distance) || distance,
+          categories: categories.length ? categories : [blankCategory()],
+        };
       });
       if (loaded.every((wave) => wave.laps && !wave.distance)) setDiscipline('criterium');
       else if (loaded.every((wave) => wave.distance && !wave.laps)) setDiscipline('road');
@@ -546,6 +631,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       markSkip(form, message, false);
       return;
     }
+    if (form && isMeasureAsk(message)) {
+      markMeasure(form, message, false);
+      return;
+    }
     const next = nextNameAsk(form);
     if (!next) {
       setMessage('');
@@ -570,6 +659,18 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       return;
     }
     markSkip(form, message, false);
+  }
+
+  function syncMeasure(input: HTMLInputElement) {
+    if (!isMeasureAsk(message)) return;
+    const form = input.form;
+    if (!form) return;
+    const waveName = input.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
+    if (wholeNumber(input.value) && waveName === measureWaveName(message)) {
+      setMessage('');
+      return;
+    }
+    markMeasure(form, message, false);
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -597,6 +698,17 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         else setStep(2);
         return;
       }
+      const ask = badMeasure(discipline, fields);
+      if (ask) {
+        setMessage(ask);
+        if (step === 2) markMeasure(event.currentTarget, ask, true);
+        else setStep(2);
+        return;
+      }
+    }
+    const counted = step >= 2 ? countedWaves(discipline, fields) : fields;
+    if (counted.some((wave, index) => wave.laps !== fields[index].laps || wave.distance !== fields[index].distance)) {
+      setFields(counted);
     }
     if (step !== 4) {
       setMessage('');
@@ -608,7 +720,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       target_organization: club, new_event_id: crypto.randomUUID(),
       event_name: name, event_day: date, event_venue: venue,
       event_timezone: timezone, event_discipline: discipline,
-      waves: fields.map(({ categories, laps, distance, start, ...field }) => ({
+      waves: counted.map(({ categories, laps, distance, start, ...field }) => ({
         ...field, start: start.slice(0, 5),
         laps: discipline === 'criterium' ? (laps || null) : null,
         distance: discipline === 'road' ? (distance || null) : null,
@@ -718,13 +830,13 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
                 {road
                   ? <>
                     <label htmlFor={`distance-${index}`}>Distance in metres</label>
-                    <input id={`distance-${index}`} type="number" min={1} inputMode="numeric" required value={field.distance}
-                      onChange={(event) => changeWave(index, { distance: event.target.value })} />
+                    <input id={`distance-${index}`} type="number" min={1} step="any" inputMode="numeric" required aria-invalid="false" value={field.distance}
+                      onChange={(event) => { changeWave(index, { distance: event.target.value }); syncMeasure(event.currentTarget); }} />
                   </>
                   : <>
                     <label htmlFor={`laps-${index}`}>Laps</label>
-                    <input id={`laps-${index}`} type="number" min={1} inputMode="numeric" required value={field.laps}
-                      onChange={(event) => changeWave(index, { laps: event.target.value })} />
+                    <input id={`laps-${index}`} type="number" min={1} step="any" inputMode="numeric" required aria-invalid="false" value={field.laps}
+                      onChange={(event) => { changeWave(index, { laps: event.target.value }); syncMeasure(event.currentTarget); }} />
                   </>}
                 {field.categories.map((category, place) => (
                   <div className="stack" key={place}>
