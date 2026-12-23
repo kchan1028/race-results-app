@@ -82,6 +82,7 @@ export const pages = {
       'Pick the time zone by its name, such as Pacific.',
       'Loading a spreadsheet replaces every wave on this step, including ones you typed.',
       'Bib numbers stay in this browser until you create the event. The event does not keep them.',
+      'If the save does not confirm, choose Retry. Reloading this page still checks the same event.',
     ],
     empty: 'You are not assigned to create events for a club. Ask a club admin to add you, then reload this page.',
     fields: {
