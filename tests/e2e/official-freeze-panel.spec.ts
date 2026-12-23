@@ -570,6 +570,57 @@ test('a correction during approval keeps the snapshot and says to reload', async
   expect(posts).toBe(1);
 });
 
+for (const { reply, warning } of [
+  { reply: 'blocked', warning: 'The wave isn’t ready to approve.' },
+  { reply: 'lost', warning: 'Couldn’t confirm the request.' },
+]) test(`a correction during a ${reply} approval reloads the results and ${reply === 'lost' ? 'keeps' : 'clears'} the warning`, async ({ page }) => {
+  await signedInReview(page, 'road');
+  let releasePost = () => {};
+  const held = new Promise<void>((resolve) => { releasePost = resolve; });
+  let gets = 0;
+  let posts = 0;
+  await page.route('**/api/waves/fixture-wave/freeze*', async (route) => {
+    if (route.request().method() === 'POST') {
+      posts += 1;
+      await held;
+      if (reply === 'lost') return route.abort();
+      return route.fulfill({ status: 409, json: {
+        status: 'blocked', reviewState: emptyReview, revision: 'd1'.repeat(32), results: twoRiders, snapshotSeq: 0,
+        readiness: { freezeBlockers: ['gun_time'] },
+      } });
+    }
+    gets += 1;
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: 'd1'.repeat(32), results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [{
+    entry_id: 'entry-102', bib: 102, version: 0, kind: null, source: null,
+    laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: null,
+  }] }));
+  await page.route('**/rest/v1/rpc/record_entry_ruling', (route) => route.fulfill({ json: 1 }));
+  await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  const loaded = gets;
+  await page.getByText('Rider rulings', { exact: true }).click();
+  await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
+  const form = page.getByRole('form', { name: 'Ruling for bib 102' });
+  await form.getByLabel('Ruling', { exact: true }).selectOption('dns');
+  await form.getByLabel('Ruling source').selectOption('judge');
+  await confirmFreeze(page);
+  await expect.poll(() => posts).toBe(1);
+  const reviewReloaded = page.waitForResponse('**/rest/v1/rpc/load_official_wave_review');
+  await form.getByRole('button', { name: 'Save ruling' }).click();
+  await reviewReloaded;
+  expect(gets).toBe(loaded);
+  releasePost();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  expect(gets).toBe(loaded + 1);
+  expect(posts).toBe(1);
+  await expect(page.getByText(warning, { exact: false })).toHaveCount(reply === 'lost' ? 1 : 0);
+});
+
 test('an open ruling editor picks up a ruling saved elsewhere when the review reloads', async ({ page }) => {
   await signedInReview(page, 'road');
   let ruling = {

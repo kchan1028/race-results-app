@@ -112,6 +112,8 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
     setConfirming(false);
     inFlight.current = true;
     let approved = false;
+    // An approval stays unconfirmed until the server gives a reply that settles it.
+    let unconfirmed = !!reviewedInput;
     if (!keepMessage) setMessage('');
     try {
       const client = browserSupabase();
@@ -160,6 +162,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
       } else if (result.status === 'blocked') {
         // The refusal carries the current results and blockers; show those, not the older preview.
         setSnapshot(undefined);
+        unconfirmed = false;
         setPreview(result.readiness ? result : undefined);
         setMessage('The wave isn’t ready to approve. Finish any steps listed above, then reload the results.');
       } else {
@@ -179,8 +182,8 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         // A correction saved during the approval may have missed the snapshot, so say so.
         if (approved) setMessage((current) => `${current} The wave changed while you approved it. Reload the results to check.`);
         else {
-          // The reload replaces a failed load’s error. An unconfirmed approval keeps its warning.
-          if (!reviewedInput) setMessage(queued);
+          // The reload replaces a failed load’s error or a refusal. An unconfirmed approval keeps its warning.
+          if (!unconfirmed) setMessage(queued);
           void request(undefined, undefined, true);
         }
       }
