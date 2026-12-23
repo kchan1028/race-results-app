@@ -106,6 +106,8 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
   useEffect(() => {
     setMessage(notice);
     if (approving.current) queuedNotice.current = notice;
+    // An open snapshot may hold official results being entered, so only the official closes it.
+    else if (snapshot) setMessage('The wave changed after this snapshot opened. Reload the results to see the current ones.');
     else void request(undefined, undefined, true);
   }, [reviewVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -260,7 +262,10 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         </div>
       )}
       <div className={styles.placement}>
-        <button type="button" className="secondary" disabled={pending === 'approval'} onClick={() => onReload()}>
+        <button type="button" className="secondary" disabled={pending === 'approval'} onClick={() => {
+          setSnapshot(undefined);
+          onReload();
+        }}>
           Reload results
         </button>
         {!!preview?.snapshotSeq && (

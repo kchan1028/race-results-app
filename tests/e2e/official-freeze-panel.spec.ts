@@ -764,3 +764,41 @@ test('an approval stuck refreshing the session times out without being sent', as
   await expect(page.getByText('Couldn’t confirm the approval.', { exact: false })).toHaveCount(0);
   expect(posts).toBe(0);
 });
+
+test('a correction keeps an open snapshot and the official results being entered for it', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let loads = 0;
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+    if (new URL(route.request().url()).searchParams.has('snapshot')) {
+      return route.fulfill({ json: { status: 'replayed', snapshotSeq: 1, results: twoRiders } });
+    }
+    loads += 1;
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: 'f5'.repeat(32), results: twoRiders, snapshotSeq: 1,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [{
+    entry_id: 'entry-102', bib: 102, version: 0, kind: null, source: null,
+    laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: null,
+  }] }));
+  await page.route('**/rest/v1/rpc/record_entry_ruling', (route) => route.fulfill({ json: 1 }));
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Open snapshot 1' }).click();
+  const draft = page.getByLabel('Official results for snapshot 1');
+  await draft.fill('101\tOK\t1');
+  const loaded = loads;
+  await page.getByText('Rider rulings', { exact: true }).click();
+  await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
+  const form = page.getByRole('form', { name: 'Ruling for bib 102' });
+  await form.getByLabel('Ruling', { exact: true }).selectOption('dns');
+  await form.getByLabel('Ruling source').selectOption('judge');
+  await form.getByRole('button', { name: 'Save ruling' }).click();
+  await expect(page.getByText('The wave changed after this snapshot opened. Reload the results to see the current ones.')).toBeVisible();
+  await expect(draft).toHaveValue('101\tOK\t1');
+  expect(loads).toBe(loaded);
+
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  await expect(draft).toHaveCount(0);
+});
