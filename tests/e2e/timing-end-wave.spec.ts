@@ -3,6 +3,7 @@
 // @covers src/app/time/timing-console.tsx
 // @covers src/app/time/capture-form.tsx
 // @covers src/client/outbox/index.ts
+// @covers src/client/aborted.ts
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
 const operatorId = 'fixture-timer';
@@ -449,6 +450,7 @@ test('the first phone to end keeps checking, and shows the approval once the las
   answer = 'approved';
   await page.clock.runFor(15_000);
   await expect(page.getByText('This wave is already approved.', { exact: false })).toBeVisible();
+  await expect(page.getByText('This wave is already approved. If you changed anything since, an official needs to approve it again.')).toBeVisible();
 });
 
 test('a wave the server can’t score on its own asks for an official and stops checking', async ({ page }) => {
@@ -571,4 +573,71 @@ test('an approval is not shown for a newer end report from another tab', async (
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByText('Device report waiting to sync.')).toBeVisible();
   await expect(page.getByText('Results approved automatically.')).toHaveCount(0);
+});
+
+test('a phone that is not allowed to approve says nothing and stops asking', async ({ page }) => {
+  const calls: { method: string; authorization: string | undefined }[] = [];
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => {
+    calls.push({ method: route.request().method(), authorization: route.request().headers().authorization });
+    return route.fulfill({ json: { status: 'forbidden' } });
+  });
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('Device report synced.')).toBeVisible();
+  await expect(page.getByText('An official needs to approve this wave on Wave review.')).toHaveCount(0);
+  await expect(page.getByText('Couldn’t check the results yet.', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('Results approved automatically.')).toHaveCount(0);
+  const asked = calls.length;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForTimeout(500);
+  expect(calls).toEqual([{ method: 'POST', authorization: 'Bearer fixture-access-token' }]);
+  expect(calls.length).toBe(asked);
+});
+
+test('a missing gun time or results that cannot be scored names what an official checks', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => {
+    calls += 1;
+    return route.fulfill({ json: { status: 'needs-attention', reasons: ['gun_time', 'invalid_results', 'lap_count'] } });
+  });
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('An official needs to approve this wave on Wave review: no gun time is recorded; the crossings, gun time or rider rulings can’t be scored as recorded; lap_count.')).toBeVisible();
+  const asked = calls;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(500);
+  expect(calls).toBe(asked);
+});
+
+test('a phone with no session says nothing, then asks once it is signed in again', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => {
+    calls += 1;
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers().authorization).toBe('Bearer fixture-access-token');
+    return route.fulfill({ status: 201, json: { status: 'approved', snapshotSeq: 1 } });
+  });
+  await page.clock.install();
+  const { end } = await openAssignedWave(page);
+  await page.evaluate(() => localStorage.removeItem('sb-127-auth-token'));
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('Device report synced.')).toBeVisible();
+  await page.clock.runFor(1_000);
+  expect(calls).toBe(0);
+  await expect(page.getByText('Couldn’t check the results yet.', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('Results approved automatically.')).toHaveCount(0);
+
+  await page.evaluate((id: string) => {
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({
+      access_token: 'fixture-access-token',
+      refresh_token: 'fixture-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id, aud: 'authenticated' },
+    }));
+    window.dispatchEvent(new Event('focus'));
+  }, operatorId);
+  await expect(page.getByText('Results approved automatically.')).toBeVisible();
+  expect(calls).toBe(1);
+  await page.clock.runFor(30_000);
+  expect(calls).toBe(1);
 });
