@@ -61,6 +61,8 @@ export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; c
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const blockers = preview?.readiness.freezeBlockers.filter((item) => item !== 'rider_results') ?? [];
+  // A criterium freeze confirms its lap rulings, so it needs them on screen first.
+  const canFreeze = !!preview?.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
   const rows = snapshot?.results ?? preview?.results;
 
   async function request(reviewedInput?: string, snapshotSeq?: number) {
@@ -147,15 +149,17 @@ export function FreezePanel({ raceId, criterium, onFrozen }: { raceId: string; c
           </ul>
         </>
       )}
-      {criterium && preview?.results && <LapRulings rulings={preview.lapRulings ?? []} />}
-      {preview?.results && blockers.length === 0 && (
+      {criterium && preview?.results && (preview.lapRulings
+        ? <LapRulings rulings={preview.lapRulings} />
+        : <p>Couldn’t load the lap rulings. Reload this page before freezing.</p>)}
+      {canFreeze && (
         <div className={styles.placement}>
           <button type="button" disabled={busy} onClick={() => setConfirming(true)}>
             Confirm reviewed results and freeze
           </button>
         </div>
       )}
-      {confirming && preview?.results && blockers.length === 0 && (
+      {confirming && canFreeze && preview && (
         <ConfirmAction
           title="Freeze this wave?"
           body="Riders with no finish and no ruling are saved as DNF. A ruling you already chose stays as it is. To change a DNF, set a ruling or record the finish, then freeze again."

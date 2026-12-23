@@ -929,7 +929,7 @@ test('an official saves and corrects a reported gun time before freeze @smoke', 
   await page.route('**/api/waves/gun-time-wave/freeze', (route) => route.fulfill({
     json: route.request().method() === 'POST'
       ? { status: 'frozen', snapshotSeq: 1, results: [], deviceEvidenceComplete: true }
-      : { status: 'preview', snapshotSeq: 0, revision: 'a'.repeat(64), results: [], readiness: { freezeBlockers: [] } },
+      : { status: 'preview', snapshotSeq: 0, revision: 'a'.repeat(64), results: [], lapRulings: [], readiness: { freezeBlockers: [] } },
   }));
 
   await page.goto('/time/gun-time-wave/review');
