@@ -15,6 +15,7 @@ test('a promoter saves spreadsheet waves, adds a wave by hand, and proceeds to r
       { name: 'Early', start: '09:00', categories: ['Junior', 'Masters'] },
       { name: 'Late', start: '13:00', categories: ['Open'] },
     ] });
+    expect(JSON.stringify(data.waves)).not.toMatch(/bib/i);
     if (!firstRequest) {
       firstRequest = data;
       return route.abort('connectionreset');
@@ -26,6 +27,7 @@ test('a promoter saves spreadsheet waves, adds a wave by hand, and proceeds to r
   await page.getByLabel('Event name').fill('Club race');
   await page.getByLabel('Event date').fill('2030-04-07');
   await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByText('Load waves from a spreadsheet').click();
   await page.getByLabel('Spreadsheet file').setInputFiles({
     name: 'fields.csv', mimeType: 'text/csv', buffer: Buffer.from('Wave,Start,Laps,Distance metres,Categories\nEarly,09:00,12,,Junior|Masters'),
@@ -36,6 +38,14 @@ test('a promoter saves spreadsheet waves, adds a wave by hand, and proceeds to r
   for (const [label, value] of [['Wave name', 'Late'], ['Start time', '13:00'], ['Laps', '14'], ['Category', 'Open']]) {
     await field.getByLabel(label, { exact: true }).fill(value);
   }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Number the categories' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('This criterium is Club race on April 7, 2030 at Fixture park, Pacific time.')).toBeVisible();
+  await expect(page.getByText('Early starts at 09:00 for 12 laps with Junior and Masters.')).toBeVisible();
+  await expect(page.getByText('Late starts at 13:00 for 14 laps with Open.')).toBeVisible();
+  await expect(page.getByText('Bib ranges: Junior 1 to 100, Masters 101 to 200, and Open 201 to 300.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole('button', { name: 'Create event', exact: true }).click();
   await page.getByRole('button', { name: 'Retry event creation' }).click();
@@ -54,13 +64,34 @@ test('one club skips the club picker, and the discipline decides laps or distanc
   await expect(page.getByText('Fixture club')).toBeVisible();
   await expect(page.getByLabel('Club')).toHaveCount(0);
   await expect(page.getByLabel('Time zone')).toHaveValue('America/Los_Angeles');
+  await page.getByLabel('Event name').fill('Club race');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.getByLabel('Laps')).toBeVisible();
   await expect(page.getByLabel('Distance in metres')).toHaveCount(0);
   await page.getByLabel('Laps').fill('8');
+  await page.getByRole('button', { name: 'Back' }).click();
   await page.getByLabel('Discipline').selectOption('road');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.getByLabel('Distance in metres')).toBeVisible();
   await expect(page.getByLabel('Laps')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back' }).click();
   await page.getByLabel('Discipline').selectOption('criterium');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.getByLabel('Laps')).toHaveValue('8');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('this browser keeps the race day draft across a reload', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Draft race');
+  await page.waitForFunction(() => sessionStorage.getItem('race-results-event-draft')?.includes('Draft race'));
+  await page.reload();
+  await expect(page.getByLabel('Event name')).toHaveValue('Draft race');
 });

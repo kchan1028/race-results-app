@@ -1,7 +1,7 @@
 /**
  * Plain-English help for the staff screens that exist today.
  * Staff pages import this file for the glossary and the help section.
- * The six-step setup wizard stays planned. Do not describe it here.
+ * Create an event walks through the race day, the waves, bib numbers, and a review.
  */
 
 export type GlossaryEntry = {
@@ -70,17 +70,18 @@ export const pages = {
     goal: 'Name the race day, then add each start wave.',
     why: 'The start time you enter is the clock every rider in that wave is timed from.',
     example: 'One wave named Masters, start 18:00, with categories Masters 40+ and Masters 50+ in their own boxes.',
-    does: 'This page saves the race day and its start waves for your club. It does not add riders.',
+    does: 'This page walks through the race day, the start waves, bib numbers, and a review. Creating the event does not add riders. Bib numbers stay in this browser.',
     tasks: [
-      'Fill in the race day: name, date, venue, discipline, and time zone.',
-      'Add one wave for each start. A criterium needs laps. A road race needs a distance. Add each category in its own box.',
-      'Or load a spreadsheet. The file replaces the waves already on the page.',
+      'Fill in the race day: name, date, venue, discipline, and time zone. Then go to the next step.',
+      'Add one wave for each start, or use a standard day. A criterium needs laps. A road race needs a distance.',
+      'Read the review, then create the event. Import riders on the next screen.',
     ],
     mistakes: [
       'A criterium wave with no laps will not save. A road wave with no distance will not save.',
       'Each category has its own box. Add a category for the next name. The spreadsheet still separates categories with |.',
       'Pick the time zone by its name, such as Pacific.',
-      'Loading a spreadsheet replaces every wave on the page, including ones you typed.',
+      'Loading a spreadsheet replaces every wave on this step, including ones you typed.',
+      'Bib numbers stay in this browser until you create the event. The event does not keep them.',
     ],
     empty: 'You are not assigned to create events for a club. Ask a club admin to add you, then reload this page.',
     fields: {
@@ -260,7 +261,7 @@ export const pages = {
  */
 export const tour = [
   { title: 'Sign in', body: 'Use the email code. The tools stay hidden until you are signed in.' },
-  { title: 'Create the event', body: 'Name the race day and add one wave for each start. Categories that start together go on the same wave.' },
+  { title: 'Create the event', body: 'Name the race day and add one wave for each start. Categories that start together go on the same wave. Then review the day and create the event.' },
   { title: 'Import riders', body: 'Load the registration file. Fix every flagged row before you save.' },
   { title: 'Set who can see it', body: 'Leave the event private until the public page is ready.' },
   { title: 'Record the gun time', body: 'On race day, the starter records the moment the wave starts.' },

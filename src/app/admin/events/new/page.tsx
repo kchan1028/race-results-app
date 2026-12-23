@@ -11,6 +11,7 @@ import { HelpFrame } from '../../../help/page-help';
 import styles from './event-setup.module.css';
 
 const headings = ['Wave', 'Start', 'Laps', 'Distance metres', 'Categories'];
+const draftKey = 'race-results-event-draft';
 const timeZones = [
   ['America/Los_Angeles', 'Pacific'],
   ['America/Denver', 'Mountain'],
@@ -20,11 +21,121 @@ const timeZones = [
   ['America/Anchorage', 'Alaska'],
   ['Pacific/Honolulu', 'Hawaii'],
 ] as const;
-type Wave = { name: string; start: string; laps: string; distance: string; categories: string[] };
+const setupSteps = ['Race day', 'Start waves', 'Bib numbers', 'Review', 'Riders'] as const;
+type Category = { name: string; bibStart: string; bibEnd: string };
+type Wave = { name: string; start: string; laps: string; distance: string; categories: Category[] };
 type Organization = { id: string; name: string };
 type Creation = Record<string, unknown>;
+type Step = 1 | 2 | 3 | 4;
 
-const blankWave = (): Wave => ({ name: '', start: '', laps: '', distance: '', categories: [''] });
+const blankCategory = (name = ''): Category => ({ name, bibStart: '', bibEnd: '' });
+const blankWave = (): Wave => ({ name: '', start: '', laps: '', distance: '', categories: [blankCategory()] });
+const standardCrit = (): Wave[] => [
+  { name: 'Juniors', start: '08:00', laps: '15', distance: '', categories: [blankCategory('Junior')] },
+  { name: 'Women', start: '09:00', laps: '25', distance: '', categories: [blankCategory('Women')] },
+  { name: 'Men', start: '10:00', laps: '30', distance: '', categories: [blankCategory('Men')] },
+];
+const standardRoad = (): Wave[] => [
+  { name: 'Women', start: '09:00', laps: '', distance: '56000', categories: [blankCategory('Women')] },
+  { name: 'Men', start: '09:10', laps: '', distance: '80000', categories: [blankCategory('Men')] },
+];
+
+function isCategory(value: unknown): value is Category {
+  if (!value || typeof value !== 'object') return false;
+  const category = value as Category;
+  return typeof category.name === 'string' && typeof category.bibStart === 'string' && typeof category.bibEnd === 'string';
+}
+
+function isWave(value: unknown): value is Wave {
+  if (!value || typeof value !== 'object') return false;
+  const wave = value as Wave;
+  return typeof wave.name === 'string' && typeof wave.start === 'string' && typeof wave.laps === 'string'
+    && typeof wave.distance === 'string' && Array.isArray(wave.categories) && wave.categories.every(isCategory);
+}
+
+function readDraft(raw: string) {
+  try {
+    const draft = JSON.parse(raw) as Partial<{
+      step: Step; name: string; date: string; venue: string; discipline: string; timezone: string;
+      organization: string; waves: Wave[];
+    }>;
+    if (![1, 2, 3, 4].includes(draft.step ?? 0) || !Array.isArray(draft.waves) || !draft.waves.every(isWave)) return;
+    return {
+      step: draft.step as Step,
+      name: typeof draft.name === 'string' ? draft.name : '',
+      date: typeof draft.date === 'string' ? draft.date : '',
+      venue: typeof draft.venue === 'string' ? draft.venue : '',
+      discipline: draft.discipline === 'road' ? 'road' : 'criterium',
+      timezone: timeZones.find(([value]) => value === draft.timezone)?.[0] ?? 'America/Los_Angeles',
+      organization: typeof draft.organization === 'string' ? draft.organization : '',
+      waves: draft.waves.length ? draft.waves : [blankWave()],
+    };
+  } catch {
+    return;
+  }
+}
+
+function joinedAnd(items: string[]) {
+  if (items.length <= 1) return items[0] ?? '';
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
+}
+
+function writtenDate(iso: string) {
+  const [year, month, day] = iso.split('-').map(Number);
+  if (!year || !month || !day) return iso;
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', {
+    month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+function numberCategories(waves: Wave[]) {
+  let next = 1;
+  return waves.map((wave) => ({
+    ...wave,
+    categories: wave.categories.map((category) => {
+      if (!category.name.trim()) return category;
+      const start = next;
+      const end = next + 99;
+      next = end + 1;
+      return { ...category, bibStart: String(start), bibEnd: String(end) };
+    }),
+  }));
+}
+
+function reviewCopy(day: { name: string; date: string; venue: string; discipline: string; timezone: string }, waves: Wave[]) {
+  const zone = timeZones.find(([value]) => value === day.timezone)?.[1] ?? day.timezone;
+  const kind = day.discipline === 'road' ? 'road race' : 'criterium';
+  const intro = `This ${kind} is ${day.name.trim()} on ${writtenDate(day.date)} at ${day.venue.trim()}, ${zone} time.`;
+  const described = waves.map((wave) => {
+    const categories = wave.categories.map((category) => category.name.trim()).filter(Boolean);
+    const measure = day.discipline === 'road' ? `${wave.distance} metres` : `${wave.laps} laps`;
+    const who = categories.length ? joinedAnd(categories) : 'no category yet';
+    return `${wave.name.trim() || 'A wave'} starts at ${wave.start || 'a missing time'} for ${measure} with ${who}.`;
+  });
+  const named = waves.flatMap((wave) => wave.categories.filter((category) => category.name.trim()));
+  const filled = named.filter((category) => category.bibStart && category.bibEnd);
+  const ranges = filled.length
+    ? `Bib ranges: ${joinedAnd(filled.map((category) => `${category.name.trim()} ${category.bibStart} to ${category.bibEnd}`))}.`
+    : 'No bib ranges are set. You can assign bibs when you import riders.';
+  const missing = named.length - filled.length;
+  const gap = filled.length && missing ? ` ${missing === 1 ? 'One category has' : `${missing} categories have`} no range.` : '';
+  const backwards = filled.some((category) => Number(category.bibStart) > Number(category.bibEnd));
+  const order = backwards ? ' A range ends before it starts.' : '';
+  return `${intro} ${described.join(' ')} ${ranges}${gap}${order} Creating the event saves the race day and the waves. It does not add riders, and it does not store the bib ranges.`;
+}
+
+function SetupSteps({ current }: { current: number }) {
+  return (
+    <nav aria-label="Setup steps">
+      <ol className={styles.steps}>
+        {setupSteps.map((label, index) => (
+          <li key={label} aria-current={index + 1 === current ? 'step' : undefined}>{index + 1}. {label}</li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
 
 export default function NewEventPage() {
   const client = browserSupabase();
@@ -50,7 +161,14 @@ export default function NewEventPage() {
 
 function EventForm({ client, token }: { client: SupabaseClient; token: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>();
+  const [ready, setReady] = useState(false);
+  const [step, setStep] = useState<Step>(1);
+  const [name, setName] = useState('');
+  const [date, setDate] = useState('');
+  const [venue, setVenue] = useState('');
   const [discipline, setDiscipline] = useState('criterium');
+  const [timezone, setTimezone] = useState('America/Los_Angeles');
+  const [organization, setOrganization] = useState('');
   const [fields, setFields] = useState<Wave[]>([blankWave()]);
   const [message, setMessage] = useState('');
   const [reading, setReading] = useState(false);
@@ -58,8 +176,35 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState('');
   const writing = useRef(false);
+  const moved = useRef(false);
   const road = discipline === 'road';
   const locked = !!pending || reading;
+  const club = organizations?.length === 1 ? organizations[0].id : organization;
+
+  useEffect(() => {
+    const draft = readDraft(sessionStorage.getItem(draftKey) ?? '');
+    if (draft) {
+      setStep(draft.step);
+      setName(draft.name);
+      setDate(draft.date);
+      setVenue(draft.venue);
+      setDiscipline(draft.discipline);
+      setTimezone(draft.timezone);
+      setOrganization(draft.organization);
+      setFields(draft.waves);
+    }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready || saved) return;
+    const draft = { step, name, date, venue, discipline, timezone, organization, waves: fields };
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      setMessage('This browser could not keep the draft. Stay on this page until you create the event.');
+    }
+  }, [ready, saved, step, name, date, venue, discipline, timezone, organization, fields]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -73,8 +218,25 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     return () => request.abort();
   }, [client, token]);
 
+  useEffect(() => {
+    if (!moved.current) {
+      moved.current = true;
+      return;
+    }
+    const region = document.getElementById('setup-step');
+    const target = region?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea, h2');
+    target?.focus();
+  }, [step, saved]);
+
   function changeWave(index: number, patch: Partial<Wave>) {
     setFields((current) => current.map((wave, position) => position === index ? { ...wave, ...patch } : wave));
+  }
+
+  function changeCategory(index: number, place: number, patch: Partial<Category>) {
+    setFields((current) => current.map((wave, position) => position === index ? {
+      ...wave,
+      categories: wave.categories.map((category, spot) => spot === place ? { ...category, ...patch } : category),
+    } : wave));
   }
 
   async function loadFields(file: File) {
@@ -87,9 +249,9 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       }
       const loaded = rows.map(({ row, cells }) => {
         if (cells.length !== headings.length) throw new Error(`Row ${row} needs five columns.`);
-        const [name, start, laps, distance, listed] = cells.map((cell) => cell.trim());
-        const categories = listed.split('|').map((item) => item.trim()).filter(Boolean);
-        return { name, start: start.slice(0, 5), laps, distance, categories: categories.length ? categories : [''] };
+        const [waveName, start, laps, distance, listed] = cells.map((cell) => cell.trim());
+        const categories = listed.split('|').map((item) => item.trim()).filter(Boolean).map((item) => blankCategory(item));
+        return { name: waveName, start: start.slice(0, 5), laps, distance, categories: categories.length ? categories : [blankCategory()] };
       });
       if (loaded.every((wave) => wave.laps && !wave.distance)) setDiscipline('criterium');
       else if (loaded.every((wave) => wave.distance && !wave.laps)) setDiscipline('road');
@@ -101,21 +263,22 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     }
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
+  async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step !== 4) {
+      setStep((current) => (current < 4 ? (current + 1) as Step : current));
+      return;
+    }
     if (writing.current || reading) return;
-    if (!event.currentTarget.reportValidity()) return;
-    const data = new FormData(event.currentTarget);
-    const chosen = String(data.get('discipline'));
     const request = pending ?? {
-      target_organization: data.get('organization'), new_event_id: crypto.randomUUID(),
-      event_name: data.get('name'), event_day: data.get('date'), event_venue: data.get('venue'),
-      event_timezone: data.get('timezone'), event_discipline: chosen,
+      target_organization: club, new_event_id: crypto.randomUUID(),
+      event_name: name, event_day: date, event_venue: venue,
+      event_timezone: timezone, event_discipline: discipline,
       waves: fields.map(({ categories, laps, distance, start, ...field }) => ({
         ...field, start: start.slice(0, 5),
-        laps: chosen === 'criterium' ? (laps || null) : null,
-        distance: chosen === 'road' ? (distance || null) : null,
-        categories: categories.map((name) => name.trim()).filter(Boolean),
+        laps: discipline === 'criterium' ? (laps || null) : null,
+        distance: discipline === 'road' ? (distance || null) : null,
+        categories: categories.map((category) => category.name.trim()).filter(Boolean),
       })),
     };
     writing.current = true;
@@ -125,8 +288,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     try {
       const { data: id, error } = await client.rpc('create_organized_event', request)
         .setHeader('Authorization', `Bearer ${token}`).abortSignal(AbortSignal.timeout(15_000));
-      if (!error && typeof id === 'string') setSaved(id);
-      else if (error?.code && /^[0-9A-Z]{5}$/.test(error.code)) {
+      if (!error && typeof id === 'string') {
+        sessionStorage.removeItem(draftKey);
+        setSaved(id);
+      } else if (error?.code && /^[0-9A-Z]{5}$/.test(error.code)) {
         setPending(undefined);
         setMessage(error.code === '22023' || error.code === '42501'
           ? error.message : 'Error: each start wave needs a name, a start time, at least one category, and laps for a criterium or a distance for a road race.');
@@ -139,106 +304,158 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     }
   }
 
-  if (saved) return <p role="status">Event created. <Link href={`/admin/import?event=${saved}`}>Import riders</Link> · <Link href={`/admin/events/visibility?event=${saved}`}>Manage visibility</Link></p>;
   if (!organizations) return <p role="status">Loading organizations…</p>;
   if (!organizations.length) return <p role="status">{message || 'You aren’t assigned to create events for an organization.'}</p>;
+  if (saved) {
+    return (
+      <>
+        <SetupSteps current={5} />
+        <section id="setup-step" className={styles.plainSummary} aria-labelledby="riders-heading">
+          <h2 id="riders-heading" tabIndex={-1}>Add riders</h2>
+          <p role="status">Event created. <Link href={`/admin/import?event=${saved}`}>Import riders</Link> · <Link href={`/admin/events/visibility?event=${saved}`}>Manage visibility</Link></p>
+          <p>{reviewCopy({ name, date, venue, discipline, timezone }, fields).replace(/Creating the event[\s\S]*$/, 'Use the bib ranges above when you fill in the rider file.')}</p>
+        </section>
+      </>
+    );
+  }
 
   return (
-    <form className="stack" aria-labelledby="create-event-heading" onSubmit={save}>
+    <form className="stack" aria-labelledby="create-event-heading" onSubmit={create}>
       <p className={styles.lead}>
-        Name the race day, then add each start <HelpTerm entry={glossary.wave}>wave</HelpTerm>. <HelpTerm entry={glossary.category}>Categories</HelpTerm> that start together belong on the same wave.
+        Set up the race day one step at a time. This browser keeps the draft until you create the event.
       </p>
-      <fieldset className={`${styles.day} stack`} disabled={locked}>
-        <legend>Race day</legend>
-        {organizations.length === 1
-          ? <>
-            <p className={styles.club}>{organizations[0].name}</p>
-            <input type="hidden" name="organization" value={organizations[0].id} />
-          </>
-          : <>
-            <label htmlFor="organization">Club</label>
-            <select id="organization" name="organization" autoComplete="organization" required>
-              {organizations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </>}
-        <label htmlFor="event-name">Event name</label>
-        <input id="event-name" name="name" autoComplete="off" required />
-        <label htmlFor="event-date">Event date</label>
-        <input id="event-date" name="date" type="date" required />
-        <label htmlFor="event-venue">Venue</label>
-        <input id="event-venue" name="venue" autoComplete="off" required />
-        <label htmlFor="discipline">Discipline</label>
-        <select id="discipline" name="discipline" value={discipline} onChange={(event) => setDiscipline(event.target.value)}>
-          <option value="criterium">Criterium</option>
-          <option value="road">Road race</option>
-        </select>
-        <label htmlFor="event-timezone">Time zone</label>
-        <select id="event-timezone" name="timezone" defaultValue="America/Los_Angeles" required>
-          {timeZones.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </fieldset>
-      <fieldset className={`${styles.waves} stack`} disabled={locked}>
-        <legend>Start waves</legend>
-        <p id="wave-help" className={styles.hint}>
-          {road
-            ? 'Each wave needs a name, a start time, the distance in metres, and at least one category.'
-            : 'Each wave needs a name, a start time, the number of laps, and at least one category.'}
-        </p>
-        {fields.map((field, index) => (
-          <fieldset key={index} className={`${styles.wave} stack`} aria-describedby="wave-help">
-            <legend>Start wave {index + 1}</legend>
-            <label htmlFor={`name-${index}`}>Wave name</label>
-            <input id={`name-${index}`} required value={field.name} onChange={(event) => changeWave(index, { name: event.target.value })} />
-            <label htmlFor={`start-${index}`}>Start time</label>
-            <input id={`start-${index}`} type="time" step={60} required value={field.start}
-              onChange={(event) => changeWave(index, { start: event.target.value.slice(0, 5) })} />
-            {road
-              ? <>
-                <label htmlFor={`distance-${index}`}>Distance in metres</label>
-                <input id={`distance-${index}`} type="number" min={1} inputMode="numeric" required value={field.distance}
-                  onChange={(event) => changeWave(index, { distance: event.target.value })} />
-              </>
+      <SetupSteps current={step} />
+      <div id="setup-step">
+        {step === 1 && (
+          <fieldset className={`${styles.day} stack`} disabled={locked}>
+            <legend>Race day</legend>
+            {organizations.length === 1
+              ? <p className={styles.club}>{organizations[0].name}</p>
               : <>
-                <label htmlFor={`laps-${index}`}>Laps</label>
-                <input id={`laps-${index}`} type="number" min={1} inputMode="numeric" required value={field.laps}
-                  onChange={(event) => changeWave(index, { laps: event.target.value })} />
+                <label htmlFor="organization">Club</label>
+                <select id="organization" name="organization" autoComplete="organization" required value={organization} onChange={(event) => setOrganization(event.target.value)}>
+                  <option value="">Choose a club</option>
+                  {organizations.map(({ id, name: clubName }) => <option key={id} value={id}>{clubName}</option>)}
+                </select>
               </>}
-            {field.categories.map((category, place) => (
-              <div className="stack" key={place}>
-                <label htmlFor={`category-${index}-${place}`}>{place === 0 ? 'Category' : `Category ${place + 1}`}</label>
-                <input id={`category-${index}-${place}`} required={place === 0} value={category}
-                  onChange={(event) => changeWave(index, {
-                    categories: field.categories.map((name, spot) => spot === place ? event.target.value : name),
-                  })} />
-                {place > 0 && <button type="button" className="secondary"
-                  onClick={() => changeWave(index, { categories: field.categories.filter((_name, spot) => spot !== place) })}>
-                  Remove category {place + 1}
-                </button>}
-              </div>
-            ))}
-            <button type="button" className="secondary"
-              onClick={() => changeWave(index, { categories: [...field.categories, ''] })}>Add a category</button>
-            {fields.length > 1 && <button type="button" className="secondary"
-              onClick={() => setFields((current) => current.filter((_wave, position) => position !== index))}>
-              Remove start wave {index + 1}
-            </button>}
+            <label htmlFor="event-name">Event name</label>
+            <input id="event-name" name="name" autoComplete="off" required value={name} onChange={(event) => setName(event.target.value)} />
+            <label htmlFor="event-date">Event date</label>
+            <input id="event-date" name="date" type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
+            <label htmlFor="event-venue">Venue</label>
+            <input id="event-venue" name="venue" autoComplete="off" required value={venue} onChange={(event) => setVenue(event.target.value)} />
+            <label htmlFor="discipline">Discipline</label>
+            <select id="discipline" name="discipline" value={discipline} onChange={(event) => setDiscipline(event.target.value)}>
+              <option value="criterium">Criterium</option>
+              <option value="road">Road race</option>
+            </select>
+            <label htmlFor="event-timezone">Time zone</label>
+            <select id="event-timezone" name="timezone" required value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+              {timeZones.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
           </fieldset>
-        ))}
-        <button type="button" className="secondary" onClick={() => setFields((current) => [...current, blankWave()])}>Add a start wave</button>
-        <details className={styles.sheet}>
-          <summary className={styles.summary}><span>Load waves from a spreadsheet</span></summary>
-          <div className="stack">
-            <label htmlFor="field-csv">Spreadsheet file</label>
-            <input id="field-csv" type="file" accept=".csv,text/csv" aria-describedby="csv-format" onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file) void loadFields(file);
-            }} />
-            <p id="csv-format" className={styles.hint}>Headings, in order: {headings.join(', ')}. Separate categories with |. Loading a file replaces the waves below.</p>
-          </div>
-        </details>
-      </fieldset>
-      <button disabled={saving || reading}>{saving ? 'Creating…' : pending ? 'Retry event creation' : 'Create event'}</button>
+        )}
+        {step === 2 && (
+          <fieldset className={`${styles.waves} stack`} disabled={locked}>
+            <legend>Start waves</legend>
+            <p id="wave-help" className={styles.hint}>
+              Each start <HelpTerm entry={glossary.wave}>wave</HelpTerm> needs a name, a start time, {road ? 'the distance in metres' : 'the number of laps'}, and at least one <HelpTerm entry={glossary.category}>category</HelpTerm>.
+            </p>
+            <button type="button" className="secondary" onClick={() => setFields(road ? standardRoad() : standardCrit())}>
+              {road ? 'Use a standard road day' : 'Use a standard crit day'}
+            </button>
+            <p className={styles.hint}>This replaces the waves on this step. Change the times, distances, and categories after.</p>
+            {fields.map((field, index) => (
+              <fieldset key={index} className={`${styles.wave} stack`} aria-describedby="wave-help">
+                <legend>Start wave {index + 1}</legend>
+                <label htmlFor={`name-${index}`}>Wave name</label>
+                <input id={`name-${index}`} required value={field.name} onChange={(event) => changeWave(index, { name: event.target.value })} />
+                <label htmlFor={`start-${index}`}>Start time</label>
+                <input id={`start-${index}`} type="time" step={60} required value={field.start}
+                  onChange={(event) => changeWave(index, { start: event.target.value.slice(0, 5) })} />
+                {road
+                  ? <>
+                    <label htmlFor={`distance-${index}`}>Distance in metres</label>
+                    <input id={`distance-${index}`} type="number" min={1} inputMode="numeric" required value={field.distance}
+                      onChange={(event) => changeWave(index, { distance: event.target.value })} />
+                  </>
+                  : <>
+                    <label htmlFor={`laps-${index}`}>Laps</label>
+                    <input id={`laps-${index}`} type="number" min={1} inputMode="numeric" required value={field.laps}
+                      onChange={(event) => changeWave(index, { laps: event.target.value })} />
+                  </>}
+                {field.categories.map((category, place) => (
+                  <div className="stack" key={place}>
+                    <label htmlFor={`category-${index}-${place}`}>{place === 0 ? 'Category' : `Category ${place + 1}`}</label>
+                    <input id={`category-${index}-${place}`} required={place === 0} value={category.name}
+                      onChange={(event) => changeCategory(index, place, { name: event.target.value })} />
+                    {place > 0 && <button type="button" className="secondary"
+                      onClick={() => changeWave(index, { categories: field.categories.filter((_item, spot) => spot !== place) })}>
+                      Remove category {place + 1}
+                    </button>}
+                  </div>
+                ))}
+                <button type="button" className="secondary"
+                  onClick={() => changeWave(index, { categories: [...field.categories, blankCategory()] })}>Add a category</button>
+                {fields.length > 1 && <button type="button" className="secondary"
+                  onClick={() => setFields((current) => current.filter((_wave, position) => position !== index))}>
+                  Remove start wave {index + 1}
+                </button>}
+              </fieldset>
+            ))}
+            <button type="button" className="secondary" onClick={() => setFields((current) => [...current, blankWave()])}>Add a start wave</button>
+            <details className={styles.sheet}>
+              <summary className={styles.summary}><span>Load waves from a spreadsheet</span></summary>
+              <div className="stack">
+                <label htmlFor="field-csv">Spreadsheet file</label>
+                <input id="field-csv" type="file" accept=".csv,text/csv" aria-describedby="csv-format" onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) void loadFields(file);
+                }} />
+                <p id="csv-format" className={styles.hint}>Headings, in order: {headings.join(', ')}. Separate categories with |. Loading a file replaces the waves below.</p>
+              </div>
+            </details>
+          </fieldset>
+        )}
+        {step === 3 && (
+          <fieldset className={`${styles.waves} stack`} disabled={locked}>
+            <legend>Bib numbers</legend>
+            <p className={styles.hint}>Give each category a first and last bib. These numbers stay in this browser. The event does not store them.</p>
+            <button type="button" className="secondary" onClick={() => setFields((current) => numberCategories(current))}>Number the categories</button>
+            {fields.map((field, index) => (
+              <fieldset key={index} className={`${styles.wave} stack`}>
+                <legend>{field.name.trim() || `Start wave ${index + 1}`}</legend>
+                {field.categories.map((category, place) => {
+                  const label = category.name.trim() || `category ${place + 1}`;
+                  return (
+                    <div className="stack" key={place}>
+                      <label htmlFor={`bib-start-${index}-${place}`}>First bib for {label}</label>
+                      <input id={`bib-start-${index}-${place}`} inputMode="numeric" value={category.bibStart}
+                        onChange={(event) => changeCategory(index, place, { bibStart: event.target.value })} />
+                      <label htmlFor={`bib-end-${index}-${place}`}>Last bib for {label}</label>
+                      <input id={`bib-end-${index}-${place}`} inputMode="numeric" value={category.bibEnd}
+                        onChange={(event) => changeCategory(index, place, { bibEnd: event.target.value })} />
+                    </div>
+                  );
+                })}
+              </fieldset>
+            ))}
+          </fieldset>
+        )}
+        {step === 4 && (
+          <section className={styles.plainSummary} aria-labelledby="review-heading">
+            <h2 id="review-heading" tabIndex={-1}>Review</h2>
+            <p>{reviewCopy({ name, date, venue, discipline, timezone }, fields)}</p>
+          </section>
+        )}
+      </div>
+      <div className={styles.actions}>
+        {step > 1 && <button type="button" className="secondary" enterKeyHint="previous" disabled={locked} onClick={() => setStep((current) => (current > 1 ? (current - 1) as Step : current))}>Back</button>}
+        {step < 4
+          ? <button type="submit" enterKeyHint="next" disabled={locked}>Next</button>
+          : <button type="submit" enterKeyHint="done" disabled={saving || reading}>{saving ? 'Creating…' : pending ? 'Retry event creation' : 'Create event'}</button>}
+      </div>
       <p role="status">{reading ? 'Reading the spreadsheet…' : message}</p>
       <p><Link href="/admin/events/visibility">Manage event visibility</Link></p>
     </form>
