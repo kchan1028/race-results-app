@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { aborted } from '../../client/aborted';
 import { openTimingOutbox } from '../../client/outbox';
 import { browserSupabase } from '../../client/supabase';
 import styles from './end-wave-control.module.css';
@@ -21,12 +22,11 @@ const reasonText: Record<string, string> = {
 // The server remembers a wave that needed an official, so no phone can approve it later.
 async function finalizeWave(raceId: string, signal: AbortSignal): Promise<{ text: string; done: boolean }> {
   try {
-    const { data } = (await browserSupabase()?.auth.getSession()) ?? {};
+    const { data } = (await Promise.race([browserSupabase()?.auth.getSession(), aborted(signal)])) ?? {};
     if (!data?.session) return { text: '', done: false };
     const response = await fetch(`/api/waves/${raceId}/finalize`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${data.session.access_token}` },
-      // Already aborted when the timer reopened the wave during the session check, so nothing is sent.
       signal,
     });
     const result = await response.json();
@@ -90,7 +90,7 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
       clearTimeout(next);
       const current = new AbortController();
       request = current;
-      // A stalled request must not stop the later checks.
+      // A stalled session check or request must not stop the later checks.
       const timeout = setTimeout(() => current.abort(), 10_000);
       const outcome = await finalizeWave(raceId, current.signal);
       clearTimeout(timeout);

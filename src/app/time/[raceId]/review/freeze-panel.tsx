@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { aborted } from '../../../../client/aborted';
 import { browserSupabase } from '../../../../client/supabase';
 import type { computeCriteriumResults } from '../../../../shared/engine/criterium-results';
 import { ConfirmAction } from '../../../confirm-action';
@@ -58,13 +59,6 @@ function LapRulings({ rulings }: { rulings: LapRuling[] }) {
       </ul>
     </>
   );
-}
-
-// Reading the session can stall on a token refresh and can’t be cancelled, so the deadline races it.
-function aborted(signal: AbortSignal) {
-  return new Promise<never>((_resolve, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-  });
 }
 
 export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, notice, onReload, onDenied, onFrozen }: {

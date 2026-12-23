@@ -466,6 +466,24 @@ test('a wave the server can’t score on its own asks for an official and stops 
   expect(calls).toBe(asked);
 });
 
+// The session runs out, so the next approval check has to wait for a new one.
+async function expireSessionAndCheck(page: Page) {
+  await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('sb-127-auth-token')!);
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({ ...stored, expires_at: 1 }));
+    window.dispatchEvent(new Event('online'));
+  });
+}
+
+function answerRefresh(refresh: Route) {
+  return refresh.fulfill({
+    json: {
+      access_token: 'fixture-new-token', refresh_token: 'fixture-refresh-token', token_type: 'bearer',
+      expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: operatorId, aud: 'authenticated' },
+    },
+  });
+}
+
 test('reopening the wave stops an approval check that is still waiting on sign-in', async ({ page }) => {
   let calls = 0;
   await page.route('**/api/waves/fixture-wave/finalize', (route) => {
@@ -478,23 +496,34 @@ test('reopening the wave stops an approval check that is still waiting on sign-i
   await end.click({ delay: 1_050 });
   await expect(page.getByText('Couldn’t check the results yet.', { exact: false })).toBeVisible();
 
-  // The session runs out, so the next check has to wait for a new one.
   const asked = calls;
-  await page.evaluate(() => {
-    const stored = JSON.parse(localStorage.getItem('sb-127-auth-token')!);
-    localStorage.setItem('sb-127-auth-token', JSON.stringify({ ...stored, expires_at: 1 }));
-    window.dispatchEvent(new Event('online'));
-  });
+  await expireSessionAndCheck(page);
   await expect.poll(() => refresh !== undefined).toBe(true);
   await page.getByRole('button', { name: 'Reopen wave' }).click();
   await expect(end).toBeVisible();
-  await refresh!.fulfill({
-    json: {
-      access_token: 'fixture-new-token', refresh_token: 'fixture-refresh-token', token_type: 'bearer',
-      expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: operatorId, aud: 'authenticated' },
-    },
-  });
+  await answerRefresh(refresh!);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('sb-127-auth-token'))).toContain('fixture-new-token');
   await page.waitForTimeout(500);
   expect(calls).toBe(asked);
+});
+
+test('a stalled sign-in check does not stop the later approval checks', async ({ page }) => {
+  let answer = { status: 'waiting-for-reports' };
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => route.fulfill({ json: answer }));
+  let refresh: Route | undefined;
+  await page.route('**/auth/v1/token?*', (route) => { refresh = route; });
+  await page.clock.install();
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('Waiting for the other phones to end this wave and sync.')).toBeVisible();
+
+  await expireSessionAndCheck(page);
+  await expect.poll(() => refresh !== undefined).toBe(true);
+  await page.clock.runFor(10_000);
+  await expect(page.getByText('Couldn’t check the results yet.', { exact: false })).toBeVisible();
+
+  answer = { status: 'approved' };
+  await answerRefresh(refresh!);
+  await page.clock.runFor(15_000);
+  await expect(page.getByText('Results approved automatically.')).toBeVisible();
 });
