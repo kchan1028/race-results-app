@@ -155,10 +155,11 @@ function plainWaveSummary(wave: ReviewInput, view: {
     view.toFix > 0 ? 'the flagged crossings are fixed' : '',
     wave.discipline === 'criterium' && wave.lap_confirmation !== 'current' ? 'the lap exceptions are confirmed' : '',
   ].filter(Boolean);
-  const freeze = waiting.length === 0
-    ? 'When the results look right, review them and then freeze. A rider with no finish and no ruling is saved as DNF.'
+  const ready = waiting.length === 0;
+  const freeze = ready
+    ? 'When the results look right, review them and then freeze.'
     : `Freeze stays closed until ${joinedAnd(waiting)}.`;
-  return [riders, finish, fixes, gun, laps, freeze].filter(Boolean).join(' ');
+  return { text: [riders, finish, fixes, gun, laps, freeze].filter(Boolean).join(' '), ready };
 }
 
 function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: ReviewInput; onPlaced: () => void }) {
@@ -221,17 +222,21 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
   }
 
   const unknownCount = finish.filter((row) => row.bib === null).length;
+  const summary = plainWaveSummary(wave, {
+    toFix: toFix.length,
+    finishCount: finish.length,
+    unknownCount,
+    missingAnchor,
+  });
 
   return (
     <>
       <section className={styles.plainSummary} aria-labelledby={summaryId}>
         <h2 id={summaryId}>This wave</h2>
-        <p>{plainWaveSummary(wave, {
-          toFix: toFix.length,
-          finishCount: finish.length,
-          unknownCount,
-          missingAnchor,
-        })}</p>
+        <p>
+          {summary.text}
+          {summary.ready && <> A rider with no finish and no ruling is saved as <HelpTerm entry={glossary.dnf} />.</>}
+        </p>
       </section>
       <h2 id="wrap-up-heading">Wrap-up checks</h2>
       <ul className={styles.checks} role="list" aria-labelledby="wrap-up-heading">
