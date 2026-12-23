@@ -18,6 +18,7 @@ src/app/admin/events/new/**=tests/e2e/event-visibility.spec.ts
 src/app/admin/events/new/**=tests/e2e/promoter-event-setup.spec.ts
 src/app/admin/events/visibility/**=tests/e2e/event-visibility.spec.ts
 src/app/admin/import/**=tests/e2e/rider-import-screen.spec.ts
+src/app/api/waves/**/finalize/route.ts=tests/e2e/freeze-endpoint.spec.ts
 src/app/api/waves/**/freeze/route.ts=tests/e2e/freeze-endpoint.spec.ts
 src/app/api/waves/**/official-results/route.ts=tests/e2e/freeze-endpoint.spec.ts
 src/app/app-bar.tsx=tests/e2e/app-bar.spec.ts
