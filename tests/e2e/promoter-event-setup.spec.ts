@@ -132,6 +132,39 @@ test('a failed save retries the same event after a reload', async ({ page }) => 
   await expect(page.getByRole('status').getByText('Event created.')).toBeVisible();
 });
 
+test('a failed club list after a reload still asks you to retry', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  let failClubs = false;
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => {
+    if (failClubs) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'club list failed', code: 'PGRST000' }) });
+    return route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] });
+  });
+  await page.route('**/rpc/create_organized_event', (route) => route.abort('connectionreset'));
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Retry race');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  for (const [label, value] of [['Wave name', 'Early'], ['Start time', '09:00'], ['Laps', '12'], ['Category', 'Open']]) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+  }
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Create event', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Retry event creation' })).toBeVisible();
+  failClubs = true;
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Retry event creation' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Couldn’t confirm the save. Retry to check the same event.');
+  await expect(page.getByRole('status')).toContainText('Couldn’t load your organizations. Reload the page to try again.');
+  const stored = await page.evaluate(() => sessionStorage.getItem('race-results-event-draft') ?? '');
+  expect(stored).toContain('new_event_id');
+  expect(stored).not.toContain('fixture-access-token');
+});
+
 test('a name that is only spaces stays on that step', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
