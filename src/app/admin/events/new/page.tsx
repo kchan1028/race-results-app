@@ -223,6 +223,62 @@ function markSkip(form: HTMLFormElement, ask: string, focus: boolean) {
   if (focus) first?.focus();
 }
 
+// The stored start is milliseconds from 1970-01-01 UTC. An earlier instant cannot be saved.
+function localUtc(day: string, time: string, zone: string) {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  const timeMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time.slice(0, 5));
+  if (!dateMatch || !timeMatch || !timeZones.some(([value]) => value === zone)) return Number.NaN;
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const date = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  const probe = new Date(Date.UTC(year, month - 1, date));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== date) return Number.NaN;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+  } catch {
+    return Number.NaN;
+  }
+  const guess = Date.UTC(year, month - 1, date, hour, minute);
+  return guess - zoneOffset(guess - zoneOffset(guess, zone), zone);
+}
+
+function earlyWave(day: string, zone: string, waves: Wave[]) {
+  for (const field of waves) {
+    const name = field.name.trim();
+    if (!name) continue;
+    const start = field.start.slice(0, 5);
+    const utc = localUtc(day, start, zone);
+    if (Number.isFinite(utc) && utc < 0) return { name, start };
+  }
+}
+
+function earlyAsk(name: string) {
+  return `${name} starts before this page can store. Choose a later date or time.`;
+}
+
+function isEarlyAsk(message: string) {
+  return message.endsWith('Choose a later date or time.');
+}
+
+function markEarly(form: HTMLFormElement, ask: string, focus: boolean) {
+  const input = form.querySelector<HTMLInputElement>('#event-date');
+  if (!input) return;
+  if (!ask) {
+    if (isEarlyAsk(input.validationMessage)) input.setCustomValidity('');
+    if (!input.validationMessage && input.value) {
+      input.setAttribute('aria-invalid', 'false');
+      linkStatus(input, false);
+    }
+    return;
+  }
+  input.setCustomValidity(ask);
+  input.setAttribute('aria-invalid', 'true');
+  linkStatus(input, true);
+  if (focus) input.focus();
+}
+
 const integerMax = 2147483647;
 
 // Postgres stores laps and distance as integers. 12.0 and 56,000 are that integer. 12.5 is not.
@@ -551,6 +607,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       markMeasure(form, message, true);
       return;
     }
+    if (step === 1 && isEarlyAsk(message)) {
+      markEarly(form, message, true);
+      return;
+    }
     form.querySelectorAll<HTMLInputElement>('[data-name-label="Category name"]').forEach((input) => {
       if (isRepeatAsk(input.validationMessage)) input.setCustomValidity('');
       if (!input.validationMessage && input.value.trim()) {
@@ -560,6 +620,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     });
     markSkip(form, '', false);
     markMeasure(form, '', false);
+    markEarly(form, '', false);
   }, [message, step]);
 
   function changeWave(index: number, patch: Partial<Wave>) {
@@ -635,6 +696,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       markMeasure(form, message, false);
       return;
     }
+    if (form && isEarlyAsk(message)) {
+      markEarly(form, message, false);
+      return;
+    }
     const next = nextNameAsk(form);
     if (!next) {
       setMessage('');
@@ -673,6 +738,18 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     markMeasure(form, message, false);
   }
 
+  function syncEarly(form: HTMLFormElement | null) {
+    if (!isEarlyAsk(message) || !form) return;
+    const day = form.querySelector<HTMLInputElement>('#event-date')?.value ?? '';
+    const zone = form.querySelector<HTMLSelectElement>('#event-timezone')?.value ?? '';
+    if (!earlyWave(day, zone, fields)) {
+      markEarly(form, '', false);
+      setMessage('');
+      return;
+    }
+    markEarly(form, message, false);
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const problem = firstBlank(name, venue, fields);
@@ -705,6 +782,14 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         else setStep(2);
         return;
       }
+    }
+    const early = earlyWave(date, timezone, fields);
+    if (early) {
+      const ask = earlyAsk(early.name);
+      setMessage(ask);
+      if (step === 1) markEarly(event.currentTarget, ask, true);
+      else setStep(1);
+      return;
     }
     const counted = step >= 2 ? countedWaves(discipline, fields) : fields;
     if (counted.some((wave, index) => wave.laps !== fields[index].laps || wave.distance !== fields[index].distance)) {
@@ -792,7 +877,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
             <label htmlFor="event-name">Event name</label>
             <input id="event-name" name="name" autoComplete="off" required data-name-label="Event name" aria-invalid="false" value={name} onChange={(event) => { setName(event.target.value); syncName(event.currentTarget); }} onInvalid={(event) => reportName(event.currentTarget)} />
             <label htmlFor="event-date">Event date</label>
-            <input id="event-date" name="date" type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
+            <input id="event-date" name="date" type="date" required aria-invalid="false" value={date} onChange={(event) => { setDate(event.target.value); syncEarly(event.currentTarget.form); }} />
             <label htmlFor="event-venue">Venue</label>
             <input id="event-venue" name="venue" autoComplete="off" required data-name-label="Venue" aria-invalid="false" value={venue} onChange={(event) => { setVenue(event.target.value); syncName(event.currentTarget); }} onInvalid={(event) => reportName(event.currentTarget)} />
             <label htmlFor="discipline">Discipline</label>
@@ -801,7 +886,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
               <option value="road">Road race</option>
             </select>
             <label htmlFor="event-timezone">Time zone</label>
-            <select id="event-timezone" name="timezone" required value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+            <select id="event-timezone" name="timezone" required value={timezone} onChange={(event) => { setTimezone(event.target.value); syncEarly(event.currentTarget.form); }}>
               {timeZones.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </fieldset>

@@ -87,6 +87,7 @@ export const pages = {
       'A start written as 9:00 is shown as 09:00. A time that is not a 24-hour clock, such as 9:00 AM, stays out and the page names the row.',
       'A start the local clock skips stays on the wave step. Choose another time.',
       'A laps or distance written as 12.0 is shown as 12. A value that is not a whole number stays on the wave step.',
+      'A start before this page can store stays on the race day step. Choose a later date or time.',
       'Bib numbers stay in this browser until you create the event. The event does not keep them.',
       'If the save does not confirm, choose Retry. Reloading this page still checks the same event.',
       'If your clubs do not load after a failed save, choose Retry. That still checks the same event.',

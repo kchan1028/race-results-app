@@ -620,3 +620,135 @@ test('a spreadsheet distance of 56,000 shows as 56000', async ({ page }) => {
   expect(created).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+test('a start before this page can store stays on the race day step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Early race');
+  await page.getByLabel('Event date').fill('1969-12-31');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const wave = page.getByRole('group', { name: 'Start wave 1' });
+  await wave.getByLabel('Wave name').fill('Early');
+  await wave.getByLabel('Start time').fill('09:00');
+  await wave.getByLabel('Laps').fill('12');
+  await wave.getByLabel('Category').fill('Open');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const date = page.getByLabel('Event date');
+  await expect(page.getByRole('status')).toHaveText('Early starts before this page can store. Choose a later date or time.');
+  await expect(page.getByRole('group', { name: 'Race day' })).toBeVisible();
+  await expect(date).toBeFocused();
+  await expect(date).toHaveAttribute('aria-invalid', 'true');
+  expect(created).toBe(false);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Race day' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Early starts before this page can store. Choose a later date or time.');
+  expect(created).toBe(false);
+  await page.getByLabel('Event name').fill('Early race day');
+  await expect(page.getByRole('status')).toHaveText('Early starts before this page can store. Choose a later date or time.');
+  await date.fill('2030-04-07');
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(date).toHaveAttribute('aria-invalid', 'false');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  expect(created).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('the first instant this page can store leaves the wave step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Boundary race');
+  await page.getByLabel('Event date').fill('1969-12-31');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const wave = page.getByRole('group', { name: 'Start wave 1' });
+  await wave.getByLabel('Wave name').fill('Early');
+  await wave.getByLabel('Start time').fill('16:00');
+  await wave.getByLabel('Laps').fill('12');
+  await wave.getByLabel('Category').fill('Open');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByLabel('First bib for Open')).toBeVisible();
+  expect(created).toBe(false);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await wave.getByLabel('Start time').fill('15:59');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Early starts before this page can store. Choose a later date or time.');
+  await expect(page.getByRole('group', { name: 'Race day' })).toBeVisible();
+  await expect(page.getByLabel('Event date')).toBeFocused();
+  expect(created).toBe(false);
+  await page.getByLabel('Time zone').selectOption('Pacific/Honolulu');
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(page.getByLabel('Event date')).toHaveAttribute('aria-invalid', 'false');
+  expect(created).toBe(false);
+});
+
+test('a start on the first day of 1970 leaves the wave step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Epoch race');
+  await page.getByLabel('Event date').fill('1970-01-01');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const wave = page.getByRole('group', { name: 'Start wave 1' });
+  await wave.getByLabel('Wave name').fill('Early');
+  await wave.getByLabel('Start time').fill('09:00');
+  await wave.getByLabel('Laps').fill('12');
+  await wave.getByLabel('Category').fill('Open');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByLabel('First bib for Open')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('');
+  expect(created).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('a stored race day before this page can store returns to the first step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.addInitScript(() => sessionStorage.setItem('race-results-event-draft', JSON.stringify({
+    step: 4,
+    name: 'Early race',
+    date: '1969-12-31',
+    venue: 'Fixture park',
+    discipline: 'criterium',
+    timezone: 'America/Los_Angeles',
+    organization: 'club',
+    waves: [
+      { name: 'Early', start: '09:00', laps: '12', distance: '', categories: [{ name: 'Open', bibStart: '1', bibEnd: '100' }] },
+    ],
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create event', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Early starts before this page can store. Choose a later date or time.');
+  await expect(page.getByRole('group', { name: 'Race day' })).toBeVisible();
+  await expect(page.getByLabel('Event date')).toBeFocused();
+  expect(created).toBe(false);
+});
