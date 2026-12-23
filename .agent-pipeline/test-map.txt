@@ -162,6 +162,7 @@ supabase/migrations/20261210191000_public_event_reads.sql=tests/e2e/api-role-exp
 supabase/migrations/20261210200000_approve_wave_defaults.sql=tests/e2e/freeze-endpoint.spec.ts
 supabase/migrations/20261223180000_automatic_wave_approval.sql=tests/e2e/automatic-wave-approval.spec.ts
 supabase/migrations/20261223190000_official_approval_locks.sql=tests/e2e/official-approval-locks.spec.ts
+supabase/migrations/20261223200000_wave_needs_official.sql=tests/e2e/freeze-endpoint.spec.ts
 supabase/seed.sql=tests/e2e/synthetic-seed.spec.ts
 supabase/tests/api_role_exposure.sql=tests/e2e/api-role-exposure.spec.ts
 supabase/tests/approve_timing_device_handoff.sql=tests/e2e/device-wave-events.spec.ts
