@@ -1316,6 +1316,9 @@ test.describe('freeze endpoint', () => {
     const early = randomUUID();
     const unsupported = randomUUID();
     const startedByStarter = randomUUID();
+    const late = randomUUID();
+    const earlyUnreported = randomUUID();
+    const failedRequest = randomUUID();
     const problemWave = (
       id: string,
       spec: {
@@ -1373,6 +1376,9 @@ test.describe('freeze endpoint', () => {
       ${problemWave(mismatch, { gun: true, activeFrom: gunMs, finisherBib: 505, missingBib: 506, marks: [{ elapsed: 5_000, seq: 1 }], reported: 0 })}
       ${problemWave(early, { gun: true, activeFrom: gunMs - 60_000, finisherBib: 507, missingBib: 508, marks: [{ elapsed: -1_000, seq: 1 }], reported: 1 })}
       ${problemWave(startedByStarter, { gun: true, activeFrom: gunMs, finisherBib: 509, missingBib: 510, marks: [{ elapsed: 5_000, seq: 1 }], reported: 1 })}
+      ${problemWave(late, { gun: true, activeFrom: gunMs, finisherBib: 511, missingBib: 512, marks: [{ elapsed: 5_000, seq: 1 }], reported: null })}
+      ${problemWave(earlyUnreported, { gun: true, activeFrom: gunMs - 60_000, finisherBib: 513, missingBib: 514, marks: [{ elapsed: -1_000, seq: 1 }], reported: null })}
+      ${problemWave(failedRequest, { gun: true, activeFrom: gunMs, finisherBib: 515, missingBib: 516, marks: [{ elapsed: 5_000, seq: 1 }, { elapsed: 6_000, seq: 2 }], reported: 2 })}
       insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
       select '${unsupported}', event_id, 'No lap count', ${gunMs}, null, 1000 from public.races where id = '${rulingWaveId}';
       insert into public.event_staff_assignments (event_id, user_id, role)
@@ -1398,6 +1404,50 @@ test.describe('freeze endpoint', () => {
       ...kept,
       body: { status: 'needs-attention', reasons: ['invalid_results'] },
     });
+
+    // A request before any phone ends the wave reports the problem but doesn't hold the wave.
+    const notMatched = {
+      ...kept,
+      body: { status: 'needs-attention', reasons: ['invalid_results', 'device_reports'] },
+    };
+    expect(await finalize(earlyUnreported, 'timer')).toEqual(notMatched);
+    expect(psql(`select needs_official from public.races where id = '${earlyUnreported}'`)).toBe('f');
+
+    // Once one phone ends it, the problem holds the wave even while another phone is still timing.
+    psql(`
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+      select gen_random_uuid(), race_id, device_id, 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}'
+      from public.race_devices where race_id = '${earlyUnreported}';
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${earlyUnreported}', '${randomUUID()}', 'replacement', ${gunMs + 10_000});
+    `);
+    expect(await finalize(earlyUnreported, 'timer')).toEqual(notMatched);
+    expect(psql(`select needs_official from public.races where id = '${earlyUnreported}'`)).toBe('t');
+
+    // Once a wave needs an official, fixing it doesn't let a later phone approve it under them.
+    // That holds even for a wave whose phone's first request never reached the server.
+    psql(`
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, deleted, official_removal_reason
+      )
+      select crossing_id, 2, gen_random_uuid(), race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, true, 'Fixture duplicate'
+      from public.crossings where race_id in ('${close}', '${failedRequest}') and device_seq = 2;
+    `);
+    expect(await finalize(close, 'timer')).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+    expect(await finalize(failedRequest, 'timer')).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+    expect(psql(`select count(*) from public.result_snapshots where race_id in ('${close}', '${failedRequest}')`)).toBe('0');
+
+    // A phone still timing is only waited for, so its report lets the wave be approved.
+    expect(await finalize(late, 'timer')).toEqual({ ...kept, body: { status: 'waiting-for-reports' } });
+    psql(`
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+      select gen_random_uuid(), race_id, device_id, 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}'
+      from public.race_devices where race_id = '${late}';
+    `);
+    expect((await finalize(late, 'timer')).body).toEqual({ status: 'approved', snapshotSeq: 1 });
+
     expect(await finalize(unsupported, 'timer')).toEqual({ ...kept, body: { status: 'unsupported' } });
     expect(await finalize(randomUUID(), 'timer')).toEqual({
       status: 403,
