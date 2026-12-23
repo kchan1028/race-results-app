@@ -101,6 +101,10 @@ async function expectTokenPaint(page: Page) {
   await expect(todo.locator('span').last()).toHaveCSS('background-color', await tokenColor(page, '--color-attention-wash'));
   await expect(advisory.locator('span').last()).toHaveCSS('color', await tokenColor(page, '--color-muted'));
   await expect(advisory.locator('span').last()).toHaveCSS('background-color', await tokenColor(page, '--color-check-wash'));
+  const reload = page.getByRole('button', { name: 'Reload results' });
+  await expect(reload).toHaveCSS('background-color', await tokenColor(page, '--color-surface'));
+  await expect(reload).toHaveCSS('color', await tokenColor(page, '--color-text'));
+  await expect(reload).toHaveCSS('border-top-color', await tokenColor(page, '--color-text'));
 }
 
 async function expectNoLegacyFallback(page: Page) {
@@ -110,6 +114,7 @@ async function expectNoLegacyFallback(page: Page) {
     for (const name of [
       '--radius', '--color-border', '--color-accent', '--color-focus', '--color-rule',
       '--color-attention', '--color-attention-wash', '--color-muted', '--color-check-wash',
+      '--color-surface', '--color-text',
     ]) {
       document.documentElement.style.setProperty(name, `var(${name})`);
     }
@@ -126,6 +131,11 @@ async function expectNoLegacyFallback(page: Page) {
   await expect(todo.locator('span').last()).not.toHaveCSS('background-color', 'rgb(251, 239, 217)');
   await expect(advisory.locator('span').last()).not.toHaveCSS('color', 'rgb(70, 84, 79)');
   await expect(advisory.locator('span').last()).not.toHaveCSS('background-color', 'rgb(233, 236, 234)');
+  const reload = page.getByRole('button', { name: 'Reload results' });
+  await expect(reload).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(reload).not.toHaveCSS('background-color', 'rgb(22, 26, 33)');
+  await expect(reload).not.toHaveCSS('color', 'rgb(11, 11, 12)');
+  await expect(reload).not.toHaveCSS('color', 'rgb(241, 243, 246)');
 }
 
 test('the review page states this wave in plain English before a freeze', async ({ page }) => {

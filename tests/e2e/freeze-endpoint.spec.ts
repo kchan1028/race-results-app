@@ -72,6 +72,7 @@ type FreezeBody = {
     registeredDeviceCount: number;
     steps: { devices: string; riderResults: string };
   };
+  reviewState?: { gunTimeVersion: number; crossingVersions: number };
 };
 
 let containerId = '';
@@ -499,6 +500,8 @@ test.describe('freeze endpoint', () => {
       status: 'OK',
       place: 1,
     }]);
+    // One gun-time version and one crossing at version 1. The sum grows when either history grows.
+    expect(first.body.reviewState).toEqual({ gunTimeVersion: 1, crossingVersions: 1 });
 
     const staleReview = '0'.repeat(64);
     expect(staleReview).not.toBe(first.body.revision);
