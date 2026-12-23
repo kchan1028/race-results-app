@@ -100,7 +100,7 @@ Wireframe: ~/.gstack/projects/kc/kc-docs-fold-spec-sketch-20261130-184047.png (e
 - Who times in shadow mode at the Omnium: a club volunteer, or the owner, while OnTheDay's crew works the official result?
 - What one job would the club want the app to take over, and how much volunteer effort per race would the club decision-maker accept for it? (Asked at step 0; makes the Omnium result actionable.)
 
-> Basic promoter event and field setup moved to Phase 1 on December 9. The full wizard stays in Phase 1.5. See the [product brief](../../product.md#events-p0).
+> Basic promoter event and field setup moved to Phase 1 on December 9. The five-step event setup is Implemented. An editor for an existing event is still later. See the [product brief](../../product.md#scope-of-the-first-release).
 
 ## Success Criteria
 
