@@ -11,10 +11,13 @@ type Result = Pick<ReturnType<typeof computeCriteriumResults>[number], 'bib' | '
   groupElapsedMs?: number | null;
   uncertainGroupTime?: boolean;
 };
+/** How much gun time and crossing history a load saw. Neither history ever shrinks. */
+type ReviewState = { gunTimeVersion: number; crossingVersions: number };
 type Preview = {
   status: 'preview';
   results: Result[] | null;
   revision: string;
+  reviewState?: ReviewState;
   readiness: { freezeBlockers: string[]; liveDeviceEvidenceComplete?: boolean };
   lapRulings?: LapRuling[];
   snapshotSeq: number;
@@ -54,13 +57,13 @@ function LapRulings({ rulings }: { rulings: LapRuling[] }) {
   );
 }
 
-export function FreezePanel({ raceId, criterium, reviewVersion, reviewCurrent, notice, onReload, onDenied, onFrozen }: {
+export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, notice, onReload, onDenied, onFrozen }: {
   raceId: string;
   criterium: boolean;
   /** Changes whenever the review reloads, so the results load again with it. */
   reviewVersion: number;
-  /** Whether the gun time and corrections on screen come from that same reload. */
-  reviewCurrent: boolean;
+  /** What the gun time and corrections on screen were loaded from, or undefined while they are out of date. */
+  reviewState?: ReviewState;
   notice: string;
   onReload: (notice?: string) => void;
   onDenied: () => void;
@@ -73,14 +76,17 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewCurrent, n
   const [confirming, setConfirming] = useState(false);
   const blockers = preview?.readiness.freezeBlockers.filter((item) => item !== 'rider_results') ?? [];
   // Approving a criterium confirms its lap rulings, so it needs them on screen first.
-  // The gun time and corrections must be as fresh as the results, since approving locks the gun time.
-  const canFreeze = reviewCurrent && !!preview?.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
+  // The gun time and corrections must match the results, since approving locks the gun time.
+  const matchesReview = !!reviewState && !!preview?.reviewState
+    && reviewState.gunTimeVersion === preview.reviewState.gunTimeVersion
+    && reviewState.crossingVersions === preview.reviewState.crossingVersions;
+  const canFreeze = matchesReview && !!preview?.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
   const rows = snapshot?.results ?? preview?.results;
 
   // This panel stays mounted while the review reloads, so an approval in flight keeps its reply.
   // A reload that arrives during a request runs after it, unless that request approved the wave.
   const inFlight = useRef(false);
-  const reloadQueued = useRef(false);
+  const queuedNotice = useRef<string>(undefined);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -88,7 +94,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewCurrent, n
   }, []);
   useEffect(() => {
     setMessage(notice);
-    if (inFlight.current) reloadQueued.current = true;
+    if (inFlight.current) queuedNotice.current = notice;
     else void request(undefined, undefined, true);
   }, [reviewVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -166,12 +172,16 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewCurrent, n
     } finally {
       setBusy(false);
       inFlight.current = false;
-      const queued = reloadQueued.current;
-      reloadQueued.current = false;
-      if (queued && mounted.current) {
+      const queued = queuedNotice.current;
+      queuedNotice.current = undefined;
+      if (queued !== undefined && mounted.current) {
         // A correction saved during the approval may have missed the snapshot, so say so.
         if (approved) setMessage((current) => `${current} The wave changed while you approved it. Reload the results to check.`);
-        else void request(undefined, undefined, true);
+        else {
+          // The reload replaces a failed load’s error. An unconfirmed approval keeps its warning.
+          if (!reviewedInput) setMessage(queued);
+          void request(undefined, undefined, true);
+        }
       }
     }
   }
@@ -203,6 +213,9 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewCurrent, n
       {criterium && preview?.results && (preview.lapRulings
         ? <LapRulings rulings={preview.lapRulings} />
         : <p>Couldn’t load the lap rulings. Reload the results before approving.</p>)}
+      {!busy && reviewState && preview?.results && !matchesReview && (
+        <p>The wave changed while it loaded. Reload the results before approving.</p>
+      )}
       {canFreeze && preview?.readiness.liveDeviceEvidenceComplete === false && (
         <p>Device reports are incomplete. This doesn’t block approval.</p>
       )}

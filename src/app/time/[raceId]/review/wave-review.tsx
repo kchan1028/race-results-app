@@ -97,6 +97,10 @@ export function WaveReview({ raceId }: { raceId: string }) {
   }, [operator, raceId, refresh]);
 
   const wave = operator && loaded?.account === operator && loaded.race === raceId ? loaded.wave : undefined;
+  // The review lists every crossing version, so its length matches the server’s count.
+  const reviewState = wave && loaded?.version === refresh
+    ? { gunTimeVersion: wave.gun_time_context?.version ?? 0, crossingVersions: wave.crossings.length }
+    : undefined;
   const reviewKey = `${operator}:${raceId}`;
   const reloadReview = (reason = '') => {
     setNotice(reason);
@@ -133,7 +137,7 @@ export function WaveReview({ raceId }: { raceId: string }) {
             )}
             <ReviewDetails key={`${operator}:${raceId}`} raceId={raceId} wave={wave} onPlaced={refreshReview}>
               <FreezePanel key={`freeze:${reviewKey}`} raceId={raceId} criterium={wave.discipline === 'criterium'}
-                reviewVersion={refresh} reviewCurrent={loaded?.version === refresh} notice={notice} onReload={reloadReview} onDenied={clearReview}
+                reviewVersion={refresh} reviewState={reviewState} notice={notice} onReload={reloadReview} onDenied={clearReview}
                 onFrozen={() => setFrozenWave(reviewKey)} />
             </ReviewDetails>
             <EntryRulingsPanel key={`rulings:${reviewKey}`} raceId={raceId} reviewVersion={refresh}

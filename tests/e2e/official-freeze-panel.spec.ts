@@ -1,6 +1,9 @@
 // @covers src/app/time/**/review/**
 import { expect, test } from '@playwright/test';
 
+// What a preview reports for a wave with no saved gun time version and no crossings.
+const emptyReview = { gunTimeVersion: 0, crossingVersions: 0 };
+
 test('an official reviews the current input and replays the frozen synthetic finish @smoke', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
     access_token: 'fixture-access-token',
@@ -32,7 +35,7 @@ test('an official reviews the current input and replays the frozen synthetic fin
       return route.fulfill({ json: { status: 'replayed', snapshotSeq: 1, results } });
     }
     return route.fulfill({ json: {
-      status: 'preview', revision, results, lapRulings: [], snapshotSeq: snapshots,
+      status: 'preview', reviewState: emptyReview, revision, results, lapRulings: [], snapshotSeq: snapshots,
       readiness: { freezeBlockers: ['rider_results'] },
     } });
   });
@@ -82,7 +85,7 @@ test('freeze blockers are listed and the freeze button stays hidden until they c
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
     if (route.request().method() === 'POST') posts += 1;
     return route.fulfill({ json: {
-      status: 'preview', revision: 'b'.repeat(64), results: twoRiders, lapRulings: [], snapshotSeq: 0,
+      status: 'preview', reviewState: emptyReview, revision: 'b'.repeat(64), results: twoRiders, lapRulings: [], snapshotSeq: 0,
       readiness: { freezeBlockers: ['gun_time', 'crossings', 'rider_results', 'custom_check'] },
     } });
   });
@@ -112,7 +115,7 @@ test('a wave that changed after review reloads the results before it can be appr
     }
     if (posts > 0) await held;
     return route.fulfill({ json: {
-      status: 'preview', revision, results: twoRiders, lapRulings: [], snapshotSeq: 0,
+      status: 'preview', reviewState: emptyReview, revision, results: twoRiders, lapRulings: [], snapshotSeq: 0,
       readiness: { freezeBlockers: [] },
     } });
   });
@@ -143,7 +146,7 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
     if (route.request().method() === 'GET') {
       return route.fulfill({ json: {
-        status: 'preview', revision: 'd'.repeat(64), results: twoRiders, lapRulings: [], snapshotSeq: 0,
+        status: 'preview', reviewState: emptyReview, revision: 'd'.repeat(64), results: twoRiders, lapRulings: [], snapshotSeq: 0,
         readiness: { freezeBlockers: [] },
       } });
     }
@@ -151,7 +154,7 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
     if (reply === 'abort') return route.abort();
     if (reply === 'bare') return route.fulfill({ status: 409, json: { status: 'blocked' } });
     if (reply === 'blocked') return route.fulfill({ status: 409, json: {
-      status: 'blocked', revision: 'd'.repeat(64), results: twoRiders, lapRulings: [], snapshotSeq: 0, readiness: { freezeBlockers: [] },
+      status: 'blocked', reviewState: emptyReview, revision: 'd'.repeat(64), results: twoRiders, lapRulings: [], snapshotSeq: 0, readiness: { freezeBlockers: [] },
     } });
     return route.fulfill({ status: 500, json: { error: 'boom' } });
   });
@@ -160,14 +163,18 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
 
   await confirmFreeze(page);
   await expect(page.getByText('Finish the steps listed above before approving.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
   await confirmFreeze(page);
   await expect(page.getByText('Couldn’t load the results. Check the wave, then reload the results.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
   await confirmFreeze(page);
   await expect(page.getByText('Couldn’t confirm the request. Check the current results before trying again.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
 
   // A refusal that carries no results drops the old ones, so nothing can be approved until they reload.
   await confirmFreeze(page);
   await expect(page.getByText('Finish the steps listed above before approving.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Reload results' }).click();
@@ -186,7 +193,7 @@ test('a criterium lists the lap rulings a freeze confirms, and says when there a
     { ...ruling, bib: 103, kind: 'pulled', pull_lap: 4, pull_order: 2 },
   ];
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
-    status: 'preview', revision: 'e'.repeat(64), results: twoRiders, lapRulings, snapshotSeq: 0,
+    status: 'preview', reviewState: emptyReview, revision: 'e'.repeat(64), results: twoRiders, lapRulings, snapshotSeq: 0,
     readiness: { freezeBlockers: ['rider_results'] },
   } }));
 
@@ -204,7 +211,7 @@ test('a criterium lists the lap rulings a freeze confirms, and says when there a
 test('a criterium preview without its lap rulings can’t be frozen', async ({ page }) => {
   await signedInReview(page);
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
-    status: 'preview', revision: 'e'.repeat(64), results: twoRiders, snapshotSeq: 0,
+    status: 'preview', reviewState: emptyReview, revision: 'e'.repeat(64), results: twoRiders, snapshotSeq: 0,
     readiness: { freezeBlockers: ['rider_results'] },
   } }));
   await page.goto('/time/fixture-wave/review');
@@ -224,7 +231,7 @@ test('a freeze retries the same rulings after a lost reply, and shows changed ru
     if (route.request().method() === 'GET') {
       if (posts.length === 2) await held;
       return route.fulfill({ json: {
-        status: 'preview', ...current, results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: ['rider_results'] },
+        status: 'preview', reviewState: emptyReview, ...current, results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: ['rider_results'] },
       } });
     }
     const { reviewedInput } = route.request().postDataJSON();
@@ -267,7 +274,7 @@ test('a road wave freezes without listing or requiring lap rulings @smoke', asyn
       } });
     }
     return route.fulfill({ json: {
-      status: 'preview', revision, results: twoRiders, snapshotSeq: 0,
+      status: 'preview', reviewState: emptyReview, revision, results: twoRiders, snapshotSeq: 0,
       readiness: { freezeBlockers: [] },
       ...(includeRulings ? { lapRulings: [{
         bib: 101, kind: 'free_lap', laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: 'Fixture crash',
@@ -296,7 +303,7 @@ test('a correction reloads the results to approve without another tap @smoke', a
   await signedInReview(page, 'road');
   let results = twoRiders;
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
-    status: 'preview', revision: '3'.repeat(64), results, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+    status: 'preview', reviewState: emptyReview, revision: '3'.repeat(64), results, snapshotSeq: 0, readiness: { freezeBlockers: [] },
   } }));
   await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [{
     entry_id: 'entry-102', bib: 102, version: 0, kind: null, source: null,
@@ -325,7 +332,7 @@ test('losing access clears the results and the review, and Try again loads them 
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => denied
     ? route.fulfill({ status: 403, json: { status: 'forbidden' } })
     : route.fulfill({ json: {
-      status: 'preview', revision: '4'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+      status: 'preview', reviewState: emptyReview, revision: '4'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
     } }));
   await page.goto('/time/fixture-wave/review');
   const results = page.getByRole('list', { name: 'Results to approve' });
@@ -343,7 +350,7 @@ test('losing access clears the results and the review, and Try again loads them 
 test('a session that ended clears the results instead of leaving them ready to approve', async ({ page }) => {
   await signedInReview(page, 'road');
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
-    status: 'preview', revision: '5'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+    status: 'preview', reviewState: emptyReview, revision: '5'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
   } }));
   await page.goto('/time/fixture-wave/review');
   await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
@@ -361,7 +368,7 @@ test('results can’t be approved beside an out-of-date gun time and corrections
     ? route.fulfill({ status: 503, json: { message: 'unavailable' } })
     : route.fallback());
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
-    status: 'preview', revision: '6'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+    status: 'preview', reviewState: emptyReview, revision: '6'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
   } }));
   await page.goto('/time/fixture-wave/review');
   const approve = page.getByRole('button', { name: 'Approve results' });
@@ -376,4 +383,67 @@ test('results can’t be approved beside an out-of-date gun time and corrections
   await page.getByRole('button', { name: 'Reload results' }).click();
   await expect(approve).toBeVisible();
   await expect(page.getByText('Couldn’t refresh this wave.', { exact: false })).toHaveCount(0);
+});
+
+test('results can’t be approved when the gun time or a crossing changed between the two loads', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let reviewState = { gunTimeVersion: 1, crossingVersions: 0 };
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
+    status: 'preview', reviewState, revision: '7'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+  } }));
+  await page.goto('/time/fixture-wave/review');
+  const approve = page.getByRole('button', { name: 'Approve results' });
+  const mismatch = page.getByText('The wave changed while it loaded. Reload the results before approving.');
+  await expect(mismatch).toBeVisible();
+  await expect(approve).toHaveCount(0);
+
+  reviewState = { gunTimeVersion: 0, crossingVersions: 1 };
+  const reloaded = page.waitForResponse('**/api/waves/fixture-wave/freeze*');
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await reloaded;
+  await expect(mismatch).toBeVisible();
+  await expect(approve).toHaveCount(0);
+
+  reviewState = emptyReview;
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(approve).toBeVisible();
+  await expect(mismatch).toHaveCount(0);
+});
+
+test('a reload queued behind a failed load clears its error', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let failFirst = () => {};
+  const held = new Promise<void>((resolve) => { failFirst = resolve; });
+  let loads = 0;
+  await page.route('**/api/waves/fixture-wave/freeze*', async (route) => {
+    loads += 1;
+    if (loads === 1) {
+      await held;
+      return route.abort();
+    }
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: '8'.repeat(64), results: twoRiders, snapshotSeq: 0,
+      readiness: { freezeBlockers: [] },
+    } });
+  });
+  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [{
+    entry_id: 'entry-102', bib: 102, version: 0, kind: null, source: null,
+    laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: null,
+  }] }));
+  await page.route('**/rest/v1/rpc/record_entry_ruling', (route) => route.fulfill({ json: 1 }));
+  await page.goto('/time/fixture-wave/review');
+  await expect.poll(() => loads).toBe(1);
+  await page.getByText('Rider rulings', { exact: true }).click();
+  await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
+  const form = page.getByRole('form', { name: 'Ruling for bib 102' });
+  await form.getByLabel('Ruling', { exact: true }).selectOption('dns');
+  await form.getByLabel('Ruling source').selectOption('judge');
+  const reviewReloaded = page.waitForResponse('**/rest/v1/rpc/load_official_wave_review');
+  await form.getByRole('button', { name: 'Save ruling' }).click();
+  await reviewReloaded;
+  expect(loads).toBe(1);
+  failFirst();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  expect(loads).toBe(2);
+  await expect(page.getByText('Couldn’t confirm the request.', { exact: false })).toHaveCount(0);
 });
