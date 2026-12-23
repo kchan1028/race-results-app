@@ -102,13 +102,16 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
   const latest = useRef<AbortController>(undefined);
   const approving = useRef(false);
   const queuedNotice = useRef<string>(undefined);
+  const reloadAsked = useRef(false);
   useEffect(() => () => { latest.current = undefined; }, []);
   useEffect(() => {
     setMessage(notice);
     if (approving.current) queuedNotice.current = notice;
-    // An open snapshot may hold official results being entered, so only the official closes it.
-    else if (snapshot) setMessage('The wave changed after this snapshot opened. Reload the results to see the current ones.');
+    // An open snapshot may hold official results being entered. It closes only when the official asks
+    // for a reload and the new results arrive.
+    else if (snapshot && !reloadAsked.current) setMessage('The wave changed after this snapshot opened. Reload the results to see the current ones.');
     else void request(undefined, undefined, true);
+    reloadAsked.current = false;
   }, [reviewVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Without a session or an assignment, private results must leave the screen with the rest of the review.
@@ -263,7 +266,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
       )}
       <div className={styles.placement}>
         <button type="button" className="secondary" disabled={pending === 'approval'} onClick={() => {
-          setSnapshot(undefined);
+          reloadAsked.current = true;
           onReload();
         }}>
           Reload results

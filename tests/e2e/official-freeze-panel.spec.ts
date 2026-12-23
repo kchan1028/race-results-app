@@ -175,6 +175,10 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
   await confirmFreeze(page);
   await expect(page.getByText('Couldn’t confirm the approval. It may have been saved. Reload the results and check for a new snapshot before trying again.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
+  // Start clean, so the aborted request has to show the warning itself.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  await expect(page.getByText('Couldn’t confirm the approval.', { exact: false })).toHaveCount(0);
   await confirmFreeze(page);
   await expect(page.getByText('Couldn’t confirm the approval. It may have been saved. Reload the results and check for a new snapshot before trying again.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
@@ -768,11 +772,13 @@ test('an approval stuck refreshing the session times out without being sent', as
 test('a correction keeps an open snapshot and the official results being entered for it', async ({ page }) => {
   await signedInReview(page, 'road');
   let loads = 0;
+  let failLoads = false;
   await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
     if (new URL(route.request().url()).searchParams.has('snapshot')) {
       return route.fulfill({ json: { status: 'replayed', snapshotSeq: 1, results: twoRiders } });
     }
     loads += 1;
+    if (failLoads) return route.fulfill({ status: 503, json: { error: 'freeze-unavailable' } });
     return route.fulfill({ json: {
       status: 'preview', reviewState: emptyReview, revision: 'f5'.repeat(32), results: twoRiders, snapshotSeq: 1,
       readiness: { freezeBlockers: [] },
@@ -798,6 +804,12 @@ test('a correction keeps an open snapshot and the official results being entered
   await expect(draft).toHaveValue('101\tOK\t1');
   expect(loads).toBe(loaded);
 
+  // A reload that fails keeps them too.
+  failLoads = true;
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByText('Couldn’t load the results. Check the wave, then reload the results.')).toBeVisible();
+  await expect(draft).toHaveValue('101\tOK\t1');
+  failLoads = false;
   await page.getByRole('button', { name: 'Reload results' }).click();
   await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
   await expect(draft).toHaveCount(0);
