@@ -51,7 +51,8 @@ revoke all on function timing_private.hold_for_official(uuid, uuid) from public,
 grant execute on function timing_private.hold_for_official(uuid, uuid) to race_freeze_executor;
 
 -- An official who changes a wave after a phone ended it is working on it, even if that phone's own
--- request to approve it failed. Rulings and starts saved before the wave ends don't count.
+-- request to approve it failed. An organizer's rider import counts too: nobody has checked the wave
+-- with its new roster. Changes saved before the wave ends don't count.
 -- A phone's own report never marks the wave here, even if it doesn't match: until the server checks
 -- the wave, a timer can still reopen it and end it again.
 create function timing_private.hold_after_official_change()
@@ -61,15 +62,17 @@ security definer
 set search_path = ''
 as $$
 declare
-  changed_wave uuid;
+  changed_waves uuid[];
 begin
   if tg_table_name = 'entry_rulings' then
-    select race_id into changed_wave from public.entries where id = new.entry_id;
+    select array[race_id] into changed_waves from public.entries where id = new.entry_id;
+  elsif tg_table_name = 'entries' and tg_op = 'UPDATE' then
+    changed_waves := array[old.race_id, new.race_id];
   else
-    changed_wave := new.race_id;
+    changed_waves := array[new.race_id];
   end if;
   update public.races set needs_official = true
-  where id = changed_wave and not needs_official and timing_private.ended_by_phone(changed_wave);
+  where id = any (changed_waves) and not needs_official and timing_private.ended_by_phone(id);
   return null;
 end;
 $$;
@@ -85,6 +88,11 @@ create trigger hold_after_official_change after insert on public.race_starts
 for each row when (new.version > 1 or new.source = 'radio') execute function timing_private.hold_after_official_change();
 create trigger hold_after_official_change after insert on public.device_wave_events
 for each row when (new.source = 'paper') execute function timing_private.hold_after_official_change();
+create trigger hold_after_official_change after insert on public.entries
+for each row execute function timing_private.hold_after_official_change();
+create trigger hold_after_official_roster_change after update on public.entries
+for each row when ((old.race_id, old.category_id, old.rider_id, old.bib) is distinct from (new.race_id, new.category_id, new.rider_id, new.bib))
+execute function timing_private.hold_after_official_change();
 create trigger hold_after_official_change after update of approved_by on public.race_devices
 for each row when (old.approved_by is null and new.approved_by is not null)
 execute function timing_private.hold_after_official_change();

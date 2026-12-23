@@ -6,6 +6,7 @@ declare
   event_id uuid;
   wave uuid;
   other_wave uuid;
+  open_wave uuid;
   other_category uuid;
   other_rider uuid;
   other_entry uuid;
@@ -124,6 +125,23 @@ begin
   values (gen_random_uuid(), other_wave, phone, 'end', 0, 3000, 'paper', official);
   if not (select needs_official from public.races where id = other_wave) then
     raise exception 'A paper count after the wave ended must hold it for an official';
+  end if;
+  update public.races set needs_official = false where id = other_wave;
+  insert into public.riders (name) values ('Fixture Late Rider') returning id into other_rider;
+  insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+  values (event_id, other_wave, other_category, other_rider, 8) returning id into other_entry;
+  if not (select needs_official from public.races where id = other_wave) then
+    raise exception 'A rider added after the wave ended must hold it for an official';
+  end if;
+  -- Moving a rider holds the wave they left, and not the wave no phone has ended.
+  insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+  values (event_id, 'Fixture open wave', 1000, 3) returning id into open_wave;
+  insert into public.categories (race_id, name) values (open_wave, 'A') returning id into other_category;
+  update public.races set needs_official = false where id = other_wave;
+  update public.entries set race_id = open_wave, category_id = other_category where id = other_entry;
+  if (select array_agg(needs_official order by name) from public.races where id in (other_wave, open_wave))
+    is distinct from array[true, false] then
+    raise exception 'Moving a rider out of an ended wave must hold that wave only';
   end if;
   update public.races set needs_official = false where id = other_wave;
   insert into public.race_device_timers (race_id, device_id, event_id, timer_id)

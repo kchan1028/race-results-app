@@ -1245,7 +1245,7 @@ test.describe('freeze endpoint', () => {
     const clean = randomUUID();
     const unreported = randomUUID();
     const unreportedDevice = randomUUID();
-    const setup = (id: string, phone: string, reported: boolean) => `
+    const setup = (id: string, phone: string) => `
       insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
       select '${id}', event_id, 'Automatic wave', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
       insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
@@ -1256,18 +1256,18 @@ test.describe('freeze endpoint', () => {
         clock_offset_ms, source, state, device_id, operator_id, device_seq
       ) values ('${randomUUID()}', 1, '${randomUUID()}', '${id}', 61, ${gunMs + 5_000}, ${gunMs + 5_000},
         0, 'manual', 'accepted', '${phone}', '${timerId}', 1);
-      ${reported ? `insert into public.device_wave_events (
-        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
-      ) values ('${randomUUID()}', '${id}', '${phone}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}');` : ''}
     `;
     psql(`
-      ${setup(clean, device, true)}
-      ${setup(unreported, unreportedDevice, false)}
+      ${setup(clean, device)}
+      ${setup(unreported, unreportedDevice)}
       insert into public.categories (id, race_id, name) values ('${category}', '${clean}', 'A');
       with riders as (insert into public.riders (name) values ('Auto Finisher'), ('Auto Missing') returning id, name)
       insert into public.entries (event_id, race_id, category_id, rider_id, bib)
       select wave.event_id, wave.id, '${category}', riders.id, case riders.name when 'Auto Finisher' then 61 else 62 end
       from riders cross join public.races as wave where wave.id = '${clean}';
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values ('${randomUUID()}', '${clean}', '${device}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}');
     `);
     const finalize = (raceId: string, token: string) =>
       request.post(`${driverOrigin}/api/waves/${raceId}/finalize`, { headers: bearer(token) });
@@ -1348,9 +1348,6 @@ test.describe('freeze endpoint', () => {
           crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
           clock_offset_ms, source, state, device_id, operator_id, device_seq
         ) values ${marks};
-        ${spec.reported === null ? '' : `insert into public.device_wave_events (
-          client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
-        ) values ('${randomUUID()}', '${id}', '${phone}', 'end', ${spec.reported}, ${lastSeq}, ${gunMs + 9_000}, 'device', '${timerId}');`}
         insert into public.categories (id, race_id, name) values ('${randomUUID()}', '${id}', 'A');
         with riders as (
           insert into public.riders (name) values ('Problem finisher ${id}'), ('Problem missing ${id}') returning id, name
@@ -1362,6 +1359,9 @@ test.describe('freeze endpoint', () => {
         cross join public.races as wave
         join public.categories as category on category.race_id = wave.id
         where wave.id = '${id}';
+        ${spec.reported === null ? '' : `insert into public.device_wave_events (
+          client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+        ) values ('${randomUUID()}', '${id}', '${phone}', 'end', ${spec.reported}, ${lastSeq}, ${gunMs + 9_000}, 'device', '${timerId}');`}
       `;
     };
     psql(`
