@@ -102,6 +102,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
   const latest = useRef<AbortController>(undefined);
   const approving = useRef(false);
   const queuedNotice = useRef<string>(undefined);
+  // Stays set until the asked-for results arrive or fail, so a correction meanwhile restarts that load.
   const reloadAsked = useRef(false);
   useEffect(() => () => { latest.current = undefined; }, []);
   useEffect(() => {
@@ -111,7 +112,6 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
     // for a reload and the new results arrive.
     else if (snapshot && !reloadAsked.current) setMessage('The wave changed after this snapshot opened. Reload the results to see the current ones.');
     else void request(undefined, undefined, true);
-    reloadAsked.current = false;
   }, [reviewVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Without a session or an assignment, private results must leave the screen with the rest of the review.
@@ -203,6 +203,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
       clearTimeout(timer);
       if (!replaced()) {
         approving.current = false;
+        reloadAsked.current = false;
         setPending(undefined);
         const queued = queuedNotice.current;
         queuedNotice.current = undefined;

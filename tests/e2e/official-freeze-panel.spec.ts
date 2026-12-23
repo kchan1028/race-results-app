@@ -814,3 +814,45 @@ test('a correction keeps an open snapshot and the official results being entered
   await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
   await expect(draft).toHaveCount(0);
 });
+
+test('a ruling saved while an open snapshot reloads replaces that reload', async ({ page }) => {
+  await signedInReview(page, 'road');
+  let releaseStale = () => {};
+  const held = new Promise<void>((resolve) => { releaseStale = resolve; });
+  let loads = 0;
+  await page.route('**/api/waves/fixture-wave/freeze*', async (route) => {
+    if (new URL(route.request().url()).searchParams.has('snapshot')) {
+      return route.fulfill({ json: { status: 'replayed', snapshotSeq: 1, results: twoRiders } });
+    }
+    loads += 1;
+    const load = loads;
+    if (load === 2) await held;
+    return route.fulfill({ json: {
+      status: 'preview', reviewState: emptyReview, revision: String(load).repeat(64), snapshotSeq: 1,
+      results: load === 3 ? [twoRiders[0], { ...twoRiders[1], status: 'DNS' }] : twoRiders,
+      readiness: { freezeBlockers: [] },
+    } }).catch(() => {}); // The replaced request is already cancelled.
+  });
+  await page.route('**/rest/v1/rpc/list_wave_entry_rulings', (route) => route.fulfill({ json: [{
+    entry_id: 'entry-102', bib: 102, version: 0, kind: null, source: null,
+    laps_down: null, pull_lap: null, pull_order: null, free_lap_reason: null,
+  }] }));
+  await page.route('**/rest/v1/rpc/record_entry_ruling', (route) => route.fulfill({ json: 1 }));
+  await page.goto('/time/fixture-wave/review');
+  await page.getByRole('button', { name: 'Open snapshot 1' }).click();
+  await expect(page.getByRole('list', { name: 'Approved results' })).toBeVisible();
+  await page.getByText('Rider rulings', { exact: true }).click();
+  await page.getByLabel('Rider bib for ruling').selectOption('entry-102');
+  const form = page.getByRole('form', { name: 'Ruling for bib 102' });
+  await form.getByLabel('Ruling', { exact: true }).selectOption('dns');
+  await form.getByLabel('Ruling source').selectOption('judge');
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect.poll(() => loads).toBe(2);
+  await form.getByRole('button', { name: 'Save ruling' }).click();
+  const rows = page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem');
+  await expect(rows).toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNS · Bib 102']);
+  releaseStale();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeEnabled();
+  await expect(rows).toHaveText(['Place 1 · Bib 101 · 2.000 s', 'DNS · Bib 102']);
+  expect(loads).toBe(3);
+});
