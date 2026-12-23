@@ -43,6 +43,7 @@ test('an official reviews the current input and replays the frozen synthetic fin
   await page.goto('/time/fixture-wave/review');
   await expect(page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem')).toHaveCount(3);
   const headingOrder = await page.evaluate(() => [...document.querySelectorAll('h2')].map((heading) => heading.textContent));
+  expect(headingOrder).toContain('This wave');
   expect(headingOrder.indexOf('This wave')).toBeLessThan(headingOrder.indexOf('Results'));
   expect(headingOrder.indexOf('Results')).toBeLessThan(headingOrder.indexOf('Wrap-up checks'));
   await confirmFreeze(page);
@@ -165,8 +166,12 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
   await page.goto('/time/fixture-wave/review');
 
   await confirmFreeze(page);
-  await expect(page.getByText('Finish the steps listed above before approving.')).toBeVisible();
+  await expect(page.getByText('The wave isn’t ready to approve. Finish any steps listed above, then reload the results.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
+  // Even with no blockers listed, a refused approval can’t be repeated until the results reload.
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reload results' }).click();
   await confirmFreeze(page);
   await expect(page.getByText('Couldn’t load the results. Check the wave, then reload the results.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
@@ -176,7 +181,7 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
 
   // A refusal that carries no results drops the old ones, so nothing can be approved until they reload.
   await confirmFreeze(page);
-  await expect(page.getByText('Finish the steps listed above before approving.')).toBeVisible();
+  await expect(page.getByText('The wave isn’t ready to approve. Finish any steps listed above, then reload the results.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
@@ -511,7 +516,7 @@ test('a refusal shows the results and blockers it carried, not the ones just rev
   ]);
   await confirmFreeze(page);
   await expect.poll(() => posted).toBe(true);
-  await expect(page.getByText('Finish the steps listed above before approving.')).toBeVisible();
+  await expect(page.getByText('The wave isn’t ready to approve. Finish any steps listed above, then reload the results.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Freeze blockers' }).getByRole('listitem')).toHaveText('Record the actual gun time.');
   await expect(page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem')).toHaveText('Place 1 · Bib 101 · 9.000 s');
   await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);

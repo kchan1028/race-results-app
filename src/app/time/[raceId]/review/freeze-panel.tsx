@@ -14,7 +14,8 @@ type Result = Pick<ReturnType<typeof computeCriteriumResults>[number], 'bib' | '
 /** How much gun time and crossing history a load saw. Neither history ever shrinks. */
 type ReviewState = { gunTimeVersion: number; crossingVersions: number };
 type Preview = {
-  status: 'preview';
+  /** A refused approval shows the results it carried, but only a fresh preview can be approved. */
+  status: 'preview' | 'blocked';
   results: Result[] | null;
   revision: string;
   reviewState?: ReviewState;
@@ -80,7 +81,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
   const matchesReview = !!reviewState && !!preview?.reviewState
     && reviewState.gunTimeVersion === preview.reviewState.gunTimeVersion
     && reviewState.crossingVersions === preview.reviewState.crossingVersions;
-  const canFreeze = matchesReview && !!preview?.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
+  const canFreeze = matchesReview && preview?.status === 'preview' && !!preview.results && blockers.length === 0 && (!criterium || !!preview.lapRulings);
   const rows = snapshot?.results ?? preview?.results;
 
   // This panel stays mounted while the review reloads, so an approval in flight keeps its reply.
@@ -159,8 +160,8 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
       } else if (result.status === 'blocked') {
         // The refusal carries the current results and blockers; show those, not the older preview.
         setSnapshot(undefined);
-        setPreview(result.readiness ? { ...result, status: 'preview' } : undefined);
-        setMessage('Finish the steps listed above before approving.');
+        setPreview(result.readiness ? result : undefined);
+        setMessage('The wave isn’t ready to approve. Finish any steps listed above, then reload the results.');
       } else {
         if (!reviewedInput && !snapshotSeq) setPreview(undefined);
         setMessage('Couldn’t load the results. Check the wave, then reload the results.');

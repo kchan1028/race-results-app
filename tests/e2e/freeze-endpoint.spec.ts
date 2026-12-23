@@ -817,6 +817,10 @@ test.describe('freeze endpoint', () => {
       place: 1,
     }]);
 
+    // The review screen counts every saved crossing version, so the preview’s number must match the rows.
+    expect(live.body.reviewState).toEqual({ gunTimeVersion: 2, crossingVersions: 2 });
+    expect(psql(`select count(*) from public.crossings where race_id = '${pinnedWaveId}'`)).toBe('2');
+
     const replay = await freezeResponse(request, pinnedWaveId, { token: 'official', snapshot: '1' });
     expect(replay.status).toBe(200);
     expect(replay.cacheControl).toBe('private, no-store');
