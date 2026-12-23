@@ -89,6 +89,7 @@ export const pages = {
       'A laps or distance written as 12.0 is shown as 12. A value that is not a whole number stays on the wave step.',
       'A laps or distance of 0 stays on the wave step.',
       'A blank laps or distance stays on the wave step.',
+      'An unfinished laps or distance stays on the wave step.',
       'A blank start time stays on the wave step.',
       'An unfinished start time stays on the wave step.',
       'A blank event date stays on the race day step.',

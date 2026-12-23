@@ -1054,9 +1054,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       form.querySelectorAll<HTMLInputElement>('[data-name-label]').forEach((input) => markName(input));
       const nameField = [...form.querySelectorAll<HTMLInputElement>('[data-name-label]')].find((input) => input.validationMessage);
       const time = [...form.querySelectorAll<HTMLInputElement>('input[type="time"]')].find((input) => !input.validity.valid);
+      const measure = [...form.querySelectorAll<HTMLInputElement>('input[id^="laps-"], input[id^="distance-"]')].find((input) => !input.validity.valid);
       if (nameField) {
-        // The time field sits above the category, so an unfinished time would hide the name sentence.
-        if (time) {
+        // The time and the laps or distance sit above the category, so an unfinished value would hide the name sentence.
+        if (time || measure) {
           event.preventDefault();
           nameField.setAttribute('aria-invalid', 'true');
           linkStatus(nameField, true);
@@ -1065,11 +1066,20 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         }
         return;
       }
-      if (!time) return;
-      const waveName = time.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
+      if (time) {
+        const waveName = time.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
+        if (!waveName) return;
+        const ask = startAsk(waveName);
+        markStart(form, ask, true);
+        setMessage(ask);
+        return;
+      }
+      if (!measure) return;
+      const waveName = measure.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
       if (!waveName) return;
-      const ask = startAsk(waveName);
-      markStart(form, ask, true);
+      const unit = measure.id.startsWith('distance-') ? 'metres' : 'laps';
+      const ask = measureAsk(waveName, measure.value.trim(), unit);
+      markMeasure(form, ask, true);
       setMessage(ask);
     }}>
       <p className={styles.lead}>
