@@ -1056,7 +1056,8 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       const time = [...form.querySelectorAll<HTMLInputElement>('input[type="time"]')].find((input) => !input.validity.valid);
       const measure = [...form.querySelectorAll<HTMLInputElement>('input[id^="laps-"], input[id^="distance-"]')].find((input) => !input.validity.valid);
       const dateField = form.querySelector<HTMLInputElement>('#event-date');
-      const unfinishedDate = Boolean(dateField && !dateField.validity.valid);
+      // A complete early date is invalid only because of its own sentence. A half-typed date is badInput.
+      const unfinishedDate = Boolean(dateField?.validity.badInput);
       if (nameField) {
         // The time and the laps or distance sit above the category, and the date sits above the venue, so an unfinished value would hide the name sentence.
         if (time || measure || unfinishedDate) {
