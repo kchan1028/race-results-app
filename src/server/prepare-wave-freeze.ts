@@ -87,11 +87,12 @@ function scoreWithDefaults(inputs: Inputs, engineVersion: string, crossings: Inp
 }
 
 // Approves a wave automatically when its timers end it: only a clean wave (gun time recorded, every
-// phone's finish report matched, no crossings to fix) that was never approved. Otherwise the wave
-// waits for an official, and the reasons are returned.
+// phone's finish report matched, no crossings to fix) that was never approved. While the only thing
+// missing is another phone's report, the caller asks again. Any other problem marks the wave for an
+// official, so no later request can approve it halfway through their corrections.
 export async function approveWaveAutomatically(raceId: string, actorId: string) {
   return withFreezeTransaction(async (tx) => {
-    const read = await tx.query<{ inputs: Inputs | null }>(
+    const read = await tx.query<{ inputs: Inputs & { needsOfficial: boolean } | null }>(
       'select timing_private.automatic_freeze_view($1, $2) as inputs', [raceId, actorId],
     );
     const inputs = read.rows[0].inputs;
@@ -114,11 +115,20 @@ export async function approveWaveAutomatically(raceId: string, actorId: string) 
       officialResultsLoaded: false,
     });
     const reasons: string[] = [...readiness.freezeBlockers];
-    if (!readiness.liveDeviceEvidenceComplete) reasons.push('device_reports');
-    if (reasons.length > 0 || !inputs.gunTime) return { status: 'needs-attention', reasons } as const;
+    const scored = reasons.length === 0 && inputs.gunTime
+      ? scoreWithDefaults(inputs, engineVersion, crossings, inputs.gunTime.epochMs) : null;
+    if (reasons.length === 0 && !scored) reasons.push('invalid_results');
 
-    const scored = scoreWithDefaults(inputs, engineVersion, crossings, inputs.gunTime.epochMs);
-    if (!scored) return { status: 'needs-attention', reasons: ['invalid_results'] } as const;
+    // Look for every other problem before waiting, so an official's fix can't hide one that was there.
+    const unmatched = inputs.deviceEvidence.filter(({ status }) => status !== 'matched');
+    const stillTiming = unmatched.length > 0 && unmatched.every(({ status }) => status === 'missing' || status === 'resumed');
+    if (!inputs.needsOfficial && reasons.length === 0 && stillTiming) return { status: 'waiting-for-reports' } as const;
+    if (!readiness.liveDeviceEvidenceComplete) reasons.push('device_reports');
+    if (inputs.needsOfficial || reasons.length > 0 || !scored) {
+      await tx.query('select timing_private.hold_for_official($1, $2)', [raceId, actorId]);
+      return { status: 'needs-attention', reasons } as const;
+    }
+
     const saved = await tx.query<{ seq: number }>(
       'select timing_private.append_automatic_freeze($1, $2, $3, $4::jsonb, $5) as seq',
       [raceId, actorId, engineVersion, JSON.stringify(scored.defaults.changes), scored.defaults.confirmLaps],

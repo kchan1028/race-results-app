@@ -5,6 +5,11 @@ declare
   club uuid;
   event_id uuid;
   wave uuid;
+  other_wave uuid;
+  open_wave uuid;
+  other_category uuid;
+  other_rider uuid;
+  other_entry uuid;
   official uuid := gen_random_uuid();
   timer uuid := gen_random_uuid();
   starter uuid := gen_random_uuid();
@@ -20,7 +25,9 @@ begin
       'timing_private.append_automatic_freeze(uuid,uuid,text,jsonb,boolean)',
       'timing_private.write_snapshot(uuid,uuid,text,jsonb,text)',
       'timing_private.write_approval_defaults(uuid,uuid,jsonb,boolean)',
-      'timing_private.wave_freeze_inputs(uuid)'
+      'timing_private.wave_freeze_inputs(uuid)',
+      'timing_private.ended_by_phone(uuid)',
+      'timing_private.hold_for_official(uuid,uuid)'
     ]) as fn
     where has_function_privilege(role_name, fn, 'execute')
   ) or not has_function_privilege('race_freeze_executor', 'timing_private.append_automatic_freeze(uuid,uuid,text,jsonb,boolean)', 'execute')
@@ -43,6 +50,14 @@ begin
   insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
   select races.id, phone, races.event_id, timer from public.races where races.id = wave;
 
+  insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+  values (event_id, 'Fixture corrected wave', 1000, 3) returning id into other_wave;
+  insert into public.categories (race_id, name) values (other_wave, 'A') returning id into other_category;
+  insert into public.riders (name) values ('Fixture Rider') returning id into other_rider;
+  insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+  values (event_id, other_wave, other_category, other_rider, 7) returning id into other_entry;
+  insert into public.race_devices (race_id, device_id, role, active_from_ms) values (other_wave, phone, 'primary', 1000);
+
   -- The official path is unchanged: only an official reads the freeze inputs.
   if timing_private.read_freeze_inputs(wave, timer) is not null or timing_private.read_freeze_inputs(wave, official) is null then
     raise exception 'The official freeze inputs must stay official-only';
@@ -56,6 +71,88 @@ begin
     raise exception 'A starter approved a wave automatically';
   exception when insufficient_privilege then null;
   end;
+
+  -- A wave marked for an official can't be approved automatically, and a starter can't mark it.
+  begin
+    perform timing_private.hold_for_official(wave, starter);
+    raise exception 'A starter marked a wave for an official';
+  exception when insufficient_privilege then null;
+  end;
+  perform timing_private.hold_for_official(wave, timer);
+  if (select needs_official from public.races where id = wave) then
+    raise exception 'A timer held a wave for an official before any phone ended it';
+  end if;
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+  values (gen_random_uuid(), wave, phone, 'end', 0, 0, 2000, 'device', timer);
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, captured_at_ms, source, entered_by)
+  values (gen_random_uuid(), wave, phone, 'resume', 2100, 'device', timer);
+  perform timing_private.hold_for_official(wave, timer);
+  if (select needs_official from public.races where id = wave) then
+    raise exception 'A wave its phone reopened must not be held for an official';
+  end if;
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+  values (gen_random_uuid(), wave, phone, 'end', 0, 0, 2200, 'device', timer);
+  perform timing_private.hold_for_official(wave, timer);
+  begin
+    perform timing_private.append_automatic_freeze(wave, timer, 'road-finish-v1', '[]'::jsonb, false);
+    raise exception 'A wave waiting for an official was approved automatically';
+  exception when sqlstate 'P0015' then null;
+  end;
+  update public.races set needs_official = false where id = wave;
+
+  -- An official's change marks the wave only once a phone has ended it.
+  insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values (other_wave, 1, 1000, 'radio', official);
+  if (select needs_official from public.races where id = other_wave) then
+    raise exception 'A gun time saved before the wave ended must not hold it for an official';
+  end if;
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+  values (gen_random_uuid(), other_wave, phone, 'end', 0, 0, 2000, 'device', timer);
+  if (select needs_official from public.races where id = other_wave) then
+    raise exception 'A phone ending the wave must not hold it for an official';
+  end if;
+  insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values (other_wave, 2, 1100, 'radio', official);
+  if not (select needs_official from public.races where id = other_wave) then
+    raise exception 'An official''s change after the wave ended must hold it for them';
+  end if;
+  update public.races set needs_official = false where id = other_wave;
+  insert into public.entry_rulings (entry_id, version, client_id, kind, source, made_by, made_at_ms)
+  values (other_entry, 1, gen_random_uuid(), 'dns', 'judge', official, 3000);
+  if not (select needs_official from public.races where id = other_wave) then
+    raise exception 'A ruling after the wave ended must hold it for an official';
+  end if;
+  update public.races set needs_official = false where id = other_wave;
+  insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, captured_at_ms, source, entered_by)
+  values (gen_random_uuid(), other_wave, phone, 'end', 0, 3000, 'paper', official);
+  if not (select needs_official from public.races where id = other_wave) then
+    raise exception 'A paper count after the wave ended must hold it for an official';
+  end if;
+  update public.races set needs_official = false where id = other_wave;
+  insert into public.riders (name) values ('Fixture Late Rider') returning id into other_rider;
+  insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+  values (event_id, other_wave, other_category, other_rider, 8) returning id into other_entry;
+  if not (select needs_official from public.races where id = other_wave) then
+    raise exception 'A rider added after the wave ended must hold it for an official';
+  end if;
+  -- Moving a rider holds the wave they left, and not the wave no phone has ended.
+  insert into public.races (event_id, name, scheduled_start_ms, lap_count)
+  values (event_id, 'Fixture open wave', 1000, 3) returning id into open_wave;
+  insert into public.categories (race_id, name) values (open_wave, 'A') returning id into other_category;
+  update public.races set needs_official = false where id = other_wave;
+  update public.entries set race_id = open_wave, category_id = other_category where id = other_entry;
+  if (select array_agg(needs_official order by name) from public.races where id in (other_wave, open_wave))
+    is distinct from array[true, false] then
+    raise exception 'Moving a rider out of an ended wave must hold that wave only';
+  end if;
+  update public.races set needs_official = false where id = other_wave;
+  insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
+  select races.id, phone, races.event_id, timer from public.races where races.id = other_wave;
+  perform set_config('request.jwt.claims', json_build_object('sub', official)::text, true);
+  set local role authenticated;
+  perform public.approve_timing_device_handoff(other_wave, phone, gen_random_uuid());
+  reset role;
+  if not (select needs_official from public.races where id = other_wave) then
+    raise exception 'Replacing a phone after the wave ended must hold it for an official';
+  end if;
 
   snapshot_seq := timing_private.append_automatic_freeze(wave, timer, 'road-finish-v1', '[]'::jsonb, false);
   if snapshot_seq is distinct from 1

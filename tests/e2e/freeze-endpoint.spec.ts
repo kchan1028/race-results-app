@@ -9,6 +9,7 @@
 // @covers supabase/migrations/20261205101000_record_official_results.sql
 // @covers supabase/migrations/20261204136000_freeze_server_access.sql
 // @covers supabase/migrations/20261204137000_replay_frozen_wave.sql
+// @covers supabase/migrations/20261223200000_wave_needs_official.sql
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -1245,7 +1246,7 @@ test.describe('freeze endpoint', () => {
     const clean = randomUUID();
     const unreported = randomUUID();
     const unreportedDevice = randomUUID();
-    const setup = (id: string, phone: string, reported: boolean) => `
+    const setup = (id: string, phone: string) => `
       insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
       select '${id}', event_id, 'Automatic wave', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
       insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
@@ -1256,18 +1257,18 @@ test.describe('freeze endpoint', () => {
         clock_offset_ms, source, state, device_id, operator_id, device_seq
       ) values ('${randomUUID()}', 1, '${randomUUID()}', '${id}', 61, ${gunMs + 5_000}, ${gunMs + 5_000},
         0, 'manual', 'accepted', '${phone}', '${timerId}', 1);
-      ${reported ? `insert into public.device_wave_events (
-        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
-      ) values ('${randomUUID()}', '${id}', '${phone}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}');` : ''}
     `;
     psql(`
-      ${setup(clean, device, true)}
-      ${setup(unreported, unreportedDevice, false)}
+      ${setup(clean, device)}
+      ${setup(unreported, unreportedDevice)}
       insert into public.categories (id, race_id, name) values ('${category}', '${clean}', 'A');
       with riders as (insert into public.riders (name) values ('Auto Finisher'), ('Auto Missing') returning id, name)
       insert into public.entries (event_id, race_id, category_id, rider_id, bib)
       select wave.event_id, wave.id, '${category}', riders.id, case riders.name when 'Auto Finisher' then 61 else 62 end
       from riders cross join public.races as wave where wave.id = '${clean}';
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values ('${randomUUID()}', '${clean}', '${device}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}');
     `);
     const finalize = (raceId: string, token: string) =>
       request.post(`${driverOrigin}/api/waves/${raceId}/finalize`, { headers: bearer(token) });
@@ -1316,6 +1317,10 @@ test.describe('freeze endpoint', () => {
     const early = randomUUID();
     const unsupported = randomUUID();
     const startedByStarter = randomUUID();
+    const late = randomUUID();
+    const earlyUnreported = randomUUID();
+    const failedRequest = randomUUID();
+    const endedAgain = randomUUID();
     const problemWave = (
       id: string,
       spec: {
@@ -1344,9 +1349,6 @@ test.describe('freeze endpoint', () => {
           crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
           clock_offset_ms, source, state, device_id, operator_id, device_seq
         ) values ${marks};
-        ${spec.reported === null ? '' : `insert into public.device_wave_events (
-          client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
-        ) values ('${randomUUID()}', '${id}', '${phone}', 'end', ${spec.reported}, ${lastSeq}, ${gunMs + 9_000}, 'device', '${timerId}');`}
         insert into public.categories (id, race_id, name) values ('${randomUUID()}', '${id}', 'A');
         with riders as (
           insert into public.riders (name) values ('Problem finisher ${id}'), ('Problem missing ${id}') returning id, name
@@ -1358,6 +1360,9 @@ test.describe('freeze endpoint', () => {
         cross join public.races as wave
         join public.categories as category on category.race_id = wave.id
         where wave.id = '${id}';
+        ${spec.reported === null ? '' : `insert into public.device_wave_events (
+          client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+        ) values ('${randomUUID()}', '${id}', '${phone}', 'end', ${spec.reported}, ${lastSeq}, ${gunMs + 9_000}, 'device', '${timerId}');`}
       `;
     };
     psql(`
@@ -1373,6 +1378,10 @@ test.describe('freeze endpoint', () => {
       ${problemWave(mismatch, { gun: true, activeFrom: gunMs, finisherBib: 505, missingBib: 506, marks: [{ elapsed: 5_000, seq: 1 }], reported: 0 })}
       ${problemWave(early, { gun: true, activeFrom: gunMs - 60_000, finisherBib: 507, missingBib: 508, marks: [{ elapsed: -1_000, seq: 1 }], reported: 1 })}
       ${problemWave(startedByStarter, { gun: true, activeFrom: gunMs, finisherBib: 509, missingBib: 510, marks: [{ elapsed: 5_000, seq: 1 }], reported: 1 })}
+      ${problemWave(late, { gun: true, activeFrom: gunMs, finisherBib: 511, missingBib: 512, marks: [{ elapsed: 5_000, seq: 1 }], reported: null })}
+      ${problemWave(earlyUnreported, { gun: true, activeFrom: gunMs - 60_000, finisherBib: 513, missingBib: 514, marks: [{ elapsed: -1_000, seq: 1 }], reported: null })}
+      ${problemWave(failedRequest, { gun: true, activeFrom: gunMs, finisherBib: 515, missingBib: 516, marks: [{ elapsed: 5_000, seq: 1 }, { elapsed: 6_000, seq: 2 }], reported: 2 })}
+      ${problemWave(endedAgain, { gun: true, activeFrom: gunMs, finisherBib: 517, missingBib: 518, marks: [{ elapsed: 5_000, seq: 1 }], reported: 0 })}
       insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
       select '${unsupported}', event_id, 'No lap count', ${gunMs}, null, 1000 from public.races where id = '${rulingWaveId}';
       insert into public.event_staff_assignments (event_id, user_id, role)
@@ -1398,6 +1407,59 @@ test.describe('freeze endpoint', () => {
       ...kept,
       body: { status: 'needs-attention', reasons: ['invalid_results'] },
     });
+
+    // A request before any phone ends the wave reports the problem but doesn't hold the wave.
+    const notMatched = {
+      ...kept,
+      body: { status: 'needs-attention', reasons: ['invalid_results', 'device_reports'] },
+    };
+    expect(await finalize(earlyUnreported, 'timer')).toEqual(notMatched);
+    expect(psql(`select needs_official from public.races where id = '${earlyUnreported}'`)).toBe('f');
+
+    // Once one phone ends it, the problem holds the wave even while another phone is still timing.
+    psql(`
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+      select gen_random_uuid(), race_id, device_id, 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}'
+      from public.race_devices where race_id = '${earlyUnreported}';
+      update public.race_devices set active_to_ms = ${gunMs + 10_000} where race_id = '${earlyUnreported}';
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${earlyUnreported}', '${randomUUID()}', 'replacement', ${gunMs + 10_000});
+    `);
+    expect(await finalize(earlyUnreported, 'timer')).toEqual(notMatched);
+    expect(psql(`select needs_official from public.races where id = '${earlyUnreported}'`)).toBe('t');
+
+    // Once a wave needs an official, fixing it doesn't let a later phone approve it under them.
+    // That holds even for a wave whose phone's first request never reached the server.
+    psql(`
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, deleted, official_removal_reason
+      )
+      select crossing_id, 2, gen_random_uuid(), race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, true, 'Fixture duplicate'
+      from public.crossings where race_id in ('${close}', '${failedRequest}') and device_seq = 2;
+    `);
+    expect(await finalize(close, 'timer')).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+    expect(await finalize(failedRequest, 'timer')).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+    expect(psql(`select count(*) from public.result_snapshots where race_id in ('${close}', '${failedRequest}')`)).toBe('0');
+
+    // A phone still timing is only waited for, so its report lets the wave be approved.
+    expect(await finalize(late, 'timer')).toEqual({ ...kept, body: { status: 'waiting-for-reports' } });
+    psql(`
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+      select gen_random_uuid(), race_id, device_id, 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}'
+      from public.race_devices where race_id = '${late}';
+    `);
+    expect((await finalize(late, 'timer')).body).toEqual({ status: 'approved', snapshotSeq: 1 });
+
+    // Before the server has checked a wave, a timer can reopen it and end it again with a report that matches.
+    psql(`
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+      select gen_random_uuid(), race_id, device_id, 'end', 1, 1, ${gunMs + 10_000}, 'device', '${timerId}'
+      from public.race_devices where race_id = '${endedAgain}';
+    `);
+    expect((await finalize(endedAgain, 'timer')).body).toEqual({ status: 'approved', snapshotSeq: 1 });
+
     expect(await finalize(unsupported, 'timer')).toEqual({ ...kept, body: { status: 'unsupported' } });
     expect(await finalize(randomUUID(), 'timer')).toEqual({
       status: 403,
@@ -1421,6 +1483,259 @@ test.describe('freeze endpoint', () => {
       body: { status: 'approved', snapshotSeq: 1 },
     });
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${startedByStarter}'`)).toBe('1');
+  });
+
+  test('a roster change holds an ended wave, and a reopened phone does not @smoke', async ({ request }) => {
+    const added = randomUUID();
+    const changed = randomUUID();
+    const stillOpen = randomUUID();
+    const moved = randomUUID();
+    const destination = randomUUID();
+    const split = randomUUID();
+    const reopened = randomUUID();
+    const addedPhone = randomUUID();
+    const changedPhone = randomUUID();
+    const openPhone = randomUUID();
+    const movedPhone = randomUUID();
+    const firstPhone = randomUUID();
+    const resumedPhone = randomUUID();
+    const reopenedPhone = randomUUID();
+    const movedEntry = randomUUID();
+    const destinationCategory = randomUUID();
+    const lateRider = randomUUID();
+    const wave = (
+      id: string,
+      phone: string,
+      finisherBib: number,
+      missingBib: number,
+      extra?: { entryId: string; bib: number },
+    ) => {
+      const extraRider = randomUUID();
+      return `
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      select '${id}', event_id, 'Roster wave', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${id}', 1, ${gunMs}, 'starter_phone', '${timerId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${id}', '${phone}', 'primary', ${gunMs});
+      insert into public.categories (id, race_id, name) values ('${randomUUID()}', '${id}', 'A');
+      with riders as (
+        insert into public.riders (name) values ('Roster finisher ${id}'), ('Roster missing ${id}') returning id, name
+      )
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select wave.event_id, wave.id, category.id, riders.id,
+        case when riders.name like 'Roster finisher%' then ${finisherBib} else ${missingBib} end
+      from riders
+      cross join public.races as wave
+      join public.categories as category on category.race_id = wave.id
+      where wave.id = '${id}';
+      ${extra ? `insert into public.riders (id, name) values ('${extraRider}', 'Roster extra ${id}');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select '${extra.entryId}', wave.event_id, wave.id, category.id, '${extraRider}', ${extra.bib}
+      from public.races as wave
+      join public.categories as category on category.race_id = wave.id
+      where wave.id = '${id}';` : ''}
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq
+      ) values ('${randomUUID()}', 1, '${randomUUID()}', '${id}', ${finisherBib}, ${gunMs + 5_000}, ${gunMs + 5_000},
+        0, 'manual', 'accepted', '${phone}', '${timerId}', 1);
+    `;
+    };
+    const endReport = (id: string, phone: string, at: string) => `
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, received_at, source, entered_by
+      ) values ('${randomUUID()}', '${id}', '${phone}', 'end', 1, 1, ${gunMs + 9_000}, '${at}', 'device', '${timerId}');
+    `;
+    psql(`
+      ${wave(added, addedPhone, 701, 702)}
+      ${wave(changed, changedPhone, 704, 705)}
+      ${wave(stillOpen, openPhone, 707, 708)}
+      ${wave(moved, movedPhone, 710, 711, { entryId: movedEntry, bib: 712 })}
+      ${wave(split, firstPhone, 713, 714)}
+      ${wave(reopened, reopenedPhone, 715, 716)}
+      ${endReport(added, addedPhone, '2030-04-07 16:00:00+00')}
+      ${endReport(changed, changedPhone, '2030-04-07 16:00:00+00')}
+      ${endReport(moved, movedPhone, '2030-04-07 16:00:00+00')}
+      ${endReport(split, firstPhone, '2030-04-07 16:00:00+00')}
+      ${endReport(reopened, reopenedPhone, '2030-04-07 16:00:00+00')}
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      select '${destination}', event_id, 'Open destination', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
+      insert into public.categories (id, race_id, name) values ('${destinationCategory}', '${destination}', 'A');
+      update public.race_devices set active_to_ms = ${gunMs + 10_000} where race_id = '${split}' and device_id = '${firstPhone}';
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${split}', '${resumedPhone}', 'replacement', ${gunMs + 10_000});
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, captured_at_ms, received_at, source, entered_by
+      ) values (
+        '${randomUUID()}', '${split}', '${resumedPhone}', 'resume', ${gunMs + 11_000},
+        '2030-04-07 16:00:02+00', 'device', '${timerId}'
+      );
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, captured_at_ms, received_at, source, entered_by
+      ) values (
+        '${randomUUID()}', '${reopened}', '${reopenedPhone}', 'resume', ${gunMs + 11_000},
+        '2030-04-07 16:00:01+00', 'device', '${timerId}'
+      );
+    `);
+    const held = (id: string) => psql(`select needs_official from public.races where id = '${id}'`);
+    const finalize = async (raceId: string) => {
+      const response = await request.post(`${driverOrigin}/api/waves/${raceId}/finalize`, { headers: bearer('timer') });
+      return { status: response.status(), cacheControl: response.headers()['cache-control'], body: await response.json() };
+    };
+    const kept = { status: 200, cacheControl: 'private, no-store' };
+
+    // A phone's own end does not hold the wave. The mark waits for a roster change or the server.
+    expect([added, changed, moved, split, reopened].map(held).join(' ')).toBe('f f f f f');
+
+    // A rider added after a phone ended it, or a bib change, leaves the wave for an official.
+    psql(`
+      insert into public.riders (id, name) values ('${lateRider}', 'Late roster rider');
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select wave.event_id, wave.id, category.id, '${lateRider}', 703
+      from public.races as wave
+      join public.categories as category on category.race_id = wave.id
+      where wave.id = '${added}';
+      update public.entries set bib = 706 where race_id = '${changed}' and bib = 705;
+    `);
+    expect(held(added)).toBe('t');
+    expect(held(changed)).toBe('t');
+    expect(await finalize(added)).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${added}'`)).toBe('0');
+
+    // The same bib change before any phone has ended does not hold it, so the matching end can approve.
+    psql(`update public.entries set bib = 709 where race_id = '${stillOpen}' and bib = 708`);
+    expect(held(stillOpen)).toBe('f');
+    psql(endReport(stillOpen, openPhone, '2030-04-07 16:00:03+00'));
+    expect((await finalize(stillOpen)).body).toEqual({ status: 'approved', snapshotSeq: 1 });
+
+    // Moving a rider holds the ended wave they left, and not the wave no phone has ended.
+    psql(`
+      update public.entries set race_id = '${destination}', category_id = '${destinationCategory}'
+      where id = '${movedEntry}';
+    `);
+    expect(`${held(moved)} ${held(destination)}`).toBe('t f');
+    expect(await finalize(moved)).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${moved}'`)).toBe('0');
+
+    // One phone's latest report still ends the wave when another phone has reopened.
+    psql(`update public.entries set bib = 719 where race_id = '${split}' and bib = 714`);
+    expect(held(split)).toBe('t');
+
+    // While every phone's latest report has reopened the wave, a roster change does not hold it.
+    psql(`update public.entries set bib = 717 where race_id = '${reopened}' and bib = 716`);
+    expect(held(reopened)).toBe('f');
+    expect(await finalize(reopened)).toEqual({ ...kept, body: { status: 'waiting-for-reports' } });
+    psql(endReport(reopened, reopenedPhone, '2030-04-07 16:00:04+00'));
+    expect((await finalize(reopened)).body).toEqual({ status: 'approved', snapshotSeq: 1 });
+  });
+
+  test('an official change after a phone ends the wave holds it', async ({ request }) => {
+    const corrected = randomUUID();
+    const ruled = randomUUID();
+    const counted = randomUUID();
+    const replaced = randomUUID();
+    const correctedPhone = randomUUID();
+    const ruledPhone = randomUUID();
+    const countedPhone = randomUUID();
+    const replacedPhone = randomUUID();
+    const replacementPhone = randomUUID();
+    const pastGun = 1_700_000_000_000;
+    const wave = (id: string, phone: string, finisherBib: number, missingBib: number, gun: number, source: string) => `
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      select '${id}', event_id, 'Official change wave', ${gun}, 1 from public.races where id = '${rulingWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${id}', 1, ${gun}, '${source}', '${timerId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${id}', '${phone}', 'primary', ${gun});
+      insert into public.categories (id, race_id, name) values ('${randomUUID()}', '${id}', 'A');
+      with riders as (
+        insert into public.riders (name) values ('Change finisher ${id}'), ('Change missing ${id}') returning id, name
+      )
+      insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+      select wave.event_id, wave.id, category.id, riders.id,
+        case when riders.name like 'Change finisher%' then ${finisherBib} else ${missingBib} end
+      from riders
+      cross join public.races as wave
+      join public.categories as category on category.race_id = wave.id
+      where wave.id = '${id}';
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq
+      ) values ('${randomUUID()}', 1, '${randomUUID()}', '${id}', ${finisherBib}, ${gun + 5_000}, ${gun + 5_000},
+        0, 'manual', 'accepted', '${phone}', '${timerId}', 1);
+    `;
+    const endReport = (id: string, phone: string, at: string) => `
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, received_at, source, entered_by
+      ) values ('${randomUUID()}', '${id}', '${phone}', 'end', 1, 1, ${gunMs + 9_000}, '${at}', 'device', '${timerId}');
+    `;
+    psql(`
+      ${wave(corrected, correctedPhone, 721, 722, gunMs, 'radio')}
+      ${wave(ruled, ruledPhone, 723, 724, gunMs, 'starter_phone')}
+      ${wave(counted, countedPhone, 725, 726, gunMs, 'starter_phone')}
+      ${wave(replaced, replacedPhone, 727, 728, pastGun, 'starter_phone')}
+      ${endReport(ruled, ruledPhone, '2030-04-07 16:10:00+00')}
+      ${endReport(counted, countedPhone, '2030-04-07 16:10:00+00')}
+      ${endReport(replaced, replacedPhone, '2030-04-07 16:10:00+00')}
+    `);
+    const held = (id: string) => psql(`select needs_official from public.races where id = '${id}'`);
+    const finalize = async (raceId: string) => {
+      const response = await request.post(`${driverOrigin}/api/waves/${raceId}/finalize`, { headers: bearer('timer') });
+      return { status: response.status(), cacheControl: response.headers()['cache-control'], body: await response.json() };
+    };
+    const kept = { status: 200, cacheControl: 'private, no-store' };
+
+    // A radio gun saved before the wave ends does not hold it, and the phone's end does not either.
+    expect(held(corrected)).toBe('f');
+    psql(endReport(corrected, correctedPhone, '2030-04-07 16:10:01+00'));
+    expect(held(corrected)).toBe('f');
+    psql(`
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${corrected}', 2, ${gunMs}, 'radio', '${officialId}');
+    `);
+    expect(held(corrected)).toBe('t');
+    expect(await finalize(corrected)).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+
+    psql(`
+      insert into public.entry_rulings (entry_id, version, client_id, kind, source, made_by, made_at_ms)
+      select id, 1, '${randomUUID()}', 'dns', 'judge', '${officialId}', ${gunMs}
+      from public.entries where race_id = '${ruled}' and bib = 724;
+    `);
+    expect(held(ruled)).toBe('t');
+    expect(await finalize(ruled)).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+
+    psql(`
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, captured_at_ms, received_at, source, entered_by
+      ) values (
+        '${randomUUID()}', '${counted}', '${countedPhone}', 'end', 1, ${gunMs + 9_000},
+        '2030-04-07 16:10:02+00', 'paper', '${officialId}'
+      );
+    `);
+    expect(held(counted)).toBe('t');
+    expect(await finalize(counted)).toEqual({ ...kept, body: { status: 'needs-attention', reasons: [] } });
+
+    // Replacing the phone is the official's change, so the new phone cannot approve the wave underneath them.
+    expect(held(replaced)).toBe('f');
+    psql(`
+      begin;
+      insert into public.race_device_timers (race_id, device_id, event_id, timer_id)
+      select id, '${replacedPhone}', event_id, '${timerId}' from public.races where id = '${replaced}';
+      select set_config('request.jwt.claims', json_build_object('sub', '${officialId}'::text)::text, true);
+      set local role authenticated;
+      select public.approve_timing_device_handoff('${replaced}', '${replacedPhone}', '${replacementPhone}');
+      commit;
+    `);
+    expect(held(replaced)).toBe('t');
+    expect(await finalize(replaced)).toEqual({
+      ...kept,
+      body: { status: 'needs-attention', reasons: ['device_reports'] },
+    });
+    expect(psql(`
+      select count(*) from public.result_snapshots
+      where race_id in ('${corrected}', '${ruled}', '${counted}', '${replaced}');
+    `)).toBe('0');
   });
 
   test('an official approves a clean road wave once, without a lap confirmation', async ({ request }) => {
