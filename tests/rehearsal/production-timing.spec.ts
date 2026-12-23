@@ -36,7 +36,7 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: gunTimeMs }));
       await page.goto('/sign-in');
       await page.getByRole('link', { name: 'Start a wave' }).click();
-      await page.getByLabel('Wave').selectOption(wave);
+      await page.getByLabel('Wave', { exact: true }).selectOption(wave);
       await page.getByRole('button', { name: 'Record gun time' }).click();
       await expect(page.getByRole('status')).toHaveText('Gun time saved.');
     });
