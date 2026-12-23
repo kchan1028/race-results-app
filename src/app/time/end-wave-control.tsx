@@ -20,10 +20,15 @@ const reasonText: Record<string, string> = {
 // approved automatically; otherwise the reply says what an official needs to check on Wave review.
 // done: the wave is approved or is an official's to approve, so there is nothing to check again.
 // The server remembers a wave that needed an official, so no phone can approve it later.
-async function finalizeWave(raceId: string, signal: AbortSignal): Promise<{ text: string; done: boolean }> {
+async function finalizeWave(
+  raceId: string,
+  signal: AbortSignal,
+  stillEnded: () => Promise<boolean>,
+): Promise<{ text: string; done: boolean }> {
   try {
     const { data } = (await Promise.race([browserSupabase()?.auth.getSession(), aborted(signal)])) ?? {};
     if (!data?.session) return { text: '', done: false };
+    if (!(await Promise.race([stillEnded(), aborted(signal)]))) return { text: '', done: true };
     const response = await fetch(`/api/waves/${raceId}/finalize`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${data.session.access_token}` },
@@ -46,6 +51,18 @@ async function finalizeWave(raceId: string, signal: AbortSignal): Promise<{ text
     // Fall through and check again later: an official can still approve the wave meanwhile.
   }
   return { text: 'Couldn’t check the results yet. Trying again; an official can also approve them on Wave review.', done: false };
+}
+
+// This phone's saved end report, if the wave is still ended, and whether it is waiting to sync.
+async function readFinish(raceId: string, deviceId: string) {
+  const outbox = await openTimingOutbox();
+  try {
+    const finish = await outbox.deviceFinish(raceId, deviceId);
+    const pending = !!finish && (await outbox.pending()).some(({ clientId }) => clientId === finish.clientId);
+    return { finish, pending };
+  } finally {
+    outbox.close();
+  }
 }
 
 const recheckMs = 15_000;
@@ -84,6 +101,16 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
     let running = false;
     let next: ReturnType<typeof setTimeout> | undefined;
     let request: AbortController | undefined;
+    // Another tab on this phone may have reopened the wave, even while offline.
+    const stillEnded = async () => {
+      const saved = await readFinish(raceId, deviceId);
+      if (saved.finish?.clientId === finishId) return true;
+      if (!stopped) {
+        setFinish(saved.finish);
+        setReportPending(saved.pending);
+      }
+      return false;
+    };
     const check = async () => {
       if (stopped || done || running) return;
       running = true;
@@ -92,7 +119,7 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
       request = current;
       // A stalled session check or request must not stop the later checks.
       const timeout = setTimeout(() => current.abort(), 10_000);
-      const outcome = await finalizeWave(raceId, current.signal);
+      const outcome = await finalizeWave(raceId, current.signal, stillEnded);
       clearTimeout(timeout);
       running = false;
       if (stopped) return;
@@ -111,23 +138,17 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
       window.removeEventListener('online', again);
       window.removeEventListener('focus', again);
     };
-  }, [finishId, reportPending, busy, raceId]);
+  }, [finishId, reportPending, busy, raceId, deviceId]);
 
   useEffect(() => {
     let cancelled = false;
     async function refresh() {
       try {
-        const outbox = await openTimingOutbox();
-        try {
-          const saved = await outbox.deviceFinish(raceId, deviceId);
-          const pending = saved && (await outbox.pending()).some(({ clientId }) => clientId === saved.clientId);
-          if (!cancelled && !writing.current) {
-            setFinish(saved);
-            setReportPending(!!pending);
-            setReady(true);
-          }
-        } finally {
-          outbox.close();
+        const saved = await readFinish(raceId, deviceId);
+        if (!cancelled && !writing.current) {
+          setFinish(saved.finish);
+          setReportPending(saved.pending);
+          setReady(true);
         }
       } catch {
         if (!cancelled) setError('Couldn’t read the device finish. Reload to try again.');

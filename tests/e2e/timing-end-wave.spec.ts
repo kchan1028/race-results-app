@@ -527,3 +527,26 @@ test('a stalled sign-in check does not stop the later approval checks', async ({
   await page.clock.runFor(15_000);
   await expect(page.getByText('Results approved automatically.')).toBeVisible();
 });
+
+test('a wave reopened in another tab is not sent for approval', async ({ page, context }) => {
+  let calls = 0;
+  await context.route('**/api/waves/fixture-wave/finalize', (route) => {
+    calls += 1;
+    return route.fulfill({ json: { status: 'waiting-for-reports' } });
+  });
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('Waiting for the other phones to end this wave and sync.')).toBeVisible();
+
+  // The other tab reopens the wave, but its report can't sync.
+  const otherTab = await context.newPage();
+  await openAssignedWave(otherTab, { acknowledgeWrites: false, waitUntilReady: false });
+  await otherTab.getByRole('button', { name: 'Reopen wave' }).click();
+  await expect(otherTab.getByRole('button', { name: 'Hold to end wave' })).toBeVisible();
+
+  const asked = calls;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(end).toBeVisible();
+  await expect(page.getByText(/Wave ended/)).toHaveCount(0);
+  expect(calls).toBe(asked);
+});
