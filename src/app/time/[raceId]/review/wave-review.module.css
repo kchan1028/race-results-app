@@ -23,6 +23,12 @@
   color: var(--color-on-accent);
 }
 
+.placement button:global(.secondary) {
+  background: var(--color-surface);
+  border-color: var(--color-text);
+  color: var(--color-text);
+}
+
 .placement :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;

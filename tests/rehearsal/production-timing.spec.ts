@@ -145,13 +145,12 @@ test('the timing console and judge complete the synthetic freeze and comparison'
     });
 
     await test.step('Freeze, replay, then load the official rows', async () => {
-      await judgingPage.getByRole('button', { name: 'Review results' }).click();
       await expect(judgingPage.getByRole('list', { name: 'Lap rulings to confirm' })).toHaveText('Bib 101 · Free lap · Fixture verified incident');
-      await judgingPage.getByRole('button', { name: 'Confirm reviewed results and freeze' }).click();
-      await judgingPage.getByRole('dialog', { name: 'Freeze this wave?' }).getByRole('button', { name: 'Freeze this wave', exact: true }).click();
+      await judgingPage.getByRole('button', { name: 'Approve results' }).click();
+      await judgingPage.getByRole('dialog', { name: 'Approve these results?' }).getByRole('button', { name: 'Approve results', exact: true }).click();
       await expect(judgingPage.getByText('Gun time is locked after freeze.')).toBeVisible();
       await expect(judgingPage.getByText('Snapshot 1 saved.')).toBeVisible();
-      const first = judgingPage.getByRole('list', { name: 'Frozen results' }).getByRole('listitem');
+      const first = judgingPage.getByRole('list', { name: 'Approved results' }).getByRole('listitem');
       await expect(first).toHaveCount(12);
       await expect(first.nth(0)).toContainText('Place 1 · Bib 101');
       await expect(first.nth(1)).toHaveText('Place 2 · Bib 102 · No measured time');
