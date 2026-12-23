@@ -1319,6 +1319,7 @@ test.describe('freeze endpoint', () => {
     const late = randomUUID();
     const earlyUnreported = randomUUID();
     const failedRequest = randomUUID();
+    const endedAgain = randomUUID();
     const problemWave = (
       id: string,
       spec: {
@@ -1379,6 +1380,7 @@ test.describe('freeze endpoint', () => {
       ${problemWave(late, { gun: true, activeFrom: gunMs, finisherBib: 511, missingBib: 512, marks: [{ elapsed: 5_000, seq: 1 }], reported: null })}
       ${problemWave(earlyUnreported, { gun: true, activeFrom: gunMs - 60_000, finisherBib: 513, missingBib: 514, marks: [{ elapsed: -1_000, seq: 1 }], reported: null })}
       ${problemWave(failedRequest, { gun: true, activeFrom: gunMs, finisherBib: 515, missingBib: 516, marks: [{ elapsed: 5_000, seq: 1 }, { elapsed: 6_000, seq: 2 }], reported: 2 })}
+      ${problemWave(endedAgain, { gun: true, activeFrom: gunMs, finisherBib: 517, missingBib: 518, marks: [{ elapsed: 5_000, seq: 1 }], reported: 0 })}
       insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
       select '${unsupported}', event_id, 'No lap count', ${gunMs}, null, 1000 from public.races where id = '${rulingWaveId}';
       insert into public.event_staff_assignments (event_id, user_id, role)
@@ -1448,6 +1450,14 @@ test.describe('freeze endpoint', () => {
       from public.race_devices where race_id = '${late}';
     `);
     expect((await finalize(late, 'timer')).body).toEqual({ status: 'approved', snapshotSeq: 1 });
+
+    // Before the server has checked a wave, a timer can reopen it and end it again with a report that matches.
+    psql(`
+      insert into public.device_wave_events (client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by)
+      select gen_random_uuid(), race_id, device_id, 'end', 1, 1, ${gunMs + 10_000}, 'device', '${timerId}'
+      from public.race_devices where race_id = '${endedAgain}';
+    `);
+    expect((await finalize(endedAgain, 'timer')).body).toEqual({ status: 'approved', snapshotSeq: 1 });
 
     expect(await finalize(unsupported, 'timer')).toEqual({ ...kept, body: { status: 'unsupported' } });
     expect(await finalize(randomUUID(), 'timer')).toEqual({

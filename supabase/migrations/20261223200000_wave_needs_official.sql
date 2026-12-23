@@ -1,4 +1,4 @@
--- A wave that had a problem when a phone ended it waits for an official. The mark is on the wave, so
+-- A wave with a problem when the server checks it, after a phone ended it, waits for an official. The mark is on the wave, so
 -- another phone that ends later can't approve it halfway through the official's corrections.
 alter table public.races add column needs_official boolean not null default false;
 
@@ -33,6 +33,8 @@ grant execute on function timing_private.hold_for_official(uuid, uuid) to race_f
 
 -- An official who changes a wave after a phone ended it is working on it, even if that phone's own
 -- request to approve it failed. Rulings and starts saved before the wave ends don't count.
+-- A phone's own report never marks the wave here, even if it doesn't match: until the server checks
+-- the wave, a timer can still reopen it and end it again.
 create function timing_private.hold_after_official_change()
 returns trigger
 language plpgsql
