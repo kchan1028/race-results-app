@@ -14,6 +14,7 @@ const headings = ['Wave', 'Start', 'Laps', 'Distance metres', 'Categories'];
 const draftKey = 'race-results-event-draft';
 const retrySaveMessage = 'Couldn’t confirm the save. Retry to check the same event.';
 const clubLoadMessage = 'Couldn’t load your organizations. Reload the page to try again.';
+const draftStoreMessage = 'This browser could not keep the draft. Stay on this page until you create the event.';
 const timeZones = [
   ['America/Los_Angeles', 'Pacific'],
   ['America/Denver', 'Mountain'],
@@ -263,7 +264,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     try {
       sessionStorage.setItem(draftKey, JSON.stringify(draft));
     } catch {
-      setMessage('This browser could not keep the draft. Stay on this page until you create the event.');
+      setMessage(pending ? `${retrySaveMessage} ${draftStoreMessage}` : draftStoreMessage);
     }
   }, [ready, saved, step, name, date, venue, discipline, timezone, organization, fields, pending]);
 

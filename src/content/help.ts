@@ -85,6 +85,7 @@ export const pages = {
       'Bib numbers stay in this browser until you create the event. The event does not keep them.',
       'If the save does not confirm, choose Retry. Reloading this page still checks the same event.',
       'If your clubs do not load after a failed save, choose Retry. That still checks the same event.',
+      'If this browser cannot keep the draft after a failed save, choose Retry. Stay on this page until the event is created.',
     ],
     empty: 'You are not assigned to create events for a club. Ask a club admin to add you, then reload this page.',
     fields: {
