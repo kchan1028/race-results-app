@@ -4,6 +4,7 @@
 // @covers src/app/globals.css
 // @covers src/app/status-icon.tsx
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { openReviewFolds } from './wave-review-folds';
 
 test('an official checks wave evidence and places a rider without a time @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
@@ -39,6 +40,7 @@ test('an official checks wave evidence and places a rider without a time @smoke'
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   const order = page.getByRole('list', { name: 'Finish order' });
   await expect(order.getByRole('listitem')).toHaveText(['Bib 101', 'Bib 103']);
   await expect(page.getByText('0 of 1 device reports matched')).toBeVisible();
@@ -124,6 +126,7 @@ test('the review stays on its loading status until the wave arrives', async ({ p
   await page.goto(`/time/${waveId}/review`);
   await expect(page.getByRole('status')).toHaveText('Loading wave review…');
   release();
+  await openReviewFolds(page);
   await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText(['Bib 101']);
   await expect(page.getByText('Loading wave review…')).toHaveCount(0);
 });
@@ -161,6 +164,7 @@ test('a bib that is not in the wave is rejected before anything is saved', async
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await page.getByRole('button', { name: 'Save placement' }).click();
   await expect(page.getByLabel('Rider bib')).toBeFocused();
   expect(places).toBe(0);
@@ -198,6 +202,7 @@ test('a refused placement retries the same write, and a changed bib gets a new o
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await page.getByLabel('Rider bib').fill('102');
   await page.getByLabel('Place before').selectOption({ label: 'Bib 101' });
   await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
@@ -241,6 +246,7 @@ test('a judge ruling places the rider before the measured crossing and clears th
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await expect(page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem')).toHaveText([
     'Gun time: Recorded Done',
     '0 crossings to fix Done',
@@ -295,6 +301,7 @@ test('a road wave shows device evidence, fix counts and ignores crossings that d
   })));
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   const wrapUp = page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem');
   await expect(wrapUp).toHaveText([
     'Gun time: Missing To do',
@@ -350,7 +357,8 @@ test('wrap-up checks stay a named list and mark each fact Done or To do @smoke',
   })));
 
   await page.goto(`/time/${waveId}/review`);
-  const heading = page.getByRole('heading', { name: 'Wrap-up checks', level: 2 });
+  await openReviewFolds(page);
+  const heading = page.getByRole('heading', { name: 'Wrap-up checks', level: 3 });
   const checks = page.getByRole('list', { name: 'Wrap-up checks' });
   await expect(heading).toBeVisible();
   await expect(checks).toHaveAttribute('role', 'list');
@@ -414,6 +422,7 @@ test('a placement whose measured anchor is gone blocks the finish preview', asyn
   })));
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await expect(page.getByText('A placement refers to a crossing that no longer has a measured time.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Finish order' })).toHaveCount(0);
   await expect(page.getByLabel('Place before').getByRole('option')).toHaveText([
@@ -460,6 +469,7 @@ test('a placement sends the latest measured version and the preview uses that ti
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await expect(page.getByRole('list', { name: 'Finish order' }).getByRole('listitem')).toHaveText([
     'Bib 104',
     'Bib 101',
@@ -488,6 +498,7 @@ test('a wave with no accepted crossings cannot place a rider yet', async ({ page
   })));
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await expect(page.getByText('No accepted crossings yet.')).toBeVisible();
   await expect(page.getByText('Record a measured crossing before placing a rider.')).toBeVisible();
   await expect(page.getByText('0 crossings to fix')).toBeVisible();
@@ -520,6 +531,7 @@ test('placements before one crossing stay in entry order, and a repeat after suc
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   const order = page.getByRole('list', { name: 'Finish order' });
   await expect(order.getByRole('listitem')).toHaveText(['Bib 101']);
 
@@ -578,6 +590,7 @@ test('a placement of a timed rider replaces that chip line in the preview @smoke
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   const order = page.getByRole('list', { name: 'Finish order' });
   await expect(order.getByRole('listitem')).toHaveText(['Bib 101', 'Bib 103']);
   await expect(page.getByText('0 crossings to fix')).toBeVisible();
@@ -609,6 +622,7 @@ test('a placement is not saved until the crossing and the evidence are chosen', 
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await page.getByLabel('Rider bib').fill('102');
   await page.getByRole('button', { name: 'Save placement' }).click();
   await expect(page.getByLabel('Place before')).toBeFocused();
@@ -648,6 +662,7 @@ test('a later measured crossing stays the finish line after an earlier placement
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   const order = page.getByRole('list', { name: 'Finish order' });
   await expect(order.getByRole('listitem')).toHaveText(['Bib 102', 'Bib 101']);
   await page.getByLabel('Rider bib').fill('101');
@@ -681,6 +696,7 @@ test('a changed anchor or evidence source is a new placement write', async ({ pa
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await page.getByLabel('Rider bib').fill('102');
   await page.getByLabel('Place before').selectOption({ label: 'Bib 101' });
   await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Video' });
@@ -742,6 +758,7 @@ test('a slower reload cannot replace a newer finish order', async ({ page }) => 
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   const order = page.getByRole('list', { name: 'Finish order' });
   await expect(order.getByRole('listitem')).toHaveText(['Bib 101']);
   armHold = true;
@@ -838,6 +855,7 @@ test('a close pair counts as crossings to fix and the choices show time after th
   })));
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   const wrapUp = page.getByRole('list', { name: 'Wrap-up checks' }).getByRole('listitem');
   await expect(wrapUp).toHaveText([
     'Gun time: Recorded Done',
@@ -884,6 +902,7 @@ test('a placement lost to a dropped connection keeps the form and retries the sa
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await page.getByLabel('Rider bib').fill('102');
   await page.getByLabel('Place before').selectOption({ label: 'Bib 101' });
   await page.getByLabel('Evidence', { exact: true }).selectOption({ label: 'Judge’s ruling' });
@@ -1048,6 +1067,7 @@ test('an official records and clears a lap ruling with its source @smoke', async
     return writes.length === 1 ? route.abort('connectionreset') : route.fulfill({ json: entry.version });
   });
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await page.getByText('Rider rulings', { exact: true }).click();
   await page.getByLabel('Rider bib for ruling').selectOption(entryId);
   // Freezing the wave confirms the laps. The rulings panel no longer has its own confirmation.
@@ -1094,6 +1114,7 @@ test('a stale road ruling reloads the current version for review', async ({ page
   });
 
   await page.goto('/time/road-ruling-wave/review');
+  await openReviewFolds(page);
   await page.getByText('Rider rulings', { exact: true }).click();
   await page.getByLabel('Rider bib for ruling').selectOption(entry.entry_id);
   const form = page.getByRole('form', { name: 'Ruling for bib 101' });
@@ -1121,6 +1142,7 @@ test('an official records a paper count and live device evidence refreshes @smok
     return route.fulfill({ json: body.write_id });
   });
   await page.goto('/time/paper-wave/review');
+  await openReviewFolds(page);
   await page.getByText('Record a paper finish count', { exact: true }).click();
   await page.getByLabel('Timing phone').selectOption(device);
   await page.getByLabel('Recorded crossings').fill('0');
@@ -1150,6 +1172,7 @@ test('an assigned official removes a crossing from scoring with a reason @smoke'
     return route.fulfill({ json: payload.write_id });
   });
   await page.goto(`/time/${wave}/review`);
+  await openReviewFolds(page);
   await page.getByText('Remove a crossing', { exact: true }).click();
   await page.getByLabel('Crossing to remove').selectOption('unidentified');
   await page.getByLabel('Reason for removal').fill('Accidental capture');

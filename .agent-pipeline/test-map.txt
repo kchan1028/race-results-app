@@ -63,6 +63,7 @@ src/app/theme-toggle.tsx=tests/e2e/visual-system.spec.ts
 src/app/time/**/*.module.css=tests/e2e/appearance.spec.ts
 src/app/time/**/review/**=tests/e2e/official-freeze-panel.spec.ts
 src/app/time/**/review/**=tests/e2e/timing-official-review.spec.ts
+src/app/time/**/review/**=tests/e2e/wave-approval-layout.spec.ts
 src/app/time/**/review/bib-correction-form.tsx=tests/e2e/measured-bib-correction.spec.ts
 src/app/time/**/review/freeze-panel.tsx=tests/e2e/official-comparison-panel.spec.ts
 src/app/time/**/review/official-results-panel.tsx=tests/e2e/official-comparison-panel.spec.ts

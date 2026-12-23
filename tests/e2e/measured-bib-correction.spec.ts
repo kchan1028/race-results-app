@@ -2,6 +2,7 @@
 // @covers src/app/time/**/review/wave-review.module.css
 // @covers supabase/migrations/20261205125000_correct_measured_bib.sql
 import { expect, test } from '@playwright/test';
+import { openReviewFolds } from './wave-review-folds';
 
 test('an official assigns a measured crossing to the right bib without changing its time @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
@@ -30,6 +31,7 @@ test('an official assigns a measured crossing to the right bib without changing 
   });
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   await expect(page.getByText('1 crossing to fix')).toBeVisible();
   const summary = page.getByText('Correct a measured bib', { exact: true });
   // A drawn chevron replaces the browser's disclosure triangle and turns over when the section opens.
