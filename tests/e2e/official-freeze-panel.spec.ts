@@ -178,6 +178,7 @@ test('blocked, unknown and failed freeze responses show a message and freeze not
   await confirmFreeze(page);
   await expect(page.getByText('Couldn’t confirm the request. Check the current results before trying again.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reload results' })).toBeEnabled();
 
   // A refusal that carries no results drops the old ones, so nothing can be approved until they reload.
   await confirmFreeze(page);
