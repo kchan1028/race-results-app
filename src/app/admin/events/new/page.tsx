@@ -30,6 +30,34 @@ type Step = 1 | 2 | 3 | 4;
 
 const blankCategory = (name = ''): Category => ({ name, bibStart: '', bibEnd: '' });
 const blankWave = (): Wave => ({ name: '', start: '', laps: '', distance: '', categories: [blankCategory()] });
+
+function nameProblem(value: string, label: string) {
+  return value.trim() ? '' : `${label} is required. Spaces alone do not count.`;
+}
+
+function markName(input: HTMLInputElement) {
+  const label = input.dataset.nameLabel ?? 'Name';
+  const problem = input.required || input.value ? nameProblem(input.value, label) : '';
+  input.setCustomValidity(problem);
+  const invalid = problem !== '' && input.matches(':user-invalid');
+  input.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+  const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== 'setup-status');
+  if (invalid) ids.push('setup-status');
+  if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+  else input.removeAttribute('aria-describedby');
+  return problem;
+}
+
+function firstBlank(dayName: string, venue: string, waves: Wave[]) {
+  if (!dayName.trim()) return { message: nameProblem(dayName, 'Event name'), step: 1 as Step };
+  if (!venue.trim()) return { message: nameProblem(venue, 'Venue'), step: 1 as Step };
+  for (const field of waves) {
+    if (!field.name.trim()) return { message: nameProblem(field.name, 'Wave name'), step: 2 as Step };
+    if (!field.categories.some((category) => category.name.trim())) {
+      return { message: nameProblem('', 'Category name'), step: 2 as Step };
+    }
+  }
+}
 const standardCrit = (): Wave[] => [
   { name: 'Juniors', start: '08:00', laps: '15', distance: '', categories: [blankCategory('Junior')] },
   { name: 'Women', start: '09:00', laps: '25', distance: '', categories: [blankCategory('Women')] },
@@ -291,9 +319,22 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     }
   }
 
+  function syncName(input: HTMLInputElement) {
+    markName(input);
+    const still = [...input.form?.querySelectorAll<HTMLInputElement>('[data-name-label]') ?? []].some((field) => field.validationMessage);
+    if (!still) setMessage('');
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const problem = firstBlank(name, venue, fields);
+    if (problem && (step >= problem.step)) {
+      setMessage(problem.message);
+      if (problem.step !== step) setStep(problem.step);
+      return;
+    }
     if (step !== 4) {
+      setMessage('');
       setStep((current) => (current < 4 ? (current + 1) as Step : current));
       return;
     }
@@ -348,7 +389,11 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
   }
 
   return (
-    <form className="stack" aria-labelledby="create-event-heading" onSubmit={create}>
+    <form className="stack" aria-labelledby="create-event-heading" onSubmit={create} onClick={(event) => {
+      const button = event.target instanceof Element ? event.target.closest('button') : null;
+      if (!(button instanceof HTMLButtonElement) || button.type !== 'submit') return;
+      event.currentTarget.querySelectorAll<HTMLInputElement>('[data-name-label]').forEach((input) => markName(input));
+    }}>
       <p className={styles.lead}>
         Set up the race day one step at a time. This browser keeps the draft until you create the event.
       </p>
@@ -367,11 +412,17 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
                 </select>
               </>}
             <label htmlFor="event-name">Event name</label>
-            <input id="event-name" name="name" autoComplete="off" required value={name} onChange={(event) => setName(event.target.value)} />
+            <input id="event-name" name="name" autoComplete="off" required data-name-label="Event name" aria-invalid="false" value={name} onChange={(event) => { setName(event.target.value); syncName(event.currentTarget); }} onInvalid={(event) => {
+              const problem = markName(event.currentTarget);
+              if (problem) setMessage((current) => current || problem);
+            }} />
             <label htmlFor="event-date">Event date</label>
             <input id="event-date" name="date" type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
             <label htmlFor="event-venue">Venue</label>
-            <input id="event-venue" name="venue" autoComplete="off" required value={venue} onChange={(event) => setVenue(event.target.value)} />
+            <input id="event-venue" name="venue" autoComplete="off" required data-name-label="Venue" aria-invalid="false" value={venue} onChange={(event) => { setVenue(event.target.value); syncName(event.currentTarget); }} onInvalid={(event) => {
+              const problem = markName(event.currentTarget);
+              if (problem) setMessage((current) => current || problem);
+            }} />
             <label htmlFor="discipline">Discipline</label>
             <select id="discipline" name="discipline" value={discipline} onChange={(event) => setDiscipline(event.target.value)}>
               <option value="criterium">Criterium</option>
@@ -397,7 +448,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
               <fieldset key={index} className={`${styles.wave} stack`} aria-describedby="wave-help">
                 <legend>Start wave {index + 1}</legend>
                 <label htmlFor={`name-${index}`}>Wave name</label>
-                <input id={`name-${index}`} required value={field.name} onChange={(event) => changeWave(index, { name: event.target.value })} />
+                <input id={`name-${index}`} required data-name-label="Wave name" aria-invalid="false" value={field.name} onChange={(event) => { changeWave(index, { name: event.target.value }); syncName(event.currentTarget); }} onInvalid={(event) => {
+                  const problem = markName(event.currentTarget);
+                  if (problem) setMessage((current) => current || problem);
+                }} />
                 <label htmlFor={`start-${index}`}>Start time</label>
                 <input id={`start-${index}`} type="time" step={60} required value={field.start}
                   onChange={(event) => changeWave(index, { start: event.target.value.slice(0, 5) })} />
@@ -415,8 +469,11 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
                 {field.categories.map((category, place) => (
                   <div className="stack" key={place}>
                     <label htmlFor={`category-${index}-${place}`}>{place === 0 ? 'Category' : `Category ${place + 1}`}</label>
-                    <input id={`category-${index}-${place}`} required={place === 0} value={category.name}
-                      onChange={(event) => changeCategory(index, place, { name: event.target.value })} />
+                    <input id={`category-${index}-${place}`} required={place === 0} data-name-label="Category name" aria-invalid="false" value={category.name}
+                      onChange={(event) => { changeCategory(index, place, { name: event.target.value }); syncName(event.currentTarget); }} onInvalid={(event) => {
+                        const problem = markName(event.currentTarget);
+                        if (problem) setMessage((current) => current || problem);
+                      }} />
                     {place > 0 && <button type="button" className="secondary"
                       onClick={() => changeWave(index, { categories: field.categories.filter((_item, spot) => spot !== place) })}>
                       Remove category {place + 1}
@@ -484,7 +541,7 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
           ? <button type="submit" enterKeyHint="next" disabled={locked}>Next</button>
           : <button type="submit" enterKeyHint="done" disabled={saving || reading}>{saving ? 'Creating…' : pending ? 'Retry event creation' : 'Create event'}</button>}
       </div>
-      <p role="status">{reading ? 'Reading the spreadsheet…' : message}</p>
+      <p id="setup-status" role="status">{reading ? 'Reading the spreadsheet…' : message}</p>
       <p><Link href="/admin/events/visibility">Manage event visibility</Link></p>
     </form>
   );

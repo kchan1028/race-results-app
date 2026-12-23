@@ -114,7 +114,7 @@ The [event setup screen](../src/app/admin/events/new/page.tsx) walks five steps 
 4. Review, then Create event. Creating the event saves the race day and the waves. It does not publish the event and it does not add riders.
 5. Riders: after the save, use the links to import riders or manage visibility. Adding riders by hand on this page, and an editor at `/admin/events/[id]`, are still later.
 
-You can leave this page and come back in the same browser tab until you create the event. If a save does not confirm, this browser keeps that event id and asks you to retry.
+You can leave this page and come back in the same browser tab until you create the event. If a save does not confirm, this browser keeps that event id and asks you to retry. A name that is only spaces stays on that step, and the page says that name is required.
 
 ## Staff page help
 

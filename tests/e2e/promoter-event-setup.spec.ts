@@ -131,3 +131,35 @@ test('a failed save retries the same event after a reload', async ({ page }) => 
   await page.getByRole('button', { name: 'Retry event creation' }).click();
   await expect(page.getByRole('status').getByText('Event created.')).toBeVisible();
 });
+
+test('a name that is only spaces stays on that step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('   ');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Event name is required. Spaces alone do not count.');
+  await expect(page.getByLabel('Event name')).toHaveAttribute('aria-invalid', 'true');
+  await page.getByLabel('Event name').fill('Space race');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByLabel('Wave name').fill('Early');
+  await page.getByLabel('Start time').fill('09:00');
+  await page.getByLabel('Laps').fill('12');
+  await page.getByLabel('Category').fill('   ');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Category name is required. Spaces alone do not count.');
+  await expect(page.getByLabel('Category')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Category')).toHaveJSProperty('validationMessage', 'Category name is required. Spaces alone do not count.');
+  await page.getByLabel('Category').fill('Open');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByLabel('First bib for Open')).toBeVisible();
+  expect(created).toBe(false);
+});

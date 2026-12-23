@@ -87,6 +87,12 @@
   min-inline-size: 0;
 }
 
+.day input:user-invalid,
+.wave input:user-invalid {
+  border-color: var(--color-error);
+  background: var(--color-error-wash);
+}
+
 .sheet {
   border-block-start: 1px solid var(--color-rule);
   padding-block-start: var(--space-3);
