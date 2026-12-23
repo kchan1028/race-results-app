@@ -392,3 +392,76 @@ test('ending the wave sits below the capture area with an ink outline', async ({
   expect(look.radius).toBe(look.tokenRadius);
   expect(endBox.y - (captureBox.y + captureBox.height)).toBeGreaterThanOrEqual(look.apart - 1);
 });
+
+test('ending a clean wave approves its results automatically, once per end report @smoke', async ({ page }) => {
+  const calls: (string | undefined)[] = [];
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => {
+    calls.push(route.request().headers().authorization);
+    return route.fulfill({ status: 201, json: { status: 'approved', snapshotSeq: 1 } });
+  });
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('Device report synced.')).toBeVisible();
+  await expect(page.getByText('Results approved automatically.')).toBeVisible();
+  // Once approved, the phone stops asking.
+  const asked = calls.length;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(500);
+  expect(calls.length).toBe(asked);
+  expect(new Set(calls)).toEqual(new Set(['Bearer fixture-access-token']));
+});
+
+test('a wave with a problem says what an official needs to check, and the phone stops asking', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => {
+    calls += 1;
+    return route.fulfill({ json: { status: 'needs-attention', reasons: calls === 1 ? ['crossings', 'device_reports'] : [] } });
+  });
+  await page.clock.install();
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('An official needs to approve this wave on Wave review: some crossings need fixing; a phone’s end report is missing or doesn’t match its crossings.')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.clock.runFor(30_000);
+  expect(calls).toBe(1);
+  // After a reload the server still says so, with nothing left to fix.
+  await page.reload();
+  await expect(page.getByText('An official needs to approve this wave on Wave review.', { exact: true })).toBeVisible();
+});
+
+test('the first phone to end keeps checking, and shows the approval once the last phone reports', async ({ page }) => {
+  let answer: 'waiting' | 'failed' | 'approved' = 'failed';
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => {
+    if (answer === 'failed') return route.fulfill({ status: 503, json: { error: 'approval-unavailable' } });
+    if (answer === 'waiting') return route.fulfill({ json: { status: 'waiting-for-reports' } });
+    return route.fulfill({ json: { status: 'already-approved', snapshotSeq: 1 } });
+  });
+  await page.clock.install();
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  // The first request fails: the phone says it will try again.
+  await expect(page.getByText('Couldn’t check the results yet.', { exact: false })).toBeVisible();
+  // Reconnecting checks again: another phone still has to report.
+  answer = 'waiting';
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText('Waiting for the other phones to end this wave and sync.')).toBeVisible();
+  // The last phone reports and the server approves; the next check shows it.
+  answer = 'approved';
+  await page.clock.runFor(15_000);
+  await expect(page.getByText('This wave is already approved.', { exact: false })).toBeVisible();
+});
+
+test('a wave the server can’t score on its own asks for an official and stops checking', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/waves/fixture-wave/finalize', (route) => {
+    calls += 1;
+    return route.fulfill({ json: { status: 'unsupported' } });
+  });
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('An official needs to approve this wave on Wave review.')).toBeVisible();
+  const asked = calls;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForTimeout(500);
+  expect(calls).toBe(asked);
+});

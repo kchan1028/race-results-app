@@ -171,7 +171,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         setSnapshot(undefined);
         setPreview(result);
       } else if (result.status === 'replayed') {
-        onFrozen();
+        // An opened snapshot may be automatic, which leaves the gun time open; the review knows if it is locked.
         setUnconfirmedAfter((after) => after !== undefined && result.snapshotSeq > after ? undefined : after);
         setSnapshot(result);
         setPreview(undefined);

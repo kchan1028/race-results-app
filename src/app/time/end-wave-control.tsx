@@ -2,10 +2,53 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { openTimingOutbox } from '../../client/outbox';
+import { browserSupabase } from '../../client/supabase';
 import styles from './end-wave-control.module.css';
 
 type Scope = { raceId: string; deviceId: string; operatorId: string };
 type Finish = Awaited<ReturnType<Awaited<ReturnType<typeof openTimingOutbox>>['deviceFinish']>>;
+
+const reasonText: Record<string, string> = {
+  gun_time: 'no gun time is recorded',
+  crossings: 'some crossings need fixing',
+  device_reports: 'a phone’s end report is missing or doesn’t match its crossings',
+  invalid_results: 'the crossings, gun time or rider rulings can’t be scored as recorded',
+};
+
+// Asks the server to approve the wave now that this phone's end report has synced. A clean wave is
+// approved automatically; otherwise the reply says what an official needs to check on Wave review.
+// done: the wave is approved or is an official's to approve, so there is nothing to check again.
+// The server remembers a wave that needed an official, so no phone can approve it later.
+async function finalizeWave(raceId: string): Promise<{ text: string; done: boolean }> {
+  try {
+    const { data } = (await browserSupabase()?.auth.getSession()) ?? {};
+    if (!data?.session) return { text: '', done: false };
+    const response = await fetch(`/api/waves/${raceId}/finalize`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${data.session.access_token}` },
+      // A stalled request must not stop the later checks.
+      signal: AbortSignal.timeout(10_000),
+    });
+    const result = await response.json();
+    if (result.status === 'approved') return { text: 'Results approved automatically.', done: true };
+    if (result.status === 'already-approved') return { text: 'This wave is already approved. If you changed anything since, an official needs to approve it again.', done: true };
+    if (result.status === 'forbidden') return { text: '', done: true };
+    // A wave this server can't score on its own (for example a criterium with no lap count).
+    if (result.status === 'unsupported') return { text: 'An official needs to approve this wave on Wave review.', done: true };
+    if (result.status === 'waiting-for-reports') {
+      return { text: 'Waiting for the other phones to end this wave and sync.', done: false };
+    }
+    if (result.status === 'needs-attention' && Array.isArray(result.reasons)) {
+      const reasons = result.reasons.map((reason: string) => reasonText[reason] ?? reason).join('; ');
+      return { text: `An official needs to approve this wave on Wave review${reasons && `: ${reasons}`}.`, done: true };
+    }
+  } catch {
+    // Fall through and check again later: an official can still approve the wave meanwhile.
+  }
+  return { text: 'Couldn’t check the results yet. Trying again; an official can also approve them on Wave review.', done: false };
+}
+
+const recheckMs = 15_000;
 
 export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: {
   scope: Scope;
@@ -23,6 +66,44 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
   const [error, setError] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const writing = useRef(false);
+  const [approval, setApproval] = useState('');
+
+  // Once this phone's end report has synced, ask the server to approve the wave. While another phone
+  // still has to report, or after a failed request, check again every 15 s and when the
+  // phone reconnects or comes back into focus.
+  const finishId = finish?.clientId;
+  useEffect(() => {
+    if (!finishId) {
+      setApproval('');
+      return;
+    }
+    if (reportPending) return;
+    let stopped = false;
+    let done = false;
+    let running = false;
+    let next: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      if (stopped || done || running) return;
+      running = true;
+      clearTimeout(next);
+      const outcome = await finalizeWave(raceId);
+      running = false;
+      if (stopped) return;
+      done = outcome.done;
+      setApproval(outcome.text);
+      if (!done) next = setTimeout(() => void check(), recheckMs);
+    };
+    const again = () => void check();
+    void check();
+    window.addEventListener('online', again);
+    window.addEventListener('focus', again);
+    return () => {
+      stopped = true;
+      clearTimeout(next);
+      window.removeEventListener('online', again);
+      window.removeEventListener('focus', again);
+    };
+  }, [finishId, reportPending, raceId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +192,7 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
               <> {finish.crossingCount - finish.undoneCount} kept on this phone, {finish.undoneCount} undone.</>}
           </p>
           <p>{reportPending ? 'Device report waiting to sync.' : 'Device report synced.'}</p>
+          <p role="status">{approval}</p>
           <button type="button" disabled={busy} onClick={() => void record('resume')}>Reopen wave</button>
         </>
       ) : (
