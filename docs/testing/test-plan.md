@@ -17,6 +17,7 @@ Status: Implemented (adopted 2026-11-30). How changes to Race Results App are te
 | Whole app on a local Supabase stack (manual) | `scripts/local-stack-start.sh`, `scripts/local-staff.sh <email>`, then `npm run build && npm start -- -H 127.0.0.1` ([steps](../runbooks/local-setup.md#run-the-whole-app-locally)) |
 | Browser tests for one file | `npx playwright test tests/e2e/<file>.spec.ts` |
 | Full browser suite (predeployment) | `npx playwright test` |
+| Production timing rehearsal | `scripts/rehearse-timing.sh` (Docker) |
 | Relative links and heading anchors in tracked Markdown | `node scripts/check-doc-links.mjs` |
 | Link check unit tests (code fences, repeated headings, query strings) | `node --test tests/unit/check-doc-links.test.mjs` |
 
@@ -28,7 +29,7 @@ A pull request tests what it changes, not the whole application.
 - **Affected integrations.** When the change touches shared code (`src/shared/`), sign-in or roles, data storage, dependencies, or a flow in the [risk table](#2-risk-based-coverage), also run the tests for every flow that uses what changed.
 - **Relevant regressions.** Add tests for behavior the change could plausibly break.
 - **Explain the scope.** The pull request says which tests ran, why that set covers the change, and what was left out.
-- **Not for a pull request:** the full check runs locally only at the [predeployment gate](#4-predeployment-testing). CI runs the full suite on every code pull request. CI runs typechecking, fixture integrity checks, the disposable schema tests and Playwright in the app workflow. The documentation link check runs separately.
+- **Not for a pull request:** the full check runs locally only at the [predeployment gate](#4-predeployment-testing). CI runs the full suite on every code pull request. CI runs typechecking, fixture integrity checks, the disposable schema tests, Playwright and the [production timing rehearsal](../runbooks/local-setup.md#production-timing-rehearsal) in the app workflow. The documentation link check runs separately.
 - **Documentation-only changes** run no application tests; run `node scripts/check-doc-links.mjs`. CI's Documentation links job runs it on every change and is a required check.
 
 ### Phase completion and requested full runs

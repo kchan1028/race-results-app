@@ -8,6 +8,7 @@ playwright.timing-rehearsal.config.ts=tests/e2e/production-timing-rehearsal.spec
 public/timing-offline.js=tests/rehearsal/timing-offline-reload.spec.ts
 scripts/check-doc-links.mjs=tests/e2e/doc-link-check.spec.ts
 scripts/local-demo-data.sh=tests/e2e/demo-race-weekend.spec.ts
+scripts/rehearse-timing.sh=tests/e2e/race-schema-ci.spec.ts
 scripts/test-race-schema.sh=tests/e2e/race-schema-ci.spec.ts
 scripts/test-race-schema.sh=tests/e2e/race-schema-types.spec.ts
 scripts/test-race-schema.sh=tests/e2e/synthetic-seed.spec.ts
