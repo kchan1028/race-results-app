@@ -1,6 +1,7 @@
 // @covers src/app/time/**/review/wave-review.module.css
 // @covers src/app/globals.css
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { openReviewFolds } from './wave-review-folds';
 
 async function signIn(page: Page) {
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
@@ -162,6 +163,7 @@ test('placement controls use the shared radius and theme tokens, with no legacy 
   await signIn(page);
   await page.route('**/rest/v1/rpc/load_official_wave_review', fulfillReview);
   await page.goto('/time/wave-review-tokens/review');
+  await openReviewFolds(page);
   await expectTokenPaint(page);
   await page.getByRole('button', { name: 'Dark mode' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

@@ -4,6 +4,7 @@
 // @covers src/app/app-bar.tsx
 // @covers supabase/migrations/20261205124000_list_official_review_waves.sql
 import { expect, test, type Page } from '@playwright/test';
+import { openReviewFolds } from './wave-review-folds';
 
 test('an official sees review tools and can open an assigned wave @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
@@ -45,6 +46,7 @@ test('an official sees review tools and can open an assigned wave @smoke', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await wave.click();
   await expect(page.getByRole('heading', { name: 'Wave review' })).toBeVisible();
+  await openReviewFolds(page);
   await expect(page.getByText('No accepted crossings yet.')).toBeVisible();
 });
 

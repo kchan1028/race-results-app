@@ -4,6 +4,7 @@
 // @covers src/app/time/timing-console.tsx
 // @covers src/app/time/**/review/wave-review.tsx
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openReviewFolds } from './wave-review-folds';
 
 const ink = 'rgb(11, 11, 12)';
 const muted = 'rgb(71, 76, 85)';
@@ -290,6 +291,7 @@ test('device evidence is ruled rows @smoke', async ({ page }) => {
   }));
 
   await page.goto(`/time/${waveId}/review`);
+  await openReviewFolds(page);
   const evidence = page.getByRole('list', { name: 'Finish evidence by device' });
   await expect(evidence).toHaveClass(/ruled-rows/);
   await expect(evidence).toHaveAttribute('role', 'list');
