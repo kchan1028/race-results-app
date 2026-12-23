@@ -19,6 +19,20 @@ function crossing(raceId: string, bib: number, crossingId: string, time: number)
   };
 }
 
+async function fulfillReady(route: Route) {
+  const waveId = route.request().postDataJSON().wave_id as string;
+  await route.fulfill({
+    json: [{
+      discipline: 'road',
+      gun_time_ms: 1_000,
+      lap_confirmation: 'missing',
+      device_evidence: [],
+      wave_bibs: [101, 102],
+      crossings: [crossing(waveId, 101, 'measured-101', 2_000)],
+    }],
+  });
+}
+
 async function fulfillReview(route: Route) {
   const waveId = route.request().postDataJSON().wave_id as string;
   await route.fulfill({
@@ -113,6 +127,26 @@ async function expectNoLegacyFallback(page: Page) {
   await expect(advisory.locator('span').last()).not.toHaveCSS('color', 'rgb(70, 84, 79)');
   await expect(advisory.locator('span').last()).not.toHaveCSS('background-color', 'rgb(233, 236, 234)');
 }
+
+test('the review page states this wave in plain English before a freeze', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signIn(page);
+  await page.route('**/rest/v1/rpc/load_official_wave_review', fulfillReview);
+  await page.goto('/time/wave-review-tokens/review');
+  const summary = page.getByRole('region', { name: 'This wave' });
+  await expect(summary).toContainText(
+    'This criterium has 1 rider. The finish order shows 1 rider. No crossings need a fix. The gun time is still missing. Lap exceptions are not confirmed yet. Freeze stays closed until the gun time is recorded and the lap exceptions are confirmed.',
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.unroute('**/rest/v1/rpc/load_official_wave_review');
+  await page.route('**/rest/v1/rpc/load_official_wave_review', fulfillReady);
+  await page.goto('/time/wave-review-ready/review');
+  await expect(page.getByRole('region', { name: 'This wave' })).toContainText(
+    'This road race has 2 riders. The finish order shows 1 rider. No crossings need a fix. The gun time is recorded. When the results look right, review them and then freeze. A rider with no finish and no ruling is saved as DNF.',
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
 
 test('placement controls use the shared radius and theme tokens, with no legacy color fallback @smoke', async ({ page }) => {
   await signIn(page);

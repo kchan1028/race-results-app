@@ -59,6 +59,14 @@ details[open] > .reviewSummary::after {
   transform: rotate(-135deg);
 }
 
+/* The wave in sentences, from the loaded review. A paragraph, not a card or a live region. */
+.plainSummary p {
+  margin: 0;
+  max-inline-size: 40rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Wrap-up checks: a ruled list, not cards. Each row pairs an icon, the fact and a status word. */
 .checks {
   margin: 0;

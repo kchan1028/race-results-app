@@ -221,7 +221,7 @@ export const pages = {
     goal: 'Check this wave before you approve it.',
     why: 'Approval freezes the results people will see. A rider with no finish and no ruling is recorded as DNF.',
     example: 'Three riders have no finish. You mark two DNS, leave one as DNF, then approve.',
-    does: 'This page shows the finish order, the gun time, and the rulings for one wave. Approving freezes that result.',
+    does: 'This page opens with a plain summary of the wave, then the finish order, the gun time, and the rulings. Approving freezes that result.',
     tasks: [
       'Check the gun time. A wrong start changes every time in the wave.',
       'Give a ruling to any rider who should not stay DNF.',
