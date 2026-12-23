@@ -1055,9 +1055,12 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       const nameField = [...form.querySelectorAll<HTMLInputElement>('[data-name-label]')].find((input) => input.validationMessage);
       const time = [...form.querySelectorAll<HTMLInputElement>('input[type="time"]')].find((input) => !input.validity.valid);
       const measure = [...form.querySelectorAll<HTMLInputElement>('input[id^="laps-"], input[id^="distance-"]')].find((input) => !input.validity.valid);
+      const dateField = form.querySelector<HTMLInputElement>('#event-date');
+      // A complete early date is invalid only because of its own sentence. A half-typed date is badInput.
+      const unfinishedDate = Boolean(dateField?.validity.badInput);
       if (nameField) {
-        // The time and the laps or distance sit above the category, so an unfinished value would hide the name sentence.
-        if (time || measure) {
+        // The time and the laps or distance sit above the category, and the date sits above the venue, so an unfinished value would hide the name sentence.
+        if (time || measure || unfinishedDate) {
           event.preventDefault();
           nameField.setAttribute('aria-invalid', 'true');
           linkStatus(nameField, true);
@@ -1074,12 +1077,18 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
         setMessage(ask);
         return;
       }
-      if (!measure) return;
-      const waveName = measure.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
-      if (!waveName) return;
-      const unit = measure.id.startsWith('distance-') ? 'metres' : 'laps';
-      const ask = measureAsk(waveName, measure.value.trim(), unit);
-      markMeasure(form, ask, true);
+      if (measure) {
+        const waveName = measure.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
+        if (!waveName) return;
+        const unit = measure.id.startsWith('distance-') ? 'metres' : 'laps';
+        const ask = measureAsk(waveName, measure.value.trim(), unit);
+        markMeasure(form, ask, true);
+        setMessage(ask);
+        return;
+      }
+      if (!unfinishedDate) return;
+      const ask = dateAsk();
+      markDate(form, ask, true);
       setMessage(ask);
     }}>
       <p className={styles.lead}>
