@@ -34,7 +34,7 @@ Only assigned officials can approve a replacement through the handoff function. 
 
 The timing assignment query returns only the signed-in timer’s own open device assignments, including the latest saved gun time for each assigned wave. It grants no direct access to the wave, event, binding or start history tables. To reopen offline, the console keeps the assignments and clock offset in the current tab. It checks the saved owner against the local session before using that data and clears it on sign-out.
 
-An assigned starter can list the waves in their own events and save the first gun time from their phone. An assigned official can also enter a start and can correct it before the first freeze. Wave review shows the event time zone, the saved start’s source and version, and whether a freeze locked the gun time. The database records the signed-in account in the start history.
+An assigned starter can list the waves in their own events and save the first gun time from their phone. An assigned official can also enter a start and can correct it until an official approves the wave. An automatic approval leaves it open. Wave review shows the event time zone, the saved start’s source and version, and whether an official approval locked the gun time. The database records the signed-in account in the start history.
 
 Only assigned officials can list or save the rulings for a wave. A save records the signed-in account and leaves earlier ruling versions in history. Only an assigned official can confirm a criterium’s laps, which freezing the wave does.
 
