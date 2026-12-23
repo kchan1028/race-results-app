@@ -91,6 +91,7 @@ export const pages = {
       'A blank laps or distance stays on the wave step.',
       'A blank start time stays on the wave step.',
       'A blank event date stays on the race day step.',
+      'A blank club stays on the race day step.',
       'A start before this page can store stays on the race day step. Choose a later date or time.',
       'Bib numbers stay in this browser until you create the event. The event does not keep them.',
       'If the save does not confirm, choose Retry. Reloading this page still checks the same event.',
