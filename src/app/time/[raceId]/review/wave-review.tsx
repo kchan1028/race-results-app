@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
 import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
@@ -114,7 +114,55 @@ export function WaveReview({ raceId }: { raceId: string }) {
   );
 }
 
+function counted(count: number, singular: string) {
+  return `${count} ${count === 1 ? singular : `${singular}s`}`;
+}
+
+function joinedAnd(items: string[]) {
+  if (items.length <= 1) return items[0] ?? '';
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
+}
+
+/** Plain sentences from the wave already loaded. Counts come from that payload, not a second request. */
+function plainWaveSummary(wave: ReviewInput, view: {
+  toFix: number;
+  finishCount: number;
+  unknownCount: number;
+  missingAnchor: boolean;
+}) {
+  const discipline = wave.discipline === 'criterium' ? 'criterium' : 'road race';
+  const riders = wave.wave_bibs.length === 0
+    ? `This ${discipline} has no riders on the start list yet.`
+    : `This ${discipline} has ${counted(wave.wave_bibs.length, 'rider')}.`;
+  const finish = view.missingAnchor
+    ? 'The finish order is hidden. A placement points at a crossing with no measured time.'
+    : view.finishCount === 0
+      ? 'No rider is in the finish order yet.'
+      : view.unknownCount === 0
+        ? `The finish order shows ${counted(view.finishCount, 'rider')}.`
+        : `The finish order shows ${counted(view.finishCount, 'rider')}, including ${counted(view.unknownCount, 'unknown rider')}.`;
+  const fixes = view.toFix === 0
+    ? 'No crossings need a fix.'
+    : `${counted(view.toFix, 'crossing')} still ${view.toFix === 1 ? 'needs' : 'need'} a fix.`;
+  const gun = wave.gun_time_ms === null ? 'The gun time is still missing.' : 'The gun time is recorded.';
+  const laps = wave.discipline !== 'criterium' ? ''
+    : wave.lap_confirmation === 'current' ? 'Lap exceptions are confirmed.'
+      : wave.lap_confirmation === 'stale' ? 'Lap exceptions changed. Confirm them again.'
+        : 'Lap exceptions are not confirmed yet.';
+  const waiting = [
+    wave.gun_time_ms === null ? 'the gun time is recorded' : '',
+    view.toFix > 0 ? 'the flagged crossings are fixed' : '',
+    wave.discipline === 'criterium' && wave.lap_confirmation !== 'current' ? 'the lap exceptions are confirmed' : '',
+  ].filter(Boolean);
+  const freeze = waiting.length === 0
+    ? 'When the results look right, review them and then freeze. A rider with no finish and no ruling is saved as DNF.'
+    : `Freeze stays closed until ${joinedAnd(waiting)}.`;
+  return [riders, finish, fixes, gun, laps, freeze].filter(Boolean).join(' ');
+}
+
 function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: ReviewInput; onPlaced: () => void }) {
+  const summaryId = useId();
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState('');
   const [retry, setRetry] = useState<{ id: string; input: string }>();
@@ -172,8 +220,19 @@ function ReviewDetails({ raceId, wave, onPlaced }: { raceId: string; wave: Revie
     }
   }
 
+  const unknownCount = finish.filter((row) => row.bib === null).length;
+
   return (
     <>
+      <section className={styles.plainSummary} aria-labelledby={summaryId}>
+        <h2 id={summaryId}>This wave</h2>
+        <p>{plainWaveSummary(wave, {
+          toFix: toFix.length,
+          finishCount: finish.length,
+          unknownCount,
+          missingAnchor,
+        })}</p>
+      </section>
       <h2 id="wrap-up-heading">Wrap-up checks</h2>
       <ul className={styles.checks} role="list" aria-labelledby="wrap-up-heading">
         <WrapUpCheck done={wave.gun_time_ms !== null}>
