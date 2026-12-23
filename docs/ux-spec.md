@@ -109,7 +109,7 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 The [event setup screen](../src/app/admin/events/new/page.tsx) walks five steps in this browser. This browser keeps the draft until you create the event. Coming back on another computer is still later, because the draft is not stored on the server.
 
 1. Race day: name, date, venue, time zone, and discipline.
-2. Start waves: use a standard crit day or a standard road day, then edit the waves, start times, laps or distance, and categories. A spreadsheet with the field headings can replace the waves.
+2. Start waves: use a standard crit day or a standard road day, then edit the waves, start times, laps or distance, and categories. A spreadsheet with the field headings can replace the waves. A start written as 9:00 is shown as 09:00.
 3. Bib numbers: a first and last bib for each category, or number the categories. These ranges stay in this browser. The event does not store them.
 4. Review, then Create event. Creating the event saves the race day and the waves. It does not publish the event and it does not add riders.
 5. Riders: after the save, use the links to import riders or manage visibility. Adding riders by hand on this page, and an editor at `/admin/events/[id]`, are still later.

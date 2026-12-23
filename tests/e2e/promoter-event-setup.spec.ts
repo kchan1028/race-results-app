@@ -298,3 +298,36 @@ test('a name that is only spaces stays on that step', async ({ page }) => {
   await expect(page.getByLabel('First bib for Open')).toBeVisible();
   expect(created).toBe(false);
 });
+
+test('a spreadsheet start of 9:00 shows as 09:00', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Clock race');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByText('Load waves from a spreadsheet').click();
+  const columns = 'Wave,Start,Laps,Distance metres,Categories\n';
+  await page.getByLabel('Spreadsheet file').setInputFiles({
+    name: 'fields.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(`${columns}Early,9:00,12,,Open\nLate,9:00:00,8,,Women`),
+  });
+  await expect(page.getByRole('group', { name: 'Start wave 1' }).getByLabel('Start time')).toHaveValue('09:00');
+  await expect(page.getByRole('group', { name: 'Start wave 2' }).getByLabel('Start time')).toHaveValue('09:00');
+  await page.getByLabel('Spreadsheet file').setInputFiles({
+    name: 'bad.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(`${columns}Bad,9:00 AM,12,,Open`),
+  });
+  await expect(page.getByRole('status')).toHaveText('Row 2 needs a start time like 09:00.');
+  await expect(page.getByRole('group', { name: 'Start wave 1' }).getByLabel('Wave name')).toHaveValue('Early');
+  await expect(page.getByRole('group', { name: 'Start wave 1' }).getByLabel('Start time')).toHaveValue('09:00');
+  expect(created).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

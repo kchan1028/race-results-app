@@ -43,6 +43,13 @@ type Step = 1 | 2 | 3 | 4;
 const blankCategory = (name = ''): Category => ({ name, bibStart: '', bibEnd: '' });
 const blankWave = (): Wave => ({ name: '', start: '', laps: '', distance: '', categories: [blankCategory()] });
 
+// A time input only shows HH:MM. A cell of 9:00 or 9:00:00 would otherwise look empty.
+function clockTime(value: string) {
+  const match = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(value);
+  if (!match || Number(match[1]) > 23) return '';
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+
 function nameProblem(value: string, label: string) {
   return value.trim() ? '' : `${label} is required. Spaces alone do not count.`;
 }
@@ -338,8 +345,10 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
       const loaded = rows.map(({ row, cells }) => {
         if (cells.length !== headings.length) throw new Error(`Row ${row} needs five columns.`);
         const [waveName, start, laps, distance, listed] = cells.map((cell) => cell.trim());
+        const startTime = clockTime(start);
+        if (!startTime) throw new Error(`Row ${row} needs a start time like 09:00.`);
         const categories = listed.split('|').map((item) => item.trim()).filter(Boolean).map((item) => blankCategory(item));
-        return { name: waveName, start: start.slice(0, 5), laps, distance, categories: categories.length ? categories : [blankCategory()] };
+        return { name: waveName, start: startTime, laps, distance, categories: categories.length ? categories : [blankCategory()] };
       });
       if (loaded.every((wave) => wave.laps && !wave.distance)) setDiscipline('criterium');
       else if (loaded.every((wave) => wave.distance && !wave.laps)) setDiscipline('road');
