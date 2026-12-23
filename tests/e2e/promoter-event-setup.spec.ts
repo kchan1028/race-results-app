@@ -743,6 +743,82 @@ test('a blank start time stays on the wave step', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+test('an unfinished start time stays on the wave step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Unfinished start');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const wave = page.getByRole('group', { name: 'Start wave 1' });
+  const start = wave.getByLabel('Start time');
+  await wave.getByLabel('Wave name').fill('Early');
+  await wave.getByLabel('Category').fill('Open');
+  await wave.getByLabel('Laps').fill('12');
+  await start.pressSequentially('090');
+  await expect(start).toHaveValue('');
+  expect(await start.evaluate((input) => !(input as HTMLInputElement).validity.valid)).toBe(true);
+  await expect(page.getByRole('status')).toHaveText('');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Early needs a start time.');
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  await expect(start).toHaveAttribute('aria-invalid', 'true');
+  await expect(start).toBeFocused();
+  expect(created).toBe(false);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Early needs a start time.');
+  expect(created).toBe(false);
+  await start.fill('09:00');
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(start).toHaveAttribute('aria-invalid', 'false');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByLabel('First bib for Open')).toBeVisible();
+  expect(created).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('an unfinished start time does not hide a blank category', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Unfinished start');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const wave = page.getByRole('group', { name: 'Start wave 1' });
+  const start = wave.getByLabel('Start time');
+  const category = wave.getByLabel('Category');
+  await wave.getByLabel('Wave name').fill('Early');
+  await wave.getByLabel('Laps').fill('12');
+  await start.pressSequentially('090');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Category name is required. Spaces alone do not count.');
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  await expect(category).toHaveAttribute('aria-invalid', 'true');
+  await expect(category).toBeFocused();
+  expect(created).toBe(false);
+  await category.fill('Open');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Early needs a start time.');
+  await expect(start).toHaveAttribute('aria-invalid', 'true');
+  await expect(start).toBeFocused();
+  expect(created).toBe(false);
+});
+
 test('a blank start time on review returns to the wave step', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({

@@ -1050,7 +1050,27 @@ function EventForm({ client, token }: { client: SupabaseClient; token: string })
     <form className="stack" aria-labelledby="create-event-heading" onSubmit={create} onClick={(event) => {
       const button = event.target instanceof Element ? event.target.closest('button') : null;
       if (!(button instanceof HTMLButtonElement) || button.type !== 'submit') return;
-      event.currentTarget.querySelectorAll<HTMLInputElement>('[data-name-label]').forEach((input) => markName(input));
+      const form = event.currentTarget;
+      form.querySelectorAll<HTMLInputElement>('[data-name-label]').forEach((input) => markName(input));
+      const nameField = [...form.querySelectorAll<HTMLInputElement>('[data-name-label]')].find((input) => input.validationMessage);
+      const time = [...form.querySelectorAll<HTMLInputElement>('input[type="time"]')].find((input) => !input.validity.valid);
+      if (nameField) {
+        // The time field sits above the category, so an unfinished time would hide the name sentence.
+        if (time) {
+          event.preventDefault();
+          nameField.setAttribute('aria-invalid', 'true');
+          linkStatus(nameField, true);
+          nameField.focus();
+          setMessage(nameField.validationMessage);
+        }
+        return;
+      }
+      if (!time) return;
+      const waveName = time.closest('fieldset')?.querySelector<HTMLInputElement>('[data-name-label="Wave name"]')?.value.trim() ?? '';
+      if (!waveName) return;
+      const ask = startAsk(waveName);
+      markStart(form, ask, true);
+      setMessage(ask);
     }}>
       <p className={styles.lead}>
         Set up the race day one step at a time. This browser keeps the draft until you create the event.
