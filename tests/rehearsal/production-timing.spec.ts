@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
+import { openReviewFolds } from '../e2e/wave-review-folds';
 
 async function signInFixture(context: BrowserContext, token: string, id: string) {
   await context.addInitScript(({ accessToken, account }) => {
@@ -108,6 +109,7 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await gunTime.getByLabel('Start source').selectOption('radio');
       await gunTime.getByRole('button', { name: 'Save gun time' }).click();
       await expect(gunTime.getByText(/Saved.*Radio/)).toBeVisible();
+      await openReviewFolds(judgingPage);
     });
 
     await test.step('Identify the measured wheel for bib 103 from video', async () => {

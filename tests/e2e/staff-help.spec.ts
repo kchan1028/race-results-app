@@ -83,7 +83,9 @@ test('staff pages keep their help on a phone in the night theme', async ({ page 
   }
   await expect(page.getByRole('heading', { name: 'Wave review' })).toBeVisible();
   await page.locator('summary', { hasText: 'Help for this page' }).click();
-  await page.getByRole('complementary', { name: 'Help for Wave review' }).getByRole('button', { name: 'Wave', exact: true }).click();
+  const waveHelp = page.getByRole('complementary', { name: 'Help for Wave review' });
+  await expect(waveHelp).toContainText('Corrections and rulings are under Fix something, and device checks are under More checks.');
+  await waveHelp.getByRole('button', { name: 'Wave', exact: true }).click();
   await expect(page.getByRole('tooltip').getByText('A group that starts at the same moment.')).toBeVisible();
   await page.goto('/start');
   await expect(page.getByRole('heading', { name: 'Start a wave' })).toBeVisible();
