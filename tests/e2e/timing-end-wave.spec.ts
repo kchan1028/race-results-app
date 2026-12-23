@@ -550,3 +550,25 @@ test('a wave reopened in another tab is not sent for approval', async ({ page, c
   await expect(page.getByText(/Wave ended/)).toHaveCount(0);
   expect(calls).toBe(asked);
 });
+
+test('an approval is not shown for a newer end report from another tab', async ({ page, context }) => {
+  await context.route('**/api/waves/fixture-wave/finalize', (route) => route.fulfill({
+    status: 201, json: { status: 'approved', snapshotSeq: 1 },
+  }));
+  const { end } = await openAssignedWave(page);
+  await end.click({ delay: 1_050 });
+  await expect(page.getByText('Results approved automatically.')).toBeVisible();
+
+  // The other tab reopens the wave and ends it again, with neither report synced.
+  const otherTab = await context.newPage();
+  const other = await openAssignedWave(otherTab, { acknowledgeWrites: false, waitUntilReady: false });
+  await otherTab.getByRole('button', { name: 'Reopen wave' }).click();
+  await other.end.click({ delay: 1_050 });
+  await expect(otherTab.getByText('Device report waiting to sync.')).toBeVisible();
+
+  await page.unroute(/\/rest\/v1\/(crossings|device_wave_events)\?/);
+  await page.route(/\/rest\/v1\/(crossings|device_wave_events)\?/, (route) => route.abort('connectionreset'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('Device report waiting to sync.')).toBeVisible();
+  await expect(page.getByText('Results approved automatically.')).toHaveCount(0);
+});

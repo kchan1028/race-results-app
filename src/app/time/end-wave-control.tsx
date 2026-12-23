@@ -85,19 +85,16 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
   const [error, setError] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const writing = useRef(false);
-  const [approval, setApproval] = useState('');
+  // The last answer, shown only while the end report it was about is still the current one.
+  const [approval, setApproval] = useState<{ reportId: string; text: string }>();
 
   // Once this phone's end report has synced, ask the server to approve the wave. While another phone
   // still has to report, or after a failed request, check again every 15 s and when the
   // phone reconnects or comes back into focus.
   const finishId = finish?.clientId;
   useEffect(() => {
-    if (!finishId) {
-      setApproval('');
-      return;
-    }
     // Reopening the wave stops the check at once, before the reopen is saved.
-    if (reportPending || busy) return;
+    if (!finishId || reportPending || busy) return;
     let stopped = false;
     let done = false;
     let running = false;
@@ -128,7 +125,7 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
       running = false;
       if (stopped) return;
       done = outcome.done;
-      setApproval(outcome.text);
+      setApproval({ reportId: finishId, text: outcome.text });
       if (!done) next = setTimeout(() => void check(), recheckMs);
     };
     const again = () => void check();
@@ -225,7 +222,7 @@ export function EndWaveControl({ scope, queueRevision, onQueued, allowRecord }: 
               <> {finish.crossingCount - finish.undoneCount} kept on this phone, {finish.undoneCount} undone.</>}
           </p>
           <p>{reportPending ? 'Device report waiting to sync.' : 'Device report synced.'}</p>
-          <p role="status">{approval}</p>
+          <p role="status">{approval?.reportId === finish.clientId && approval.text}</p>
           <button type="button" disabled={busy} onClick={() => void record('resume')}>Reopen wave</button>
         </>
       ) : (
