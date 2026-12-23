@@ -593,6 +593,76 @@ test('a fractional laps value on review returns to the wave step', async ({ page
   expect(created).toBe(false);
 });
 
+test('a laps value of 0 stays on the wave step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Zero race');
+  await page.getByLabel('Event date').fill('2030-04-07');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const wave = page.getByRole('group', { name: 'Start wave 1' });
+  const laps = wave.getByLabel('Laps');
+  await wave.getByLabel('Wave name').fill('Early');
+  await wave.getByLabel('Start time').fill('09:00');
+  await laps.fill('0');
+  await wave.getByLabel('Category').fill('Open');
+  await expect(page.getByRole('status')).toHaveText('');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Early needs a whole number of laps.');
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  await expect(laps).toHaveAttribute('aria-invalid', 'true');
+  await expect(laps).toBeFocused();
+  expect(created).toBe(false);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Early needs a whole number of laps.');
+  expect(created).toBe(false);
+  await laps.fill('12');
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(laps).toHaveAttribute('aria-invalid', 'false');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByLabel('First bib for Open')).toBeVisible();
+  expect(created).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('a laps value of 0 on review returns to the wave step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.addInitScript(() => sessionStorage.setItem('race-results-event-draft', JSON.stringify({
+    step: 4,
+    name: 'Zero race',
+    date: '2030-04-07',
+    venue: 'Fixture park',
+    discipline: 'criterium',
+    timezone: 'America/Los_Angeles',
+    organization: 'club',
+    waves: [
+      { name: 'Early', start: '09:00', laps: '0', distance: '', categories: [{ name: 'Open', bibStart: '1', bibEnd: '100' }] },
+    ],
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create event', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Early needs a whole number of laps.');
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Start wave 1' }).getByLabel('Laps')).toBeFocused();
+  expect(created).toBe(false);
+});
+
 test('a spreadsheet distance of 56,000 shows as 56000', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
