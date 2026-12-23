@@ -46,7 +46,7 @@ Only an official assigned to the event can save a paper count for a registered t
 
 Only an assigned official can remove a crossing from scoring. The new version records the official’s account and reason.
 
-Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table. The private automatic approval function accepts only a timer or official assigned to the event, writes at most one automatic snapshot per wave, and can be run only by the server’s freeze role. Nothing calls it yet.
+Frozen result snapshots are private and append-only. The stored roster contains the scoring identifiers and bibs. API roles have no direct access to the snapshot table. The private automatic approval function accepts only a timer or official assigned to the event, writes at most one automatic snapshot per wave, and can be run only by the server’s freeze role. The finalize route calls it for the signed-in account and returns only a status or the reasons an official is needed, never results. No screen calls the route yet.
 
 Official result loads retain the fields used by the private comparison. The browser reads the CSV locally and sends only scoring fields from the confirmed preview. The stored rows exclude personal fields from the source data and API roles have no access to the table. The comparison route checks the staff session and limits access to officials assigned to the wave’s event.
 

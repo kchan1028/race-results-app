@@ -68,7 +68,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Official timing review and unmeasured placements | Implemented | [Review browser test](tests/e2e/timing-official-review.spec.ts) |
 | Freeze and reopen criterium and road results | Implemented | [Freeze panel browser test](tests/e2e/official-freeze-panel.spec.ts) |
 | One-step approval screen on Wave review | Implemented | [Layout](tests/e2e/wave-approval-layout.spec.ts) and [freeze panel](tests/e2e/official-freeze-panel.spec.ts) browser tests |
-| Automatic approval of clean waves | In progress: the database function is implemented, and the gun time and phone replacement stay open until an official approves ([OD-12](product.md#od-12-what-an-automatic-approval-locks)). The server route and the timing console are Planned. | [Database tests](supabase/tests/automatic_wave_approval.sql) |
+| Automatic approval of clean waves | In progress: the database function and server route are implemented, and the gun time and phone replacement stay open until an official approves ([OD-12](product.md#od-12-what-an-automatic-approval-locks)). The timing console is Planned. | [Database tests](supabase/tests/automatic_wave_approval.sql) and [endpoint test](tests/e2e/freeze-endpoint.spec.ts) |
 | Compare frozen road and criterium results with mapped CSV or pasted official rows | Implemented | [Comparison panel browser test](tests/e2e/official-comparison-panel.spec.ts) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |

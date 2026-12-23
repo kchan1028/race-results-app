@@ -71,6 +71,62 @@ function approvalDefaults(inputs: Inputs, placed: ReadonlySet<number> | null) {
   return { changes, rulings, confirmLaps };
 }
 
+// Score once with the recorded rulings to find who has no result, then with the approval defaults
+// applied. Returns null when the rulings can't be scored (an official must fix them).
+function scoreWithDefaults(inputs: Inputs, engineVersion: string, crossings: Inputs['crossings'], gunTimeMs: number) {
+  const score = (rulings: Inputs['rulings']) => scoreFrozenInputs(engineVersion, {
+    roster: inputs.scoringRoster, crossings, rulings, lapCount: inputs.lapCount, gunTimeMs,
+  });
+  try {
+    const defaults = approvalDefaults(inputs, new Set(score(rulingsWithoutApprovalDnfs(inputs)).map(({ bib }) => bib)));
+    return { defaults, results: score(defaults.rulings) };
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return null;
+  }
+}
+
+// Approves a wave automatically when its timers end it: only a clean wave (gun time recorded, every
+// phone's finish report matched, no crossings to fix) that was never approved. Otherwise the wave
+// waits for an official, and the reasons are returned.
+export async function approveWaveAutomatically(raceId: string, actorId: string) {
+  return withFreezeTransaction(async (tx) => {
+    const read = await tx.query<{ inputs: Inputs | null }>(
+      'select timing_private.automatic_freeze_view($1, $2) as inputs', [raceId, actorId],
+    );
+    const inputs = read.rows[0].inputs;
+    if (!inputs) return { status: 'forbidden' } as const;
+    if (inputs.head > 0) return { status: 'already-approved', snapshotSeq: inputs.head } as const;
+    if (inputs.discipline !== 'road' && (inputs.discipline !== 'criterium' || inputs.lapCount === null)) {
+      return { status: 'unsupported' } as const;
+    }
+    const engineVersion = inputs.discipline === 'road' ? roadEngine : criteriumEngine;
+    const crossings = scoringCrossingsInDeviceWindows(raceId, inputs.crossings, inputs.devices);
+    const waveBibs = new Set(inputs.scoringRoster.map(({ bib }) => bib));
+    const readiness = raceReadiness({
+      discipline: inputs.discipline,
+      gunTimeMs: inputs.gunTime?.epochMs ?? null,
+      crossingsToFix: selectCrossingsToFix(raceId, waveBibs, crossings).length,
+      riderResultsReviewed: true,
+      lapConfirmation: 'current',
+      deviceEvidence: inputs.deviceEvidence,
+      hasFrozenSnapshot: false,
+      officialResultsLoaded: false,
+    });
+    const reasons: string[] = [...readiness.freezeBlockers];
+    if (!readiness.liveDeviceEvidenceComplete) reasons.push('device_reports');
+    if (reasons.length > 0 || !inputs.gunTime) return { status: 'needs-attention', reasons } as const;
+
+    const scored = scoreWithDefaults(inputs, engineVersion, crossings, inputs.gunTime.epochMs);
+    if (!scored) return { status: 'needs-attention', reasons: ['invalid_results'] } as const;
+    const saved = await tx.query<{ seq: number }>(
+      'select timing_private.append_automatic_freeze($1, $2, $3, $4::jsonb, $5) as seq',
+      [raceId, actorId, engineVersion, JSON.stringify(scored.defaults.changes), scored.defaults.confirmLaps],
+    );
+    return { status: 'approved', snapshotSeq: saved.rows[0].seq } as const;
+  });
+}
+
 export async function prepareWaveFreeze(raceId: string, officialId: string, reviewedInput?: string) {
   return withFreezeTransaction(async (tx) => {
     const read = await tx.query<{ inputs: Inputs | null }>(
@@ -92,20 +148,12 @@ export async function prepareWaveFreeze(raceId: string, officialId: string, revi
     const crossingsToFix = selectCrossingsToFix(raceId, waveBibs, crossings).length;
 
     // Officials must review the calculated rows before submitting the exact input revision.
-    // Score once with the recorded rulings to find who has no result, then with the defaults applied.
     let defaults = approvalDefaults(inputs, null);
     let results = null;
     if (crossingsToFix === 0 && inputs.gunTime) {
-      const score = (rulings: Inputs['rulings']) => scoreFrozenInputs(engineVersion, {
-        roster: inputs.scoringRoster, crossings, rulings, lapCount: inputs.lapCount, gunTimeMs: inputs.gunTime!.epochMs,
-      });
-      try {
-        defaults = approvalDefaults(inputs, new Set(score(rulingsWithoutApprovalDnfs(inputs)).map(({ bib }) => bib)));
-        results = score(defaults.rulings);
-      } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return { status: 'invalid-results' } as const;
-      }
+      const scored = scoreWithDefaults(inputs, engineVersion, crossings, inputs.gunTime.epochMs);
+      if (!scored) return { status: 'invalid-results' } as const;
+      ({ defaults, results } = scored);
     }
     const readiness = raceReadiness({
       discipline: inputs.discipline,
