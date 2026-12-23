@@ -370,6 +370,98 @@ test('a repeated category on review returns to the wave step', async ({ page }) 
   expect(created).toBe(false);
 });
 
+test('a skipped start time stays on the wave step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Gap race');
+  await page.getByLabel('Event date').fill('2026-03-08');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByText('Load waves from a spreadsheet').click();
+  await page.getByLabel('Spreadsheet file').setInputFiles({
+    name: 'gap.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Wave,Start,Laps,Distance metres,Categories\nEarly,02:30,12,,Open'),
+  });
+  const start = page.getByRole('group', { name: 'Start wave 1' }).getByLabel('Start time');
+  await expect(start).toHaveValue('02:30');
+  await expect(page.getByRole('status')).toHaveText('');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Early starts at 02:30. The local clock skips that time. Choose another time.');
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  await expect(start).toHaveAttribute('aria-invalid', 'true');
+  await expect(start).toBeFocused();
+  expect(created).toBe(false);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  expect(created).toBe(false);
+  await start.fill('03:00');
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(start).toHaveAttribute('aria-invalid', 'false');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByLabel('First bib for Open')).toBeVisible();
+  expect(created).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('a skipped start on review returns to the wave step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.addInitScript(() => sessionStorage.setItem('race-results-event-draft', JSON.stringify({
+    step: 4,
+    name: 'Gap race',
+    date: '2026-03-08',
+    venue: 'Fixture park',
+    discipline: 'criterium',
+    timezone: 'America/Los_Angeles',
+    organization: 'club',
+    waves: [
+      { name: 'Early', start: '02:30', laps: '12', distance: '', categories: [{ name: 'Open', bibStart: '1', bibEnd: '100' }] },
+    ],
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create event', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Early starts at 02:30. The local clock skips that time. Choose another time.');
+  await expect(page.getByRole('group', { name: 'Start waves' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Start wave 1' }).getByLabel('Start time')).toBeFocused();
+  expect(created).toBe(false);
+});
+
+test('a repeated fall-back hour still leaves the wave step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'fixture-promoter', aud: 'authenticated' },
+  })));
+  await page.route('**/rpc/list_my_event_setup_organizations', (route) => route.fulfill({ json: [{ id: 'club', name: 'Fixture club' }] }));
+  let created = false;
+  await page.route('**/rpc/create_organized_event', () => { created = true; });
+  await page.goto('/admin/events/new');
+  await page.getByLabel('Event name').fill('Overlap race');
+  await page.getByLabel('Event date').fill('2026-11-01');
+  await page.getByLabel('Venue').fill('Fixture park');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  for (const [label, value] of [['Wave name', 'Early'], ['Start time', '01:30'], ['Laps', '12'], ['Category', 'Open']]) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+  }
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByLabel('First bib for Open')).toBeVisible();
+  expect(created).toBe(false);
+});
+
 test('a spreadsheet start of 9:00 shows as 09:00', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
