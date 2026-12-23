@@ -72,6 +72,7 @@ async function openSnapshot(page: import('@playwright/test').Page) {
       : { status: 'preview', results: [], readiness: { freezeBlockers: ['rider_results'] }, snapshotSeq: 1 },
   }));
   await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('button', { name: 'Open snapshot 1' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Compare official results' })).toBeHidden();
   await page.getByRole('button', { name: 'Open snapshot 1' }).click();
   return page.getByLabel('Official results for snapshot 1');

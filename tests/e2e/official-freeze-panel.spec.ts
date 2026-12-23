@@ -103,13 +103,14 @@ test('a wave that changed after review reloads the results before it can be appr
   const revision = 'c'.repeat(64);
   let posts = 0;
   let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route('**/api/waves/fixture-wave/freeze*', async (route) => {
     if (route.request().method() === 'POST') {
       posts += 1;
       expect(route.request().postDataJSON()).toEqual({ reviewedInput: revision });
       return route.fulfill({ status: 409, json: { status: 'changed' } });
     }
-    if (posts > 0) await new Promise<void>((resolve) => { release = resolve; });
+    if (posts > 0) await held;
     return route.fulfill({ json: {
       status: 'preview', revision, results: twoRiders, lapRulings: [], snapshotSeq: 0,
       readiness: { freezeBlockers: [] },
@@ -128,6 +129,7 @@ test('a wave that changed after review reloads the results before it can be appr
   expect(posts).toBe(0);
   await confirmFreeze(page);
   await expect(page.getByText('The wave changed. Check the updated results, then approve.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Approved results' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
   release();
@@ -207,8 +209,11 @@ test('a freeze retries the same rulings after a lost reply, and shows changed ru
   const ruling = { bib: 101, kind: 'laps_down', pull_lap: null, pull_order: null, free_lap_reason: null };
   let current = { revision: '1'.repeat(64), lapRulings: [{ ...ruling, laps_down: 2 }] };
   const posts: string[] = [];
-  await page.route('**/api/waves/fixture-wave/freeze*', (route) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/waves/fixture-wave/freeze*', async (route) => {
     if (route.request().method() === 'GET') {
+      if (posts.length === 2) await held;
       return route.fulfill({ json: {
         status: 'preview', ...current, results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: ['rider_results'] },
       } });
@@ -232,6 +237,9 @@ test('a freeze retries the same rulings after a lost reply, and shows changed ru
   await expect(rulings).toHaveText('Bib 101 · 2 laps down');
   await confirmFreeze(page);
   await expect(page.getByText('The wave changed. Check the updated results, then approve.')).toBeVisible();
+  await expect(rulings).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
+  release();
   await expect(rulings).toHaveText('Bib 101 · 3 laps down');
   await confirmFreeze(page);
   await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();
@@ -260,13 +268,16 @@ test('a road wave freezes without listing or requiring lap rulings @smoke', asyn
 
   await page.goto('/time/fixture-wave/review');
   await expect(page.getByRole('region', { name: 'This wave' })).not.toContainText('Approving confirms the laps');
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Lap rulings to confirm' })).toHaveCount(0);
   await expect(page.getByText('No lap rulings. Approving confirms the laps as shown.')).toHaveCount(0);
   await expect(page.getByText('Couldn’t load the lap rulings. Reload the results before approving.')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
 
   includeRulings = false;
+  const reloaded = page.waitForResponse('**/api/waves/fixture-wave/freeze*');
   await page.getByRole('button', { name: 'Reload results' }).click();
+  await reloaded;
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
   await expect(page.getByText('Couldn’t load the lap rulings. Reload the results before approving.')).toHaveCount(0);
   await confirmFreeze(page);
   await expect(page.getByText('Snapshot 1 saved.')).toBeVisible();
@@ -318,4 +329,18 @@ test('losing access clears the results and the review, and Try again loads them 
   denied = false;
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(results).toBeVisible();
+});
+
+test('a session that ended clears the results instead of leaving them ready to approve', async ({ page }) => {
+  await signedInReview(page, 'road');
+  await page.route('**/api/waves/fixture-wave/freeze*', (route) => route.fulfill({ json: {
+    status: 'preview', revision: '5'.repeat(64), results: twoRiders, snapshotSeq: 0, readiness: { freezeBlockers: [] },
+  } }));
+  await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('button', { name: 'Approve results' })).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem('sb-127-auth-token'));
+  await page.getByRole('button', { name: 'Reload results' }).click();
+  await expect(page.getByRole('list', { name: 'Results to approve' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve results' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'This wave' })).toHaveCount(0);
 });

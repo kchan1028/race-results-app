@@ -89,6 +89,13 @@ export function FreezePanel({ raceId, criterium, reviewVersion, notice, onReload
     else void request(undefined, undefined, true);
   }, [reviewVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Without a session or an assignment, private results must leave the screen with the rest of the review.
+  function clearResults() {
+    setPreview(undefined);
+    setSnapshot(undefined);
+    onDenied();
+  }
+
   async function request(reviewedInput?: string, snapshotSeq?: number, keepMessage = false) {
     setBusy(true);
     // New results may replace the ones the dialog asked about, so it closes.
@@ -99,8 +106,9 @@ export function FreezePanel({ raceId, criterium, reviewVersion, notice, onReload
     try {
       const client = browserSupabase();
       const { data } = (await client?.auth.getSession()) ?? {};
+      if (!mounted.current) return;
       if (!data?.session) {
-        setMessage('Sign in to approve a wave.');
+        clearResults();
         return;
       }
 
@@ -116,9 +124,7 @@ export function FreezePanel({ raceId, criterium, reviewVersion, notice, onReload
       });
       if (!mounted.current) return;
       if (response.status === 401 || response.status === 403) {
-        setPreview(undefined);
-        setSnapshot(undefined);
-        onDenied();
+        clearResults();
         return;
       }
       const result = await response.json();
