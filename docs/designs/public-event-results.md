@@ -8,10 +8,10 @@ Status: Public directory, released provisional results, and organizer visibility
 |---|---|---|
 | Event search | `/`, `/events` | Search by event name, city or club. Filter by year and discipline. See each event’s date, venue and results status. |
 | Event page | `/e/[eventId]` | Pick a race or start wave. See whether provisional results are available. |
-| Race results | `/e/[eventId]/[waveId]?cat=[category]` | Pick a category, find a rider by name, team or bib, and share the category link. Read placing and time or finish status on a phone. |
+| Race results | `/e/[eventId]/[waveId]?cat=[category]` | Pick a category, find a rider by name, team or bib, and share the category link. Read placing and time or finish status on a phone. Download the wave as a CSV. |
 | Event visibility | `/admin/events/visibility?event=[eventId]` | Choose Public or Private, publish the event page, and release or withdraw a frozen result. This screen requires event management permission. |
 
-The results page keeps the event and race names visible so visitors can confirm they have the right result. Category selection updates the share link. Rider search filters the displayed category and keeps the original places. On narrow screens, the rider cell includes the team and bib, so place, rider and time fit without sideways scrolling. When a race has no publishable results, the page gives a clear message in the results area.
+The results page keeps the event and race names visible so visitors can confirm they have the right result. Category selection updates the share link. Rider search filters the displayed category and keeps the original places. Download results saves the whole released wave. A category search on the page does not change the file. On narrow screens, the rider cell includes the team and bib, so place, rider and time fit without sideways scrolling. When a race has no publishable results, the page gives a clear message in the results area.
 
 ## Event visibility applies to the event and all its results
 
