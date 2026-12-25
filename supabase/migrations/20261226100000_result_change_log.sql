@@ -6,9 +6,7 @@ create table public.result_changes (
   changed_at_ms bigint not null default floor(extract(epoch from clock_timestamp()) * 1000)::bigint,
   -- Empty when the change came from a database script instead of a signed-in account.
   actor_id uuid,
-  action text not null check (action in (
-    'released', 'withdrawn', 'approved', 'crossing', 'ruling', 'gun_time', 'entry', 'rider'
-  )),
+  action text not null check (action in ('released', 'withdrawn', 'approved', 'crossing', 'ruling', 'gun_time', 'entry', 'rider')),
   reason text check (btrim(reason) <> ''),
   before jsonb,
   after jsonb
@@ -31,6 +29,9 @@ for each statement execute function timing_private.reject_result_change_mutation
 
 alter table public.result_changes enable row level security;
 revoke all on public.result_changes from public, anon, authenticated, service_role;
+
+-- Stop releases until the trigger below is in place, so none falls between it and the first rows.
+lock table public.races in share row exclusive mode;
 
 -- Waves released before this log existed start their history here. A wave released and withdrawn before
 -- now can't be found, because a withdrawal used to leave no trace, so its log starts at its next release
@@ -71,9 +72,7 @@ begin
   -- Wait for a release in progress, so a change saved at the same moment is not missed. A release that
   -- starts later waits for this change instead.
   perform from public.races as wave where wave.id = wave_id for share;
-  if exists (
-    select from public.result_changes as earlier where earlier.race_id = wave_id and earlier.action = 'released'
-  ) then
+  if exists (select from public.result_changes as earlier where earlier.race_id = wave_id and earlier.action = 'released') then
     insert into public.result_changes (race_id, actor_id, action, reason, before, after)
     values (wave_id, actor, change, change_reason, before_value, after_value);
   end if;
@@ -183,6 +182,20 @@ $$;
 create trigger log_result_change after insert on public.result_snapshots
 for each row execute function timing_private.log_approval_change();
 
+-- Released results keep the riders they were scored with, but read each name and team live. A rider who has
+-- moved to another wave still appears in the old wave's released results.
+create function timing_private.released_waves_showing(shown_rider uuid, shown_entry uuid)
+returns table (race_id uuid, bib integer)
+language sql stable
+set search_path = ''
+as $$
+  select wave.id, saved.bib
+  from public.races as wave
+  join public.result_snapshots as snapshot on snapshot.race_id = wave.id and snapshot.seq = wave.published_snapshot_seq
+  cross join lateral jsonb_to_recordset(snapshot.scoring_roster) as saved(entry_id uuid, rider_id uuid, bib integer)
+  where saved.rider_id = shown_rider or saved.entry_id = shown_entry;
+$$;
+
 create function timing_private.log_entry_change()
 returns trigger
 language plpgsql security definer
@@ -194,12 +207,13 @@ declare
 begin
   if before_value is not distinct from after_value then return null; end if;
   -- A rider moved between waves changes both.
-  if tg_op <> 'INSERT' then
-    perform timing_private.log_released_change(old.race_id, (select auth.uid()), 'entry', before_value, after_value);
-  end if;
-  if tg_op = 'INSERT' or (tg_op = 'UPDATE' and new.race_id <> old.race_id) then
-    perform timing_private.log_released_change(new.race_id, (select auth.uid()), 'entry', before_value, after_value);
-  end if;
+  perform timing_private.log_released_change(affected.race_id, (select auth.uid()), 'entry', before_value, after_value)
+  from (
+    select old.race_id where tg_op <> 'INSERT'
+    union select new.race_id where tg_op <> 'DELETE'
+    union select shown.race_id from timing_private.released_waves_showing(null, old.id) as shown where tg_op <> 'INSERT'
+    order by race_id
+  ) as affected;
   return null;
 end;
 $$;
@@ -215,10 +229,14 @@ set search_path = ''
 as $$
 begin
   perform timing_private.log_released_change(
-    entry.race_id, (select auth.uid()), 'rider',
-    jsonb_build_object('bib', entry.bib, 'name', old.name, 'hidden', old.hide_from_public_results),
-    jsonb_build_object('bib', entry.bib, 'name', new.name, 'hidden', new.hide_from_public_results)
-  ) from public.entries as entry where entry.rider_id = new.id;
+    affected.race_id, (select auth.uid()), 'rider',
+    jsonb_build_object('bib', affected.bib, 'name', old.name, 'hidden', old.hide_from_public_results),
+    jsonb_build_object('bib', affected.bib, 'name', new.name, 'hidden', new.hide_from_public_results)
+  ) from (
+    select entry.race_id, entry.bib from public.entries as entry where entry.rider_id = new.id
+    union select shown.race_id, shown.bib from timing_private.released_waves_showing(new.id, null) as shown
+    order by race_id
+  ) as affected;
   return null;
 end;
 $$;
@@ -232,5 +250,6 @@ revoke all on function timing_private.reject_result_change_mutation(), timing_pr
   timing_private.log_crossing_change(), timing_private.crossing_summary(public.crossings),
   timing_private.log_ruling_change(), timing_private.ruling_summary(public.entry_rulings, integer),
   timing_private.log_gun_time_change(), timing_private.log_approval_change(),
-  timing_private.log_entry_change(), timing_private.log_rider_change()
+  timing_private.log_entry_change(), timing_private.log_rider_change(),
+  timing_private.released_waves_showing(uuid, uuid)
   from public, anon, authenticated, service_role;
