@@ -47,3 +47,24 @@ end $$;
 insert into public.race_device_timers(race_id,device_id,event_id,timer_id)
 values ('20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000005',
         '20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002');
+
+-- A second wave with no problems, which its timer's phone gets approved without an official.
+insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+values ('20000000-0000-4000-8000-000000000006', '20000000-0000-4000-8000-000000000002', 'Clean wave', 1000, 24);
+insert into public.categories (id, race_id, name) values ('20000000-0000-4000-8000-000000000007', '20000000-0000-4000-8000-000000000006', 'B');
+do $$
+declare
+  bib integer;
+  rider uuid;
+begin
+  for bib in 201..203 loop
+    insert into public.riders(name) values ('Fixture rider ' || bib) returning id into rider;
+    insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+    values ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000006','20000000-0000-4000-8000-000000000007',rider,bib);
+  end loop;
+end $$;
+insert into public.race_devices (race_id,device_id,role,active_from_ms)
+values ('20000000-0000-4000-8000-000000000006','20000000-0000-4000-8000-000000000008','primary',1000);
+insert into public.race_device_timers(race_id,device_id,event_id,timer_id)
+values ('20000000-0000-4000-8000-000000000006','20000000-0000-4000-8000-000000000008',
+        '20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002');
