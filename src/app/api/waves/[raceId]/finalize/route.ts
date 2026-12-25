@@ -1,5 +1,6 @@
 import { approveWaveAutomatically } from '../../../../../server/prepare-wave-freeze';
 import { staffAccountFromRequest, uuid } from '../../../../../server/staff-session';
+import { signedOffCode } from '../../../../../shared/results/signed-off';
 
 export const runtime = 'nodejs';
 
@@ -26,6 +27,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     const code = (error as { code?: string } | null)?.code;
     // A concurrent approval or change: the wave stays for an official, or another device approved it.
     if (code === '40001' || code === '40P01' || code === '23505' || code === 'P0014' || code === 'P0015') return reply({ status: 'changed' }, 409);
+    if (code === signedOffCode) return reply({ status: 'signed-off' }, 409);
     return reply({ error: 'approval-unavailable' }, 503);
   }
 }

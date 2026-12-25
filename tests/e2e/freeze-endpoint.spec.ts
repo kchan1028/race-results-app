@@ -761,6 +761,14 @@ test.describe('freeze endpoint', () => {
     });
     expect(repeated.status).toBe(409);
     expect(repeated.body).toEqual({ status: 'changed' });
+
+    psql(`update public.races set published_snapshot_seq = 1, official_snapshot_seq = 1 where id = '${waveId}'`);
+    const signedPreview = await freezeResponse(request, waveId, { token: 'official' });
+    const signed = await freezeResponse(request, waveId, { token: 'official', reviewedInput: signedPreview.body.revision });
+    expect(signed.status).toBe(409);
+    expect(signed.body).toEqual({ status: 'signed-off' });
+    psql(`update public.races set official_snapshot_seq = null where id = '${waveId}'`);
+    psql(`update public.races set published_snapshot_seq = null where id = '${waveId}'`);
     expect(psql(`select count(*) from public.result_snapshots where race_id = '${waveId}'`)).toBe('1');
 
     psql(`
