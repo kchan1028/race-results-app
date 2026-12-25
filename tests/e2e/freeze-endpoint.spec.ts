@@ -1,4 +1,5 @@
 // @covers src/server/public-results.ts
+// @covers supabase/migrations/20261225110000_public_series_read.sql
 // @covers src/app/api/waves/**/freeze/route.ts
 // @covers src/app/api/waves/**/finalize/route.ts
 // @covers src/server/prepare-wave-freeze.ts
@@ -502,6 +503,191 @@ test.describe('freeze endpoint', () => {
     if (containerId) docker(['stop', containerId]);
   });
 
+  test('public series standings use released results only and keep places when a rider is hidden @smoke', async ({ request }) => {
+    const clubId = psql(`select id from public.organizations where name = 'Fixture Club'`);
+    const seriesId = randomUUID();
+    const earlyEventId = randomUUID();
+    const scoringEventId = randomUUID();
+    const scoringWaveId = randomUUID();
+    const scoringCategoryId = randomUUID();
+    const winnerId = randomUUID();
+    const secondId = randomUUID();
+    const winnerEntryId = randomUUID();
+    const secondEntryId = randomUUID();
+    const scoringDeviceId = randomUUID();
+    const winnerCrossingId = randomUUID();
+    const secondCrossingId = randomUUID();
+    const scoringConfirmationId = randomUUID();
+    const secondFinishMs = finishMs + 1_000;
+    const winnerLicence = 'SERIES-LICENCE-WIN';
+    const secondLicence = 'SERIES-LICENCE-TWO';
+    psql(`
+      insert into public.events (id, organization_id, name, event_date, venue, timezone, discipline) values
+        ('${earlyEventId}', '${clubId}', 'Early public race', '2030-05-01', 'Fixture Park', 'America/Los_Angeles', 'criterium'),
+        ('${scoringEventId}', '${clubId}', 'Scoring race', '2030-06-02', 'Fixture Park', 'America/Los_Angeles', 'criterium');
+      insert into public.event_staff_assignments (event_id, user_id, role) values
+        ('${scoringEventId}', '${officialId}', 'official');
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count) values
+        ('${scoringWaveId}', '${scoringEventId}', 'Scoring wave', ${gunMs}, 1);
+      insert into public.categories (id, race_id, name) values ('${scoringCategoryId}', '${scoringWaveId}', 'Series A');
+      insert into public.riders (id, organization_id, name, licence_number, birth_year) values
+        ('${winnerId}', '${clubId}', 'Series winner', '${winnerLicence}', 1991),
+        ('${secondId}', '${clubId}', 'Series second', '${secondLicence}', 1992);
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib, team) values
+        ('${winnerEntryId}', '${scoringEventId}', '${scoringWaveId}', '${scoringCategoryId}', '${winnerId}', 21, 'Red team'),
+        ('${secondEntryId}', '${scoringEventId}', '${scoringWaveId}', '${scoringCategoryId}', '${secondId}', 22, 'Blue team');
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by) values
+        ('${scoringWaveId}', 1, ${gunMs}, 'starter_phone', '${officialId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms, active_to_ms) values
+        ('${scoringWaveId}', '${scoringDeviceId}', 'primary', ${gunMs}, null);
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id
+      ) values
+        ('${winnerCrossingId}', 1, '${randomUUID()}', '${scoringWaveId}', 21, ${finishMs}, ${finishMs},
+          0, 'manual', 'accepted', '${scoringDeviceId}', '${officialId}'),
+        ('${secondCrossingId}', 1, '${randomUUID()}', '${scoringWaveId}', 22, ${secondFinishMs}, ${secondFinishMs},
+          0, 'manual', 'accepted', '${scoringDeviceId}', '${officialId}');
+      insert into public.race_confirmations (id, race_id, observer_name, confirmed_by, ruling_watermark)
+      select '${scoringConfirmationId}', '${scoringWaveId}', 'Fixture Observer', '${officialId}',
+        timing_private.current_ruling_watermark('${scoringWaveId}'::uuid);
+      insert into public.series (id, organization_id, name) values ('${seriesId}', '${clubId}', 'Public series');
+      insert into public.series_points (series_id, place, points) values
+        ('${seriesId}', 1, 20), ('${seriesId}', 2, 17);
+      insert into public.series_events (series_id, event_id, organization_id, points_multiplier) values
+        ('${seriesId}', '${earlyEventId}', '${clubId}', 1),
+        ('${seriesId}', '${scoringEventId}', '${clubId}', 2);
+    `);
+
+    const seriesUrl = `${driverOrigin}/public-series?series=${seriesId}`;
+    const readSeries = async () => {
+      const response = await request.get(seriesUrl);
+      return { status: response.status(), body: await response.json() };
+    };
+
+    expect((await request.get(`${driverOrigin}/public-series?series=${randomUUID()}`)).status()).toBe(404);
+    expect((await readSeries()).status).toBe(404);
+
+    const preview = await freezeResponse(request, scoringWaveId, { token: 'official' });
+    expect(preview.status).toBe(200);
+    expect(preview.body.results).toEqual([
+      {
+        bib: 21, categoryId: scoringCategoryId, lapsDown: 0, finishOrder: 1,
+        elapsedMs: 5_000, status: 'OK', place: 1,
+      },
+      {
+        bib: 22, categoryId: scoringCategoryId, lapsDown: 0, finishOrder: 2,
+        elapsedMs: 6_000, status: 'OK', place: 2,
+      },
+    ]);
+    const frozen = await freezeResponse(request, scoringWaveId, {
+      token: 'official',
+      reviewedInput: preview.body.revision,
+    });
+    expect(frozen.status).toBe(201);
+    // A frozen snapshot on a draft event is not a public result.
+    expect((await readSeries()).status).toBe(404);
+
+    psql(`update public.events set published = true where id = '${scoringEventId}';`);
+    const unreleased = await readSeries();
+    expect(unreleased.status).toBe(200);
+    expect(unreleased.body).toEqual({
+      id: seriesId,
+      name: 'Public series',
+      club: 'Fixture Club',
+      events: [{
+        id: scoringEventId,
+        name: 'Scoring race',
+        event_date: '2030-06-02',
+        venue: 'Fixture Park',
+        discipline: 'criterium',
+        points_multiplier: 2,
+        has_results: false,
+      }],
+      categories: [],
+    });
+
+    psql(`update public.races set published_snapshot_seq = 1 where id = '${scoringWaveId}';`);
+    const released = await readSeries();
+    expect(released.status).toBe(200);
+    expect(released.body).toEqual({
+      id: seriesId,
+      name: 'Public series',
+      club: 'Fixture Club',
+      events: [{
+        id: scoringEventId,
+        name: 'Scoring race',
+        event_date: '2030-06-02',
+        venue: 'Fixture Park',
+        discipline: 'criterium',
+        points_multiplier: 2,
+        has_results: true,
+      }],
+      categories: [{
+        name: 'Series A',
+        standings: [
+          { place: 1, points: 40, name: 'Series winner', team: 'Red team' },
+          { place: 2, points: 34, name: 'Series second', team: 'Blue team' },
+        ],
+      }],
+    });
+    const releasedText = JSON.stringify(released.body);
+    expect(releasedText).not.toContain(winnerId);
+    expect(releasedText).not.toContain(secondId);
+    expect(releasedText).not.toContain(winnerLicence);
+    expect(releasedText).not.toContain(secondLicence);
+
+    psql(`update public.events set published = true where id = '${earlyEventId}';`);
+    const bothEvents = await readSeries();
+    expect(bothEvents.body.events).toEqual([
+      {
+        id: earlyEventId,
+        name: 'Early public race',
+        event_date: '2030-05-01',
+        venue: 'Fixture Park',
+        discipline: 'criterium',
+        points_multiplier: 1,
+        has_results: false,
+      },
+      {
+        id: scoringEventId,
+        name: 'Scoring race',
+        event_date: '2030-06-02',
+        venue: 'Fixture Park',
+        discipline: 'criterium',
+        points_multiplier: 2,
+        has_results: true,
+      },
+    ]);
+    expect(bothEvents.body.categories).toEqual(released.body.categories);
+
+    psql(`update public.riders set hide_from_public_results = true where id = '${winnerId}';`);
+    expect((await readSeries()).body.categories).toEqual([{
+      name: 'Series A',
+      standings: [{ place: 2, points: 34, name: 'Series second', team: 'Blue team' }],
+    }]);
+
+    psql(`update public.events set public_visibility = false where id = '${scoringEventId}';`);
+    const privateScoringEvent = await readSeries();
+    expect(privateScoringEvent.body).toEqual({
+      id: seriesId,
+      name: 'Public series',
+      club: 'Fixture Club',
+      events: [{
+        id: earlyEventId,
+        name: 'Early public race',
+        event_date: '2030-05-01',
+        venue: 'Fixture Park',
+        discipline: 'criterium',
+        points_multiplier: 1,
+        has_results: false,
+      }],
+      categories: [],
+    });
+    psql(`update public.events set published = false where id = '${earlyEventId}';`);
+    expect((await readSeries()).status).toBe(404);
+  });
+
   test('a preview reports the missing device report and a stale review writes nothing @smoke', async ({ request }) => {
     const first = await freezeResponse(request, waveId, { token: 'official' });
     const second = await freezeResponse(request, waveId, { token: 'official' });
@@ -616,10 +802,28 @@ test.describe('freeze endpoint', () => {
       bib: 7, name: 'Fixture rider', team: null, place: 1, categoryId, status: 'OK',
       time: 5_000, gap: null, lapsDown: 0, laps: 1,
     }]);
+    // The same released result earns series points, times the event's multiplier.
+    const seriesId = randomUUID();
+    psql(`
+      insert into public.series (id, organization_id, name)
+        select '${seriesId}', organization_id, 'Fixture Series' from public.events where id = '${eventId}';
+      insert into public.series_points (series_id, place, points) values ('${seriesId}', 1, 20);
+      insert into public.series_events (series_id, event_id, organization_id, points_multiplier)
+        select '${seriesId}', id, organization_id, 2 from public.events where id = '${eventId}';
+    `);
+    const seriesUrl = `${driverOrigin}/public-series?series=${seriesId}`;
+    const publicSeries = await (await request.get(seriesUrl)).json();
+    expect(publicSeries).toMatchObject({ name: 'Fixture Series', events: [{ id: eventId, points_multiplier: 2, has_results: true }] });
+    expect(publicSeries.categories).toEqual([
+      { name: 'A', standings: [{ place: 1, points: 40, name: 'Fixture rider', team: null }] },
+    ]);
+    expect(JSON.stringify(publicSeries)).not.toContain(riderId);
     psql(`update public.riders set hide_from_public_results = true where id = '${riderId}';`);
     expect((await (await request.get(publicUrl)).json()).rows).toEqual([]);
+    expect((await (await request.get(seriesUrl)).json()).categories).toEqual([{ name: 'A', standings: [] }]);
     psql(`update public.events set public_visibility = false where id = '${eventId}';`);
     expect((await request.get(publicUrl)).status()).toBe(404);
+    expect((await request.get(seriesUrl)).status()).toBe(404);
     psql(`
       update public.events set published = false, public_visibility = true where id = '${eventId}';
       update public.races set published_snapshot_seq = null where id = '${waveId}';
