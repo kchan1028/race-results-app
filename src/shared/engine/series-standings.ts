@@ -34,13 +34,15 @@ export function computeSeriesStandings({ pointsByPlace, tieBreaks, events }: {
 }): SeriesCategory[] {
   const categories = new Map<string, { name: string; lastEventId: string; riders: Map<string, SeriesStanding> }>();
 
+  if (new Set(events.map(({ eventId }) => eventId)).size !== events.length) {
+    throw new RangeError('An event counts once in a series');
+  }
   for (const { eventId, pointsMultiplier, results } of events) {
     if (!Number.isSafeInteger(pointsMultiplier) || pointsMultiplier < 1) {
       throw new RangeError('A series event needs a positive whole multiplier');
     }
     const scored = new Set<string>();
     for (const { riderId, category, place } of results) {
-      if (place === null) continue;
       const key = categoryKey(category);
       const scoredKey = JSON.stringify([key, riderId]);
       if (scored.has(scoredKey)) throw new RangeError('A rider has two results in one category at one event');
@@ -50,6 +52,7 @@ export function computeSeriesStandings({ pointsByPlace, tieBreaks, events }: {
       categories.set(key, group);
       group.name = category.trim();
       group.lastEventId = eventId;
+      if (place === null) continue;
       const rider = group.riders.get(riderId) ?? { riderId, place: 0, points: 0, wins: 0, events: [] };
       group.riders.set(riderId, rider);
       const points = (pointsByPlace.get(place) ?? 0) * pointsMultiplier;
@@ -81,5 +84,6 @@ export function computeSeriesStandings({ pointsByPlace, tieBreaks, events }: {
         rider.place = previous && compare(previous, rider) === 0 ? previous.place : index + 1;
       });
       return { category: name, standings };
-    });
+    })
+    .filter(({ standings }) => standings.length > 0);
 }

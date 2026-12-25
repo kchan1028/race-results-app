@@ -79,7 +79,7 @@ For Phase 1, a field is a start wave and its categories. A promoter can enter fi
 ### Series (P1, Phase 1.5)
 
 1. A series groups events and has a points table (for example 1st = 20, 2nd = 17).
-2. Standings per category update when an event goes Official.
+2. Standings per category update when an organizer releases a wave's results, and are labelled Provisional ([OD-13](#od-13-which-results-count-toward-series-standings)). Once official sign-off exists, they update when an event goes Official.
 3. Tie-break rules are set per series (for example most wins, then best last result).
 4. An event in a series can carry a points multiplier (for example double points at the final).
 
@@ -90,8 +90,7 @@ How standings are worked out:
 - "Most wins" counts first places in the category. "Best last result" compares places at the category's latest event; a rider not placed there ranks behind one who was.
 - Riders still tied after every rule share a place, and the next place is skipped.
 - Riders with no points are not listed.
-
-Which results count before official sign-off exists is open in [OD-13](#od-13-which-results-count-toward-series-standings).
+- Only released results from public, published events count.
 
 ### Roles (P0)
 
@@ -304,10 +303,8 @@ Unanswered questions that affect requirements. Each entry records:
 - **Question:** Official sign-off is not built, so no event can go Official yet. Should series standings wait for sign-off, or show released results labelled Provisional until then?
 - **Raised:** 2026-12-25, **Owner:** project owner
 - **Why it matters:** the first option means building official sign-off before anyone can see standings. The second shows standings sooner, but they can change after official review.
-- **Provisional assumption:** none. The requirement stays "when an event goes Official".
-- **Can proceed / blocked:** the standings calculation can proceed. Loading results into it and the standings page are blocked.
-- **Revisit when:** before the standings page is built.
-- **Resolution:**
+- **Can proceed / blocked:** can proceed.
+- **Resolution:** 2026-12-25, project owner: count released results and label the standings Provisional.
 
 ## Research baseline
 

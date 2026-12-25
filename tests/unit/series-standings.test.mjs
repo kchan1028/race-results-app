@@ -62,10 +62,17 @@ test('breaks a tie by wins, then by the place at the last event', () => {
   ]);
 });
 
-test('the last event is the last one that placed riders in that category', () => {
+test('the last event is the last one that ran that category', () => {
   assert.deepEqual(table([
     event('one', ['ana', 'bea']), event('two', ['bea', 'ana']), event('three', ['cy'], { category: 'B' }),
   ]), [['A', [[1, 'bea', 37], [2, 'ana', 37]]], ['B', [[1, 'cy', 20]]]]);
+});
+
+test('a last event that placed nobody does not fall back to an earlier one', () => {
+  const unplaced = { eventId: 'three', pointsMultiplier: 1, results: ['ana', 'bea'].map((riderId) => ({ riderId, category: 'A', place: null })) };
+  assert.deepEqual(table([event('one', ['ana', 'bea']), event('two', ['bea', 'ana']), unplaced]),
+    [['A', [[1, 'ana', 37], [1, 'bea', 37]]]]);
+  assert.deepEqual(table([unplaced]), []);
 });
 
 test('riders still tied share a place and the next place is skipped', () => {
@@ -89,8 +96,9 @@ test('the order of rows within an event does not change the standings', () => {
   assert.deepEqual(table(reversed, { tieBreaks: [] }), table([first, second], { tieBreaks: [] }));
 });
 
-test('refuses a rider scored twice in one category at one event, and a bad multiplier', () => {
+test('refuses a repeated event, a rider scored twice in one category at one event, and a bad multiplier', () => {
   const twice = event('one', ['ana', 'bea']);
   assert.throws(() => table([{ ...twice, results: [...twice.results, { riderId: 'ana', category: 'a ', place: 3 }] }]), RangeError);
+  assert.throws(() => table([event('one', ['ana']), event('one', ['ana'])]), RangeError);
   assert.throws(() => table([event('one', ['ana'], { pointsMultiplier: 0 })]), RangeError);
 });
