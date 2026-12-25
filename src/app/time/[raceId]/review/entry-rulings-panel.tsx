@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
+import { signedOffCode, signedOffMessage } from '../../../../shared/results/signed-off';
 import styles from './wave-review.module.css';
 
 const rulingLabels = {
@@ -139,6 +140,7 @@ function RulingForm({ raceId, entry, criterium, saving, onSaving, onResult }: {
       const { error } = await client.rpc('record_entry_ruling', { ...input, write_id: id });
       if (!error) onResult(`Ruling saved for bib ${entry.bib}.`, true, true);
       else if (error.code === 'P0013') onResult('The ruling changed. Review the latest ruling and try again.', true, true);
+      else if (error.code === signedOffCode) onResult(signedOffMessage, false, false);
       else if (error.code === '22023' || error.code === '23514') onResult('Check that the ruling and lap values fit this wave.', false, false);
       else onResult('Couldn’t confirm the save. Try again with the same details.', false, false);
     } catch {

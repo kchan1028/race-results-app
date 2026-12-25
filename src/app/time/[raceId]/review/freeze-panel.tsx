@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { aborted } from '../../../../client/aborted';
 import { browserSupabase } from '../../../../client/supabase';
+import { signedOffMessage } from '../../../../shared/results/signed-off';
 import type { computeCriteriumResults } from '../../../../shared/engine/criterium-results';
 import { ConfirmAction } from '../../../confirm-action';
 import styles from './wave-review.module.css';
@@ -183,6 +184,8 @@ export function FreezePanel({ raceId, criterium, reviewVersion, reviewState, not
         setSnapshot(undefined);
         setPreview(result.readiness ? result : undefined);
         setMessage('The wave isn’t ready to approve. Finish any steps listed above, then reload the results.');
+      } else if (result.status === 'signed-off') {
+        setMessage(signedOffMessage);
       } else if (reviewedInput && response.status >= 500) {
         setUnconfirmedAfter(preview?.snapshotSeq ?? 0);
       } else {

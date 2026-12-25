@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import { signedOffCode, signedOffMessage } from '../../../shared/results/signed-off';
 import type { ImportedEntry } from '../../../shared/import/registrations';
 import styles from './save-import.module.css';
 import { StatusIcon } from '../../status-icon';
@@ -53,6 +54,7 @@ export function SaveImport({ client, session, entries, onSaving }: {
       if (error) {
         setFailure(error.code === '42501'
           ? 'You need to be an organizer of the selected event.'
+          : error.code === signedOffCode ? signedOffMessage
           : error.code === '22023' || error.code === '23505' || error.code === '55P03'
             ? error.message
             : 'We couldn’t confirm the import. Check your connection and try again.');

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
+import { signedOffCode, signedOffMessage } from '../../../../shared/results/signed-off';
 import styles from './wave-review.module.css';
 
 type MeasuredCrossing = { crossing_id: string; version: number; bib: number | null; crossed_at_ms: number | null };
@@ -48,6 +49,8 @@ export function BibCorrectionForm({ raceId, crossings, bibs, gunTimeMs, onChange
         setStatus('The crossing changed. Review the latest crossing list before trying again.');
         form.reset();
         onChanged();
+      } else if (error.code === signedOffCode) {
+        setStatus(signedOffMessage);
       } else if (error.code === '22023') {
         setStatus('Choose a manual crossing and a different bib entered in the wave.');
       } else {

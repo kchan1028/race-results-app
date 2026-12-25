@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
+import { signedOffCode, signedOffMessage } from '../../../../shared/results/signed-off';
 import { orderCrossings } from '../../../../shared/engine/crossing-order';
 import { selectCrossingsToFix, selectScoringCrossings } from '../../../../shared/engine/result-inputs';
 import styles from './wave-review.module.css';
@@ -255,7 +256,8 @@ function ReviewDetails({ raceId, wave, onPlaced, results, rulings }: {
         evidence,
       });
       if (error) {
-        setStatus('Couldn’t confirm the placement. Reload if the crossing list has changed.');
+        setStatus(error.code === signedOffCode ? signedOffMessage
+          : 'Couldn’t confirm the placement. Reload if the crossing list has changed.');
       } else {
         setRetry(undefined);
         setStatus(`Bib ${bib} placed without a measured time.`);

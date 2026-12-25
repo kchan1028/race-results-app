@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
+import { signedOffCode, signedOffMessage } from '../../../../shared/results/signed-off';
 import styles from './wave-review.module.css';
 
 type Crossing = { crossing_id: string; version: number; bib: number | null; crossed_at_ms: number | null };
@@ -48,6 +49,8 @@ export function RemoveCrossingForm({ raceId, crossings, gunTimeMs, onChanged }: 
         setStatus('The crossing changed. Review the refreshed list before trying again.');
         form.reset();
         onChanged();
+      } else if (error.code === signedOffCode) {
+        setStatus(signedOffMessage);
       } else if (error.code === '22023' || error.code === '42501') {
         setStatus(error.message);
       } else {
