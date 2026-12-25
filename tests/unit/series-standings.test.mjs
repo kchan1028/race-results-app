@@ -49,6 +49,15 @@ test('scores each category on its own and matches its name across events', () =>
   ]);
 });
 
+test('a rider who races two categories at one event scores in each', () => {
+  const masters = event('one', ['ana', 'bea'], { category: 'Masters' });
+  const open = event('one', ['cy', 'ana'], { category: 'Open' });
+  assert.deepEqual(table([{ ...masters, results: [...masters.results, ...open.results] }]), [
+    ['Masters', [[1, 'ana', 20], [2, 'bea', 17]]],
+    ['Open', [[1, 'cy', 20], [2, 'ana', 17]]],
+  ]);
+});
+
 test('breaks a tie by wins, then by the place at the last event', () => {
   const points = new Map([[1, 20], [2, 10], [3, 10], [4, 0]]);
   // ana wins once; bea and cy reach the same 20 points without a win.

@@ -4,7 +4,10 @@ export type SeriesTieBreak = typeof seriesTieBreaks[number];
 export type SeriesEvent = {
   eventId: string;
   pointsMultiplier: number;
-  /** One row per rider. `place` is the place within the category, or null for a rider who was not placed. */
+  /**
+   * One row per rider in each category; a rider may race two categories at one event and scores in both.
+   * `place` is the place within the category, or null for a rider who was not placed.
+   */
   results: readonly { riderId: string; category: string; place: number | null }[];
 };
 

@@ -86,7 +86,7 @@ For Phase 1, a field is a start wave and its categories. A promoter can enter fi
 How standings are worked out:
 
 - A rider earns the points for their place in the category, times the event's multiplier. A pulled rider has a place, so they earn points. A rider with no place, or a place outside the points table, earns none.
-- Categories match across events by name, ignoring upper and lower case.
+- Categories match across events by name, ignoring upper and lower case. A rider who races two categories at one event scores in both.
 - "Most wins" counts first places in the category. "Best last result" compares places at the category's latest event; a rider not placed there ranks behind one who was.
 - Riders still tied after every rule share a place, and the next place is skipped.
 - Riders with no points are not listed.
