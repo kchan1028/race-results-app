@@ -269,7 +269,7 @@ export const pages = {
     mistakes: [
       'Approving records DNF for each rider with no finish and no ruling. Change those riders first if DNF is wrong.',
       'A ruling you already made is kept. A later approval does not replace it.',
-      'Releasing the result on the public page is a separate step, under Event visibility.',
+      'Releasing the result on the public page is a separate step, under Event visibility. An official signs it off after that.',
     ],
     empty: 'This wave did not open. Check that you are assigned to the event, then try again.',
   },

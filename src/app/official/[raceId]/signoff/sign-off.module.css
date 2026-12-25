@@ -1,0 +1,5 @@
+/* Ruled rows without bullets: the place or the sentence starts each row. */
+.rows {
+  padding-inline-start: 0;
+  list-style: none;
+}

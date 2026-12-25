@@ -127,6 +127,7 @@ export function WaveReview({ raceId }: { raceId: string }) {
           </div>
         )
         : <>
+            <p><Link href={`/official/${raceId}/signoff`}>Sign off released results</Link></p>
             {loaded?.stale && (
               <p role="status">Couldn’t refresh this wave. What you see may be out of date. Reload the results to try again.</p>
             )}

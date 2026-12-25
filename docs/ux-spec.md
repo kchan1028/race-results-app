@@ -101,9 +101,12 @@ The review queue is Phase 1.5: in the club MVP, Mark and invalid-bib rows are fi
 
 ## Results sign-off
 
-- Summary per category: finishers, DNF/DNS/DQ counts, open review items (must be 0), open protests.
-- Sign off button disabled until review items = 0; shows who signed and when afterwards.
-- After sign-off: status becomes Official, results lock; edits require "Reopen" with a reason (audited).
+The [sign-off screen](../src/app/official/[raceId]/signoff/sign-off.tsx) opens from Wave review and covers one wave.
+
+- Summary per category: finishers, counts of DNF, DNS, DQ and other rulings, then the released placings.
+- **Sign off results** appears only when the latest approval is released and nothing changed after it. Otherwise the screen says what to do next. The confirmation asks the official to check that no protest is open, because the app does not record protests.
+- Afterwards it shows whether the reader or another staff member signed, and when. It leaves out names, because staff accounts have only an email address.
+- After sign-off the results lock. Changing them needs **Reopen results** with a reason, which goes into the change log. The public Official label is Planned.
 
 ## Event setup wizard (promoter, target under 30 minutes)
 
