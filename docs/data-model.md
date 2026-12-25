@@ -17,18 +17,18 @@ The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) an
 
 ## Series
 
-A club can store a series, the points for each place, tie-break rules in order, and the events in that series. The [series migration](../supabase/migrations/20261223210000_series_points.sql) adds the tables. Nothing calculates standings from them.
+A club can store a series, the points for each place, tie-break rules in order, and the events in that series. The [series migration](../supabase/migrations/20261223210000_series_points.sql) adds the tables. The [standings engine](../src/shared/engine/series-standings.ts) calculates standings from the same rules, but nothing loads these tables into it yet.
 
 | Table | Columns and constraints |
 |---|---|
 | `series` | UUID `id`, `organization_id`, and nonblank `name`. The club and id together are unique. |
 | `series_points` | `series_id`, a positive `place`, and `points` of zero or more. Each place is listed once. Two places can share a points value. |
-| `series_tie_breaks` | `series_id`, a positive `sort_order`, and a nonblank `rule`. The same rule is listed once. The text is stored and not applied. |
+| `series_tie_breaks` | `series_id`, a positive `sort_order`, and a `rule`: `most wins` or `best last result` ([rule check](../supabase/migrations/20261225100000_series_tie_break_rules.sql)). The same rule is listed once. |
 | `series_events` | `event_id` is the primary key, so an event belongs to one series. Also `series_id`, `organization_id`, and a positive whole `points_multiplier` that defaults to 1. A value of 2 is the double-points case. The series and the event must belong to that same club. |
 
 The migration adds a unique key on `events (organization_id, id)` for that club check. Deleting a club, series, or event that is still referenced is refused. Row-level security is on, and API roles have no grants. No function writes these tables. There is no standings table. Official sign-off is still a later step, and each category still belongs to one wave.
 
-The [series tests](../supabase/tests/series_points.sql) cover one series per event, another club's event, a repeated place, a blank rule, a zero multiplier, and API-role grants.
+The [series tests](../supabase/tests/series_points.sql) cover one series per event, another club's event, a repeated place, a blank or unknown rule, a zero multiplier, and API-role grants.
 
 ## Registration import
 

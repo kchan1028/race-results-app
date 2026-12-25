@@ -62,6 +62,12 @@ begin
   end;
 
   begin
+    insert into public.series_tie_breaks (series_id, sort_order, rule) values (fixture_series, 3, 'most seconds');
+    raise exception 'Allowed a tie-break the standings can''t apply';
+  exception when check_violation then null;
+  end;
+
+  begin
     insert into public.series_tie_breaks (series_id, sort_order, rule) values (fixture_series, 3, 'most wins');
     raise exception 'Allowed a repeated tie-break';
   exception when unique_violation then null;

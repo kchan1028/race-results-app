@@ -79,9 +79,18 @@ For Phase 1, a field is a start wave and its categories. A promoter can enter fi
 ### Series (P1, Phase 1.5)
 
 1. A series groups events and has a points table (for example 1st = 20, 2nd = 17).
-2. Standings per category update when an event goes Official.
+2. Standings per category update when an organizer releases a wave's results, and are labelled Provisional ([OD-13](#od-13-which-results-count-toward-series-standings)). Once official sign-off exists, they update when an event goes Official.
 3. Tie-break rules are set per series (for example most wins, then best last result).
 4. An event in a series can carry a points multiplier (for example double points at the final).
+
+How standings are worked out:
+
+- A rider earns the points for their place in the category, times the event's multiplier. A pulled rider has a place, so they earn points. A rider with no place, or a place outside the points table, earns none.
+- Categories match across events by name, ignoring upper and lower case. A rider who races two categories at one event scores in both.
+- "Most wins" counts first places in the category. "Best last result" compares places at the category's latest event; a rider not placed there ranks behind one who was.
+- Riders still tied after every rule share a place, and the next place is skipped.
+- Riders with no points are not listed.
+- Only released results from public, published events count.
 
 ### Roles (P0)
 
@@ -288,6 +297,14 @@ Unanswered questions that affect requirements. Each entry records:
 - **Why it matters:** when this was raised, the first approval of any kind locked the gun time and closed phone replacement and timer Undo. That suits an official who has just checked the wave. An automatic approval happens before anyone has checked it, so a wrong gun time could not be corrected.
 - **Can proceed / blocked:** can proceed.
 - **Resolution:** 2026-12-23, project owner: both stay open after an automatic approval and lock when an official approves. A correction does not change the automatic snapshot; the official approves again to save the corrected results. Timer Undo and the unresolved-sprint mark still close at the first approval of either kind.
+
+### OD-13: Which results count toward series standings
+
+- **Question:** Official sign-off is not built, so no event can go Official yet. Should series standings wait for sign-off, or show released results labelled Provisional until then?
+- **Raised:** 2026-12-25, **Owner:** project owner
+- **Why it matters:** the first option means building official sign-off before anyone can see standings. The second shows standings sooner, but they can change after official review.
+- **Can proceed / blocked:** can proceed.
+- **Resolution:** 2026-12-25, project owner: count released results and label the standings Provisional.
 
 ## Research baseline
 
