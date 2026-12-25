@@ -42,6 +42,7 @@ test('an official reviews the current input and replays the frozen synthetic fin
   });
 
   await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('link', { name: 'Sign off released results' })).toHaveAttribute('href', '/official/fixture-wave/signoff');
   await expect(page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem')).toHaveCount(3);
   const headingOrder = await page.evaluate(() => [...document.querySelectorAll('h2')].map((heading) => heading.textContent));
   expect(headingOrder).toContain('This wave');
@@ -357,9 +358,11 @@ test('losing access clears the results and the review, and Try again loads them 
   await expect(page.getByText('Couldn’t open this wave for review.', { exact: false })).toBeVisible();
   await expect(results).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'This wave' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Sign off released results' })).toHaveCount(0);
   denied = false;
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(results).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign off released results' })).toHaveAttribute('href', '/official/fixture-wave/signoff');
 });
 
 test('a session that ended clears the results instead of leaving them ready to approve', async ({ page }) => {

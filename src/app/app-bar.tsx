@@ -10,7 +10,7 @@ import { ThemeToggle } from './theme-toggle';
 const tools = [
   { tool: 'time', href: '/time', label: 'Time', owns: (path: string) => path.startsWith('/time') && !path.endsWith('/review') },
   { tool: 'start', href: '/start', label: 'Start', owns: (path: string) => path.startsWith('/start') },
-  { tool: 'review', href: '/review', label: 'Review', owns: (path: string) => path.startsWith('/review') || path.endsWith('/review') },
+  { tool: 'review', href: '/review', label: 'Review', owns: (path: string) => path.startsWith('/review') || path.endsWith('/review') || path.endsWith('/signoff') },
   { tool: 'events', href: '/admin/events/new', label: 'Events', owns: (path: string) => path.startsWith('/admin/events') },
   { tool: 'import', href: '/admin/import', label: 'Import', owns: (path: string) => path.startsWith('/admin/import') },
 ];

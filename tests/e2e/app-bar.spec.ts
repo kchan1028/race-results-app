@@ -51,6 +51,7 @@ test('a wave review belongs to Review, and other time routes stay on Time @smoke
     { path: '/time/pair', current: 'Time' },
     { path: '/time/fixture-wave', current: 'Time' },
     { path: '/time/fixture-wave/review', current: 'Review' },
+    { path: '/official/fixture-wave/signoff', current: 'Review' },
     { path: '/review/handoff', current: 'Review' },
     { path: '/admin/events/new', current: 'Events' },
   ];
