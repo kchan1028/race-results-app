@@ -53,7 +53,7 @@ begin
   insert into public.categories(race_id, name) values (wave, 'Fixture A') returning id into category;
   insert into public.riders(organization_id, name) values (club, 'Synthetic rider') returning id into rider;
   insert into public.entries(event_id, race_id, category_id, rider_id, bib) values (event, wave, category, rider, 101) returning id into entry;
-  insert into public.races(event_id, name, scheduled_start_ms, lap_count) values (event, 'Other wave', 0, 1) returning id into other_wave;
+  insert into public.races(event_id, name, scheduled_start_ms, lap_count) values (event, 'Other wave', 1000, 1) returning id into other_wave;
   insert into public.categories(race_id, name) values (other_wave, 'Fixture B') returning id into other_category;
   insert into public.riders(organization_id, name) values (club, 'Moving rider') returning id into moved_rider;
   insert into public.entries(event_id, race_id, category_id, rider_id, bib) values (event, wave, category, moved_rider, 102) returning id into moved_entry;
@@ -100,6 +100,17 @@ begin
     raise exception 'The sign-off was recorded wrongly: %', view;
   end if;
 
+  -- A signed pilot result stays provisional in public. After the pilot it reads as official.
+  update public.events set published = true where id = event;
+  if timing_private.read_public_event(event) #> '{waves,0,official}' is distinct from 'false'::jsonb then
+    raise exception 'A pilot result was labelled official';
+  end if;
+  update public.events set pilot = false where id = event;
+  if timing_private.read_public_event(event) #> '{waves,0,official}' is distinct from 'true'::jsonb
+    or timing_private.read_public_event(event) #> '{waves,1,official}' is distinct from 'false'::jsonb then
+    raise exception 'The official label does not match the sign-off';
+  end if;
+
   -- Everything that could change the signed results is refused.
   perform pg_temp.refused(format('insert into public.entry_rulings(entry_id, version, client_id, kind, source, made_by, made_at_ms)
     values (%L, 1, gen_random_uuid(), ''dnf'', ''judge'', %L, 1)', entry, official), 'P0017', 'A ruling after sign-off');
@@ -142,6 +153,9 @@ begin
   if view ->> 'official' is not null or (view ->> 'released')::integer is distinct from 2
     or view #>> '{changes,0,action}' is distinct from 'reopened' or view #>> '{changes,0,reason}' is distinct from 'Late protest' then
     raise exception 'The reopened wave is wrong: %', view;
+  end if;
+  if timing_private.read_public_event(event) #> '{waves,0,official}' is distinct from 'false'::jsonb then
+    raise exception 'A reopened result is still labelled official';
   end if;
   insert into public.entry_rulings(entry_id, version, client_id, kind, source, made_by, made_at_ms)
     values (entry, 1, gen_random_uuid(), 'dq', 'judge', official, 1);

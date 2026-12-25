@@ -80,10 +80,14 @@
   background: var(--color-check-wash);
   padding: var(--space-1) var(--space-2);
 }
-.public-page .result-tag[data-published='true'],
+.public-page .result-tag[data-status='provisional'],
 .public-provisional {
   color: var(--color-attention);
   background: var(--color-attention-wash);
+}
+.public-page .result-tag[data-status='official'] {
+  color: var(--color-done);
+  background: var(--color-done-wash);
 }
 .public-provisional {
   padding: var(--space-2) var(--space-3);

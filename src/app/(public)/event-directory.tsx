@@ -48,7 +48,7 @@ export async function EventDirectory({ searchParams, path }: {
             <span><strong className="destination-name">{event.name}</strong><span className="event-meta">
               {event.venue} · {event.discipline === 'road' ? 'Road' : 'Criterium'} · {date.getUTCFullYear()}
             </span></span>
-            <ResultStatus available={event.has_results} />
+            <ResultStatus status={event.has_results ? 'available' : 'pending'} />
           </a></li>;
         })}
       </ul>}

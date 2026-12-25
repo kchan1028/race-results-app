@@ -12,6 +12,7 @@
 // @covers supabase/migrations/20261204136000_freeze_server_access.sql
 // @covers supabase/migrations/20261204137000_replay_frozen_wave.sql
 // @covers supabase/migrations/20261223200000_wave_needs_official.sql
+// @covers supabase/migrations/20261226120000_public_official_label.sql
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -801,16 +802,31 @@ test.describe('freeze endpoint', () => {
     expect(unreleased.status()).toBe(200);
     const unreleasedBody = await unreleased.json();
     expect(unreleasedBody.rows).toBeNull();
-    expect(unreleasedBody.wave).toMatchObject({ id: waveId, has_results: false });
+    expect(unreleasedBody.wave).toMatchObject({ id: waveId, has_results: false, official: false });
     expect(JSON.stringify(unreleasedBody)).not.toContain('Fixture rider');
     expect((await request.get(`${driverOrigin}/public-wave?event=${eventId}&wave=${randomUUID()}`)).status()).toBe(404);
     psql(`update public.races set published_snapshot_seq = 1 where id = '${waveId}';`);
     const publicResult = await request.get(publicUrl);
     expect(publicResult.status()).toBe(200);
-    expect((await publicResult.json()).rows).toEqual([{
+    const releasedBody = await publicResult.json();
+    expect(releasedBody.rows).toEqual([{
       bib: 7, name: 'Fixture rider', team: null, place: 1, categoryId, status: 'OK',
       time: 5_000, gap: null, lapsDown: 0, laps: 1,
     }]);
+    // A signed pilot stays provisional. After the pilot, the same sign-off is official until it reopens.
+    expect(releasedBody.wave).toMatchObject({ id: waveId, has_results: true, official: false });
+    psql(`update public.races set official_snapshot_seq = 1 where id = '${waveId}'`);
+    const pilotSigned = await (await request.get(publicUrl)).json();
+    expect(pilotSigned.wave).toMatchObject({ has_results: true, official: false });
+    expect(pilotSigned.rows).toEqual(releasedBody.rows);
+    psql(`update public.events set pilot = false where id = '${eventId}'`);
+    const official = await (await request.get(publicUrl)).json();
+    expect(official.wave).toMatchObject({ has_results: true, official: true });
+    expect(official.rows).toEqual(releasedBody.rows);
+    psql(`update public.races set official_snapshot_seq = null where id = '${waveId}'`);
+    const reopened = await (await request.get(publicUrl)).json();
+    expect(reopened.wave).toMatchObject({ has_results: true, official: false });
+    psql(`update public.events set pilot = true where id = '${eventId}'`);
     // The same released result earns series points, times the event's multiplier.
     const seriesId = randomUUID();
     psql(`

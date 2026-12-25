@@ -279,7 +279,7 @@ export const pages = {
     goal: 'Show one category\'s finish order for this wave.',
     why: 'A rider\'s time is how long they took after this wave\'s gun time, not after another wave.',
     example: 'Pick Women 35-44, then search a name or a bib inside that category.',
-    does: 'This page is what riders see. It lists one category at a time. Placings can change until the result is official.',
+    does: 'This page is what riders see. It lists one category at a time. Placings can change until the page says Official results.',
     tasks: [
       'Pick the category.',
       'Search by rider name, team, or bib.',

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { publicEvent } from '../../../../server/public-results';
 import { uuid } from '../../../../server/staff-session';
-import { EventDetails, ResultStatus } from '../../event-display';
+import { EventDetails, ResultStatus, waveStatus } from '../../event-display';
 
 export default async function EventPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
@@ -21,7 +21,7 @@ export default async function EventPage({ params }: { params: Promise<{ eventId:
           <span><strong className="destination-name">{wave.name}</strong><span className="event-meta">
             {start.format(wave.scheduled_start_ms)} · {wave.categories.map(({ name }) => name).join(' · ')}
           </span></span>
-          <ResultStatus available={wave.has_results} />
+          <ResultStatus status={waveStatus(wave)} />
         </a></li>)}
       </ul> : <p>No races scheduled.</p>}
     </main>
