@@ -1,4 +1,5 @@
 // @covers src/server/public-results.ts
+// @covers supabase/migrations/20261225110000_public_series_read.sql
 // @covers src/app/api/waves/**/freeze/route.ts
 // @covers src/app/api/waves/**/finalize/route.ts
 // @covers src/server/prepare-wave-freeze.ts
@@ -616,10 +617,28 @@ test.describe('freeze endpoint', () => {
       bib: 7, name: 'Fixture rider', team: null, place: 1, categoryId, status: 'OK',
       time: 5_000, gap: null, lapsDown: 0, laps: 1,
     }]);
+    // The same released result earns series points, times the event's multiplier.
+    const seriesId = randomUUID();
+    psql(`
+      insert into public.series (id, organization_id, name)
+        select '${seriesId}', organization_id, 'Fixture Series' from public.events where id = '${eventId}';
+      insert into public.series_points (series_id, place, points) values ('${seriesId}', 1, 20);
+      insert into public.series_events (series_id, event_id, organization_id, points_multiplier)
+        select '${seriesId}', id, organization_id, 2 from public.events where id = '${eventId}';
+    `);
+    const seriesUrl = `${driverOrigin}/public-series?series=${seriesId}`;
+    const publicSeries = await (await request.get(seriesUrl)).json();
+    expect(publicSeries).toMatchObject({ name: 'Fixture Series', events: [{ id: eventId, points_multiplier: 2, has_results: true }] });
+    expect(publicSeries.categories).toEqual([
+      { name: 'A', standings: [{ place: 1, points: 40, name: 'Fixture rider', team: null }] },
+    ]);
+    expect(JSON.stringify(publicSeries)).not.toContain(riderId);
     psql(`update public.riders set hide_from_public_results = true where id = '${riderId}';`);
     expect((await (await request.get(publicUrl)).json()).rows).toEqual([]);
+    expect((await (await request.get(seriesUrl)).json()).categories).toEqual([{ name: 'A', standings: [] }]);
     psql(`update public.events set public_visibility = false where id = '${eventId}';`);
     expect((await request.get(publicUrl)).status()).toBe(404);
+    expect((await request.get(seriesUrl)).status()).toBe(404);
     psql(`
       update public.events set published = false, public_visibility = true where id = '${eventId}';
       update public.races set published_snapshot_seq = null where id = '${waveId}';
