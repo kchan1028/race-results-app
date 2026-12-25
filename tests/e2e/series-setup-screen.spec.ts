@@ -135,6 +135,8 @@ test('an existing series loads its setup, and a new one starts empty with a new 
     await expect(page.getByText(problem)).toBeVisible();
   }
   expect(new Set(writes.map((write) => write.target_series)).size).toBe(3);
+  // Neither draft carries over the events of the series shown before it.
+  expect(writes.slice(1)).toMatchObject([{ member_events: [] }, { member_events: [] }]);
 });
 
 test('unsaved edits survive a sign-in refresh, and the series cannot be switched during a save', async ({ page }) => {
