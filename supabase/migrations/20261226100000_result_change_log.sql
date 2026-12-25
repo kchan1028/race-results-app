@@ -175,20 +175,19 @@ create trigger log_result_change after insert on public.result_snapshots
 for each row execute function timing_private.log_approval_change();
 
 -- A snapshot keeps the riders it was scored with, but the public page reads each name and team live. A rider
--- who moved to another wave can still appear in the old wave's results. The last released snapshot comes first.
+-- who moved to another wave can still appear in the old wave's released results. Drafts never count here.
 create function timing_private.waves_scoring(scored_rider uuid, scored_entry uuid)
 returns table (race_id uuid, bib integer, released boolean)
 language sql stable
 set search_path = ''
 as $$
   select distinct on (wave.id) wave.id, saved.bib, coalesce(snapshot.seq = wave.published_snapshot_seq, false)
-  from public.races as wave join public.result_snapshots as snapshot on snapshot.race_id = wave.id
+  from public.result_changes as release
+  join public.races as wave on wave.id = release.race_id
+  join public.result_snapshots as snapshot on snapshot.race_id = wave.id and snapshot.seq = (release.after ->> 'snapshot')::integer
   cross join lateral jsonb_to_recordset(snapshot.scoring_roster) as saved(entry_id uuid, rider_id uuid, bib integer)
-  where saved.rider_id = scored_rider or saved.entry_id = scored_entry
-  order by wave.id, snapshot.seq = (
-    select (change.after ->> 'snapshot')::integer from public.result_changes as change
-    where change.race_id = wave.id and change.action = 'released' order by change.id desc limit 1
-  ) desc nulls last, snapshot.seq desc;
+  where release.action = 'released' and (saved.rider_id = scored_rider or saved.entry_id = scored_entry)
+  order by wave.id, release.id desc;
 $$;
 
 create function timing_private.log_entry_change()
