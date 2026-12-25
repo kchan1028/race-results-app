@@ -92,7 +92,7 @@ begin
       'record_race_start(uuid,integer,bigint,text)',
       'record_unmeasured_place(uuid,uuid,integer,uuid,integer,text)',
       'remove_official_crossing(uuid,uuid,integer,uuid,text)',
-      'save_series_setup(uuid,uuid,text,integer[],text[],jsonb)',
+      'save_series_setup(uuid,uuid,text,integer[],text[],jsonb,integer)',
       'set_event_publication(uuid,boolean,boolean)',
       'set_wave_publication(uuid,integer)',
       'timing_server_epoch_ms()');

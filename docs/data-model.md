@@ -21,14 +21,14 @@ A club can store a series, the points for each place, tie-break rules in order, 
 
 | Table | Columns and constraints |
 |---|---|
-| `series` | UUID `id`, `organization_id`, and nonblank `name`. The club and id together are unique. |
+| `series` | UUID `id`, `organization_id`, nonblank `name`, and `setup_version`, which goes up with each saved edit. The club and id together are unique. |
 | `series_points` | `series_id`, a positive `place`, and `points` of zero or more. Each place is listed once. Two places can share a points value. |
 | `series_tie_breaks` | `series_id`, a positive `sort_order`, and a `rule`: `most wins` or `best last result` ([rule check](../supabase/migrations/20261225100000_series_tie_break_rules.sql)). The same rule is listed once. |
 | `series_events` | `event_id` is the primary key, so an event belongs to one series. Also `series_id`, `organization_id`, and a positive whole `points_multiplier` that defaults to 1. A value of 2 is the double-points case. The series and the event must belong to that same club. |
 
-The migration adds a unique key on `events (organization_id, id)` for that club check. Deleting a club, series, or event that is still referenced is refused. Row-level security is on, and API roles have no table grants. A club’s organizers read and save a series through the [series setup functions](../supabase/migrations/20261225130000_series_setup.sql). A save replaces the points, tie-break rules and events together. There is no standings table. Official sign-off is still a later step, and each category still belongs to one wave.
+The migration adds a unique key on `events (organization_id, id)` for that club check. Deleting a club, series, or event that is still referenced is refused. Row-level security is on, and API roles have no table grants. A club’s organizers read and save a series through the [series setup functions](../supabase/migrations/20261225130000_series_setup.sql). A save replaces the points, tie-break rules and events together. A save based on an older `setup_version` is refused, unless the stored setup already matches it, so a retry after a lost reply is safe. There is no standings table. Official sign-off is still a later step, and each category still belongs to one wave.
 
-The [series tests](../supabase/tests/series_points.sql) cover one series per event, another club's event, a repeated place, a blank or unknown rule, a zero multiplier, and API-role grants. The [setup tests](../supabase/tests/series_setup.sql) cover who can save, replacing a setup, and refused saves.
+The [series tests](../supabase/tests/series_points.sql) cover one series per event, another club's event, a repeated place, a blank or unknown rule, a zero multiplier, and API-role grants. The [setup tests](../supabase/tests/series_setup.sql) cover who can save, replacing a setup, a retry, a stale retry, and refused saves.
 
 ## Registration import
 

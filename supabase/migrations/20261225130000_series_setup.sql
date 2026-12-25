@@ -1,5 +1,8 @@
+-- Counts the saves, so a save based on an older setup is refused instead of undoing a newer one.
+alter table public.series add column setup_version integer not null default 1;
+
 -- Lets a club's organizers set up a series. Saving replaces the whole setup in one transaction, so
--- the standings never see half of a change, and a retry with the same series id is safe.
+-- the standings never see half of a change.
 create function public.list_my_series_setup()
 returns table (organization_id uuid, organization_name text, series jsonb, events jsonb)
 language sql stable security definer
@@ -8,7 +11,7 @@ as $$
   select club.id, club.name,
     coalesce((
       select jsonb_agg(jsonb_build_object(
-        'id', series.id, 'name', series.name,
+        'id', series.id, 'name', series.name, 'version', series.setup_version,
         'points', coalesce((select jsonb_agg(jsonb_build_object('place', award.place, 'points', award.points) order by award.place)
           from public.series_points as award where award.series_id = series.id), '[]'::jsonb),
         'tie_breaks', coalesce((select jsonb_agg(tie_break.rule order by tie_break.sort_order)
@@ -30,17 +33,19 @@ as $$
   order by club.name, club.id;
 $$;
 
--- place_points lists the points for 1st, 2nd, 3rd place and so on.
+-- place_points lists the points for 1st, 2nd, 3rd place and so on. expected_version is the version the
+-- organizer started from, or 0 for a new series.
 create function public.save_series_setup(
   target_organization uuid, target_series uuid, series_name text,
-  place_points integer[], tie_break_rules text[], member_events jsonb
+  place_points integer[], tie_break_rules text[], member_events jsonb,
+  expected_version integer
 )
 returns void
 language plpgsql security definer
 set search_path = ''
 as $$
 declare
-  owner_club uuid;
+  stored public.series%rowtype;
   trimmed_name text := btrim(series_name, E' \t\r\n');
 begin
   perform from public.organization_organizers as membership
@@ -73,12 +78,27 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('save_series_setup:' || target_series::text, 0));
-  select existing.organization_id into owner_club from public.series as existing where existing.id = target_series;
-  if owner_club <> target_organization then
+  select existing.* into stored from public.series as existing where existing.id = target_series;
+  if stored.organization_id <> target_organization then
     raise exception 'You must be assigned to organize events for this club.' using errcode = '42501';
   end if;
+  if coalesce(stored.setup_version, 0) is distinct from expected_version then
+    -- A retry whose first reply was lost finds its own setup already saved.
+    if stored.name = trimmed_name
+      and place_points = (select array_agg(award.points order by award.place)
+        from public.series_points as award where award.series_id = target_series)
+      and coalesce(tie_break_rules, '{}') = array(select tie_break.rule from public.series_tie_breaks as tie_break
+        where tie_break.series_id = target_series order by tie_break.sort_order)
+      and array(select (item.value ->> 'id')::uuid::text || ':' || (item.value ->> 'multiplier')
+          from jsonb_array_elements(member_events) as item(value) order by 1)
+        = array(select member.event_id::text || ':' || member.points_multiplier
+          from public.series_events as member where member.series_id = target_series order by 1) then
+      return;
+    end if;
+    raise exception 'This series changed. Reload it before saving.' using errcode = 'P0016';
+  end if;
   insert into public.series (id, organization_id, name) values (target_series, target_organization, trimmed_name)
-  on conflict (id) do update set name = excluded.name;
+  on conflict (id) do update set name = excluded.name, setup_version = series.setup_version + 1;
 
   delete from public.series_points where series_id = target_series;
   insert into public.series_points (series_id, place, points)
@@ -104,8 +124,8 @@ end;
 $$;
 
 revoke all on function public.list_my_series_setup(),
-  public.save_series_setup(uuid, uuid, text, integer[], text[], jsonb)
+  public.save_series_setup(uuid, uuid, text, integer[], text[], jsonb, integer)
   from public, anon, authenticated, service_role;
 grant execute on function public.list_my_series_setup(),
-  public.save_series_setup(uuid, uuid, text, integer[], text[], jsonb)
+  public.save_series_setup(uuid, uuid, text, integer[], text[], jsonb, integer)
   to authenticated;

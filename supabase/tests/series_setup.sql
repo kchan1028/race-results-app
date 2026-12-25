@@ -33,20 +33,30 @@ begin
     raise exception 'A timer can see series setup';
   end if;
   begin
-    perform public.save_series_setup(club, series, 'Timer series', array[20], '{}', '[]');
+    perform public.save_series_setup(club, series, 'Timer series', array[20], '{}', '[]', 0);
     raise exception 'A timer saved a series';
   exception when insufficient_privilege then null;
   end;
 
   perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
   perform public.save_series_setup(club, series, ' Spring series ', array[20, 17, 17], array['most wins', 'best last result'],
-    jsonb_build_array(jsonb_build_object('id', hills, 'multiplier', 1), jsonb_build_object('id', streets, 'multiplier', 2)));
-  -- Saving again replaces the setup, so a retry or an edit leaves nothing behind.
+    jsonb_build_array(jsonb_build_object('id', hills, 'multiplier', 1), jsonb_build_object('id', streets, 'multiplier', 2)), 0);
+  -- A retry after a lost reply still names the old version. It succeeds and changes nothing.
+  perform public.save_series_setup(club, series, 'Spring series', array[20, 17, 17], array['most wins', 'best last result'],
+    jsonb_build_array(jsonb_build_object('id', streets, 'multiplier', 2), jsonb_build_object('id', hills, 'multiplier', 1)), 0);
+  -- An edit replaces the setup and leaves nothing behind.
   perform public.save_series_setup(club, series, 'Summer series', array[10, 5], array['best last result'],
-    jsonb_build_array(jsonb_build_object('id', streets, 'multiplier', 3)));
+    jsonb_build_array(jsonb_build_object('id', streets, 'multiplier', 3)), 1);
+  -- The same retry now comes after a newer edit, so it must not undo that edit.
+  begin
+    perform public.save_series_setup(club, series, 'Spring series', array[20, 17, 17], array['most wins', 'best last result'],
+      jsonb_build_array(jsonb_build_object('id', hills, 'multiplier', 1), jsonb_build_object('id', streets, 'multiplier', 2)), 0);
+    raise exception 'A stale retry replaced a newer setup';
+  exception when sqlstate 'P0016' then null;
+  end;
   select * into strict setup from public.list_my_series_setup();
   if setup.series is distinct from jsonb_build_array(jsonb_build_object(
-      'id', series, 'name', 'Summer series',
+      'id', series, 'name', 'Summer series', 'version', 2,
       'points', '[{"place": 1, "points": 10}, {"place": 2, "points": 5}]'::jsonb,
       'tie_breaks', '["best last result"]'::jsonb,
       'events', jsonb_build_array(jsonb_build_object('id', streets, 'multiplier', 3))))
@@ -69,7 +79,7 @@ begin
     ('another club''s event', 'Bad', array[20], array[]::text[], jsonb_build_array(jsonb_build_object('id', other_event, 'multiplier', 1)), '23503')
   ) as cases(label, series_name, points, rules, events, code) loop
     begin
-      perform public.save_series_setup(club, series, bad.series_name, bad.points, bad.rules, bad.events);
+      perform public.save_series_setup(club, series, bad.series_name, bad.points, bad.rules, bad.events, 2);
       raise exception 'Saved a series with %', bad.label;
     exception when others then
       if sqlstate <> bad.code then raise; end if;
@@ -77,7 +87,7 @@ begin
   end loop;
   begin
     perform public.save_series_setup(club, second_series, 'Second series', array[20], '{}',
-      jsonb_build_array(jsonb_build_object('id', streets, 'multiplier', 1)));
+      jsonb_build_array(jsonb_build_object('id', streets, 'multiplier', 1)), 0);
     raise exception 'One event joined two series';
   exception when unique_violation then null;
   end;
@@ -90,23 +100,23 @@ begin
     raise exception 'Another club can see this series';
   end if;
   begin
-    perform public.save_series_setup(club, series, 'Taken', array[20], '{}', '[]');
+    perform public.save_series_setup(club, series, 'Taken', array[20], '{}', '[]', 2);
     raise exception 'Another club''s organizer saved this series';
   exception when insufficient_privilege then null;
   end;
   begin
-    perform public.save_series_setup(other_club, series, 'Taken', array[20], '{}', '[]');
+    perform public.save_series_setup(other_club, series, 'Taken', array[20], '{}', '[]', 2);
     raise exception 'A series moved to another club';
   exception when insufficient_privilege then null;
   end;
 
   -- Another club's event gets the same refusal whether or not it is already in a series.
   perform public.save_series_setup(other_club, second_series, 'Other series', array[20], '{}',
-    jsonb_build_array(jsonb_build_object('id', other_event, 'multiplier', 1)));
+    jsonb_build_array(jsonb_build_object('id', other_event, 'multiplier', 1)), 0);
   perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
   begin
     perform public.save_series_setup(club, series, 'Taken', array[20], '{}',
-      jsonb_build_array(jsonb_build_object('id', other_event, 'multiplier', 1)));
+      jsonb_build_array(jsonb_build_object('id', other_event, 'multiplier', 1)), 2);
     raise exception 'A series took another club''s event';
   exception when foreign_key_violation then
     if sqlerrm is distinct from 'Choose events from this club.' then raise; end if;
