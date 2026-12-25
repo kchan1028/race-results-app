@@ -36,7 +36,7 @@ Use a [synthetic Playwright rehearsal](docs/testing/test-plan.md#automated-timin
 
 Phase 1 is a private trial alongside OnTheDay, which supplies the official results for the Omnium. Signed-in club timing staff time one selected wave at a time. Promoters assigned to the club can create a private event for each race day, set up its fields, and import riders with their bibs. Timing staff record and correct crossings with offline sync, and compute results for the road race and criterium. In the race wrap-up, they record manual rulings, freeze a results snapshot before entering or importing official results, and compare the two. The app publishes no results during the trial. See the [approved comparison criteria](docs/designs/club-mvp-shadow-mode.md#success-criteria).
 
-The requirements below describe the broader product. Promoters create an event in five steps in this browser, and that setup is Implemented. A released wave can download its results as a CSV. Phase 1.5 still adds time trials, a second timer, live lap counts, public results, sign-off and its audit log, printable start lists, event and series indexes, a separate results view, a review queue and a drag finish-order editor.
+The requirements below describe the broader product. Promoters create an event in five steps in this browser, and that setup is Implemented. A released wave can download its results as a CSV. An official can sign off a wave’s released results, which locks them and logs later changes. Phase 1.5 still adds time trials, a second timer, live lap counts, public results, printable start lists, event and series indexes, a separate results view, a review queue and a drag finish-order editor.
 
 ### Events (P0)
 
@@ -79,7 +79,7 @@ For Phase 1, a field is a start wave and its categories. A promoter can enter fi
 ### Series (P1, Phase 1.5)
 
 1. A series groups events and has a points table (for example 1st = 20, 2nd = 17).
-2. Standings per category update when an organizer releases a wave's results, and are labelled Provisional ([OD-13](#od-13-which-results-count-toward-series-standings)). Once official sign-off exists, they update when an event goes Official.
+2. Standings per category update when an organizer releases a wave's results, and are labelled Provisional ([OD-13](#od-13-which-results-count-toward-series-standings)). Signing off a wave does not change its points. Whether standings should wait for sign-off is [OD-14](#od-14-should-standings-wait-for-official-sign-off).
 3. Tie-break rules are set per series (for example most wins, then best last result).
 4. An event in a series can carry a points multiplier (for example double points at the final).
 
@@ -199,7 +199,7 @@ CV is trusted only when: bib reads accepted without correction for at least 95% 
 - The privacy rules are Verified on public pages.
 - The pilot is authorized by the promoter of each pilot event.
 
-**Before the app is the official record:** the first five events are a pilot. At each, the paper backup is the official result and the app publishes its results labelled Provisional. The app becomes the official record only after its results match the paper at all five.
+**Before the app is the official record:** the first five events are a pilot. At each, the paper backup is the official result and the app publishes its results labelled Provisional. The app becomes the official record only after its results match the paper at all five. Until the project owner ends the pilot for an event, its signed results keep the Provisional label.
 
 ## Open decisions
 
@@ -305,6 +305,13 @@ Unanswered questions that affect requirements. Each entry records:
 - **Why it matters:** the first option means building official sign-off before anyone can see standings. The second shows standings sooner, but they can change after official review.
 - **Can proceed / blocked:** can proceed.
 - **Resolution:** 2026-12-25, project owner: count released results and label the standings Provisional.
+
+### OD-14: Should standings wait for official sign-off?
+
+- **Question:** Officials can now sign off results. Should series standings count only signed results, or keep counting every released result?
+- **Raised:** 2026-12-25, **Owner:** project owner
+- **Why it matters:** waiting makes standings steadier but slower to appear. During the pilot every result stays Provisional, so waiting would leave standings empty unless signed pilot results count.
+- **Can proceed / blocked:** can proceed. Standings keep counting released results, labelled Provisional, as OD-13 decided.
 
 ## Research baseline
 

@@ -14,7 +14,7 @@ export type PublicEvent = {
 };
 
 type Category = { id: string; name: string };
-type Wave = { id: string; name: string; scheduled_start_ms: number; has_results: boolean; categories: Category[] };
+type Wave = { id: string; name: string; scheduled_start_ms: number; has_results: boolean; official: boolean; categories: Category[] };
 type EventDetail = PublicEvent & { timezone: string; waves: Wave[]; series: { id: string; name: string } | null };
 type PublicRider = { bib: number; name: string; team: string | null };
 type Snapshot = Parameters<typeof scoreWaveSnapshot>[0];

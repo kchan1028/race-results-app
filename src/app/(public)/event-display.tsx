@@ -11,8 +11,20 @@ export function EventDetails({ event }: { event: Pick<PublicEvent, 'event_date' 
   return <p className="event-meta">{longDate.format(eventDate(event.event_date))} · {event.venue} · {event.discipline === 'road' ? 'Road' : 'Criterium'}</p>;
 }
 
-export function ResultStatus({ available }: { available: boolean }) {
-  return <span className="result-tag" data-published={available}>{available ? 'Provisional results' : 'Results pending'}</span>;
+const resultLabels = {
+  pending: 'Results pending',
+  /** An event with some results out. Its waves can differ, so each wave says whether it is official. */
+  available: 'Results available',
+  provisional: 'Provisional results',
+  official: 'Official results',
+};
+
+export function ResultStatus({ status }: { status: keyof typeof resultLabels }) {
+  return <span className="result-tag" data-status={status}>{resultLabels[status]}</span>;
+}
+
+export function waveStatus(wave: { has_results: boolean; official: boolean }) {
+  return wave.official ? 'official' : wave.has_results ? 'provisional' : 'pending';
 }
 
 export function elapsedTime(milliseconds: number | null) {

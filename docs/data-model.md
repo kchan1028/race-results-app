@@ -191,6 +191,8 @@ While a wave is signed, the database refuses new approvals, gun times, rulings, 
 
 The change log records who signed or reopened and when. `load_wave_sign_off` returns the state, the bibs in each category and the newest 200 changes to the assigned official. It marks each change as the reader’s own or not, without account IDs or emails. The [sign-off tests](../supabase/tests/result_sign_off.sql) cover access, outdated results, each refused change, late crossings and reopening.
 
+The [label migration](../supabase/migrations/20261226120000_public_official_label.sql) adds `events.pilot`, true for every event. The public read calls a wave official only when it is signed and its event is not a pilot. No screen changes the flag: ending the pilot is the project owner’s decision under the [launch criteria](../product.md#launch-criteria), made in the database.
+
 ## Frozen result snapshots
 
 The [snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) adds `result_snapshots`. Each wave has a series of immutable rows keyed by `(race_id, seq)`. A row records the official, freeze time in UTC epoch milliseconds, engine version, gun time version, crossing and ruling version maps, optional lap confirmation, whether official results were already loaded, and device evidence at freeze.

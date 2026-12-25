@@ -27,7 +27,7 @@ export default async function SeriesStandingsPage({ params, searchParams }: Page
       <header className="public-event-title">
         <h1>{series.name}</h1>
         <p className="event-meta">Hosted by {series.club}</p>
-        {selected && <span className="result-tag" data-published>Provisional standings</span>}
+        {selected && <span className="result-tag" data-status="provisional">Provisional standings</span>}
       </header>
       {!selected ? <p>Standings will appear here when results are released.</p> : <>
         <p className="public-provisional">Points come from released results and may change after official review.</p>
@@ -55,7 +55,7 @@ export default async function SeriesStandingsPage({ params, searchParams }: Page
             <EventDetails event={event} />
             {event.points_multiplier > 1 && <span className="event-meta">{event.points_multiplier}× points</span>}
           </div>
-          <ResultStatus available={event.has_results} />
+          <ResultStatus status={event.has_results ? 'available' : 'pending'} />
         </a></li>)}
       </ul>
     </main>

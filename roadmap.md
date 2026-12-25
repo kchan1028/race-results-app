@@ -19,7 +19,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Dark mode | Implemented | [Appearance browser tests](tests/e2e/appearance.spec.ts) |
 | Event publication database rules | Implemented | [Publication SQL tests](supabase/tests/event_publication.sql) |
 | Log of changes to released results | Implemented | [Change log SQL tests](supabase/tests/result_change_log.sql) and [screen tests](tests/e2e/results-sign-off.spec.ts) |
-| Official sign-off | Implemented: the rules and the officials’ screen. The public Official label is Planned. | [Sign-off SQL tests](supabase/tests/result_sign_off.sql) and [screen tests](tests/e2e/results-sign-off.spec.ts) |
+| Official sign-off | Implemented. Every event is a pilot until the project owner changes it, so public pages still say Provisional. | [Sign-off SQL tests](supabase/tests/result_sign_off.sql) and [screen tests](tests/e2e/results-sign-off.spec.ts) |
 | Public event directory, provisional results, and organizer visibility | Implemented | [Public event design](docs/designs/public-event-results.md). Verified locally with fictional data. |
 | Five-step event setup | Implemented | [Setup browser test](tests/e2e/promoter-event-setup.spec.ts) |
 | Timing MVP (Phase 1) | Planned | |
@@ -97,7 +97,7 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 ## Phase 1.5: Series and federation exports
 
 - **Goal:** series standings and federation exports.
-- **Work (P1):** deliver the [features deferred from Phase 1](product.md#scope-of-the-first-release), including [public event search, race result pages and event visibility settings](docs/designs/public-event-results.md), plus series standings and federation exports. The five-step event setup is Implemented. A released wave can download its results as a CSV. Series setup and the public standings page are Implemented. Confirm the USA Cycling upload format under OD-6.
+- **Work (P1):** deliver the [features deferred from Phase 1](product.md#scope-of-the-first-release), including [public event search, race result pages and event visibility settings](docs/designs/public-event-results.md), plus series standings and federation exports. The five-step event setup is Implemented. A released wave can download its results as a CSV. Series setup, the public standings page and official sign-off are Implemented. Confirm the USA Cycling upload format under OD-6.
 - **Exit gate:** standings and exports Verified against a past series. This phase stays Planned until that gate is met.
 
 ## Phase 2: Computer vision

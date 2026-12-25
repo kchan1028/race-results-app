@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { publicWave } from '../../../../../server/public-results';
 import { uuid } from '../../../../../server/staff-session';
-import { elapsedTime, EventDetails, ResultStatus } from '../../../event-display';
+import { elapsedTime, EventDetails, ResultStatus, waveStatus } from '../../../event-display';
 
 type PageProps = {
   params: Promise<{ eventId: string; waveId: string }>;
@@ -22,9 +22,9 @@ export default async function RaceResultsPage({ params, searchParams }: PageProp
   return (
     <main className="public-page wide">
       <a className="public-back" href={`/e/${event.id}`}>← {event.name}</a>
-      <header className="public-event-title"><h1>{wave.name}</h1><EventDetails event={event} /><ResultStatus available={rows !== null} /></header>
+      <header className="public-event-title"><h1>{wave.name}</h1><EventDetails event={event} /><ResultStatus status={rows === null ? 'pending' : waveStatus(wave)} /></header>
       {rows === null ? <p>Results will appear here when they’re available.</p> : <>
-        <p className="public-provisional">Placings may change after official review.</p>
+        {!wave.official && <p className="public-provisional">Placings may change after official review.</p>}
         <form className="event-search rider-search" role="search" aria-label="Find a rider">
           <div><label htmlFor="result-category">Category</label><select id="result-category" name="cat" defaultValue={selected?.id}>
             {wave.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}

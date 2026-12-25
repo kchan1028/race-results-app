@@ -7,7 +7,7 @@ Status: Public directory, released provisional results, and organizer visibility
 | Screen | Route | What the visitor can do |
 |---|---|---|
 | Event search | `/`, `/events` | Search by event name, city or club. Filter by year and discipline. See each event’s date, venue and results status. |
-| Event page | `/e/[eventId]` | Pick a race or start wave. See whether provisional results are available. |
+| Event page | `/e/[eventId]` | Pick a race or start wave. See whether each wave’s results are pending, provisional or official. |
 | Race results | `/e/[eventId]/[waveId]?cat=[category]` | Pick a category, find a rider by name, team or bib, and share the category link. Read placing and time or finish status on a phone. Download the wave as a CSV. |
 | Series standings | `/series/[seriesId]/standings?cat=[category name]` | Read each category’s points table, find a rider by name or team, and open the series’ events. |
 | Event visibility | `/admin/events/visibility?event=[eventId]` | Choose Public or Private, publish the event page, and release or withdraw a frozen result. This screen requires event management permission. |
@@ -22,6 +22,6 @@ A private event is absent from public search. Public event and result addresses 
 
 ## Race status still governs what appears
 
-An event can be Public while its results are pending. Draft data stays in staff tools. Provisional results carry a visible label and can change after official review. Official results follow the existing sign-off and audit rules.
+An event can be Public while its results are pending. Draft data stays in staff tools. Provisional results carry a visible label and can change after official review. Once an official signs a wave off, its label changes to Official results, except at a [pilot event](../../product.md#launch-criteria). Lists of events say only that results are available, because their waves can differ.
 
 Phase 1 shadow events stay private. Setting the default for new events in Phase 1.5 leaves existing private events private. The [public pilot and rider privacy criteria](../../product.md#launch-criteria) apply before real results appear. Public results follow the [public data rules](../../product.md#quality-requirements).
