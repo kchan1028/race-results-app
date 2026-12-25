@@ -91,16 +91,14 @@ begin
   where crossing.crossing_id = new.crossing_id and crossing.version = new.version - 1;
   perform timing_private.log_released_change(new.race_id, new.operator_id, 'crossing',
     case when previous.version is not null then timing_private.crossing_summary(previous) end,
-    timing_private.crossing_summary(new), new.official_removal_reason
-  );
+    timing_private.crossing_summary(new), new.official_removal_reason);
   return null;
 end;
 $$;
 
 create function timing_private.crossing_summary(crossing public.crossings)
 returns jsonb
-language sql immutable
-set search_path = ''
+language sql immutable set search_path = ''
 as $$
   select jsonb_build_object(
     'crossing', crossing.crossing_id, 'version', crossing.version, 'bib', crossing.bib,
@@ -130,8 +128,7 @@ $$;
 
 create function timing_private.ruling_summary(ruling public.entry_rulings, bib integer)
 returns jsonb
-language sql immutable
-set search_path = ''
+language sql immutable set search_path = ''
 as $$
   select jsonb_build_object(
     'bib', bib, 'version', ruling.version, 'kind', ruling.kind, 'laps_down', ruling.laps_down,
@@ -152,8 +149,7 @@ begin
   perform timing_private.log_released_change(new.race_id, new.entered_by, 'gun_time',
     (select jsonb_build_object('gun_ms', previous.gun_ms, 'source', previous.source) from public.race_starts as previous
       where previous.race_id = new.race_id and previous.version = new.version - 1),
-    jsonb_build_object('gun_ms', new.gun_ms, 'source', new.source)
-  );
+    jsonb_build_object('gun_ms', new.gun_ms, 'source', new.source));
   return null;
 end;
 $$;
@@ -170,8 +166,7 @@ begin
   perform timing_private.log_released_change(new.race_id, new.frozen_by, 'approved',
     (select jsonb_build_object('snapshot', max(previous.seq)) from public.result_snapshots as previous
       where previous.race_id = new.race_id and previous.seq < new.seq),
-    jsonb_build_object('snapshot', new.seq, 'approval', new.approval)
-  );
+    jsonb_build_object('snapshot', new.seq, 'approval', new.approval));
   return null;
 end;
 $$;
@@ -180,7 +175,7 @@ create trigger log_result_change after insert on public.result_snapshots
 for each row execute function timing_private.log_approval_change();
 
 -- A snapshot keeps the riders it was scored with, but the public page reads each name and team live. A rider
--- who moved to another wave can still appear in the old wave's results, even after a later release.
+-- who moved to another wave can still appear in the old wave's results. The last released snapshot comes first.
 create function timing_private.waves_scoring(scored_rider uuid, scored_entry uuid)
 returns table (race_id uuid, bib integer, released boolean)
 language sql stable
@@ -190,7 +185,10 @@ as $$
   from public.races as wave join public.result_snapshots as snapshot on snapshot.race_id = wave.id
   cross join lateral jsonb_to_recordset(snapshot.scoring_roster) as saved(entry_id uuid, rider_id uuid, bib integer)
   where saved.rider_id = scored_rider or saved.entry_id = scored_entry
-  order by wave.id, 3 desc, snapshot.seq desc;
+  order by wave.id, snapshot.seq = (
+    select (change.after ->> 'snapshot')::integer from public.result_changes as change
+    where change.race_id = wave.id and change.action = 'released' order by change.id desc limit 1
+  ) desc nulls last, snapshot.seq desc;
 $$;
 
 create function timing_private.log_entry_change()
@@ -230,8 +228,8 @@ begin
     select race_id from timing_private.waves_scoring(new.id, null) union select race_id from public.entries where rider_id = new.id
   ) order by wave.id for share;
   perform timing_private.log_released_change(affected.race_id, (select auth.uid()), 'rider',
-    jsonb_build_object('bib', affected.bib, 'name', old.name, 'hidden', old.hide_from_public_results),
-    jsonb_build_object('bib', affected.bib, 'name', new.name, 'hidden', new.hide_from_public_results)
+    jsonb_build_object('rider', old.id, 'bib', affected.bib, 'name', old.name, 'hidden', old.hide_from_public_results),
+    jsonb_build_object('rider', new.id, 'bib', affected.bib, 'name', new.name, 'hidden', new.hide_from_public_results)
   ) from (
     select scored.race_id, scored.bib from timing_private.waves_scoring(new.id, null) as scored
     union all select entry.race_id, entry.bib from public.entries as entry where entry.rider_id = new.id

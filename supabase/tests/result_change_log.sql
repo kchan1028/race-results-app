@@ -44,11 +44,9 @@ begin
   insert into public.categories(race_id, name) values (quiet_wave, 'Fixture B') returning id into quiet_category;
   insert into public.riders(organization_id, name, licence_number, birth_year)
     values (club, 'Synthetic rider', 'PRIVATE-FIXTURE', 1990) returning id into rider;
-  insert into public.entries(event_id, race_id, category_id, rider_id, bib)
-    values (event, wave, category, rider, 101) returning id into entry;
+  insert into public.entries(event_id, race_id, category_id, rider_id, bib) values (event, wave, category, rider, 101) returning id into entry;
   insert into public.riders(organization_id, name) values (club, 'Moving rider') returning id into mover;
-  insert into public.entries(event_id, race_id, category_id, rider_id, bib)
-    values (event, wave, category, mover, 102) returning id into moved_entry;
+  insert into public.entries(event_id, race_id, category_id, rider_id, bib) values (event, wave, category, mover, 102) returning id into moved_entry;
   insert into public.race_starts(race_id, version, gun_ms, source, entered_by) values (wave, 1, 1000, 'radio', official);
   insert into public.crossings(crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
       clock_offset_ms, source, state, device_id, operator_id)
@@ -102,10 +100,14 @@ begin
     raise exception 'A wave that was never released has a change log';
   end if;
   -- A rider who moved wave and changed bib can still appear in the withdrawn results if they are released again.
+  update public.entries set bib = 104 where id = moved_entry;
+  insert into public.result_snapshots(race_id, seq, frozen_by, engine_version, gun_time_version,
+      crossings_watermark, rulings_watermark, created_after_official_load, device_evidence)
+    values (wave, 3, official, 'road-finish-v1', 2, '{}', '{}', false, '[]');
   update public.entries set race_id = quiet_wave, category_id = quiet_category where id = moved_entry;
   update public.entries set team = 'Moved team', bib = 103 where id = moved_entry;
   update public.riders set hide_from_public_results = true where id = mover;
-  perform pg_temp.expect_logged(wave, 'entry', owner, '{"bib": 102, "team": null}', '{"team": "Moved team"}');
+  perform pg_temp.expect_logged(wave, 'entry', owner, '{"bib": 104, "team": null}', '{"team": "Moved team"}');
   perform pg_temp.expect_logged(wave, 'rider', owner, '{"bib": 102, "hidden": false}', '{"hidden": true}');
   if exists (select from public.result_changes where concat(before, after) like '%-FIXTURE%' or concat(before, after) like '%birth%') then
     raise exception 'Private rider data reached the change log';
