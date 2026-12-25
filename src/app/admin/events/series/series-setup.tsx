@@ -30,11 +30,11 @@ const tieBreakChoices: { rules: SeriesTieBreak[]; label: string }[] = [
   { rules: [], label: 'None: tied riders share a place' },
 ];
 
-/** Reads "20, 17, 15" as the points for 1st, 2nd and 3rd, or null when any part is not a whole number in range. */
+/** Reads "20, 17, 15" as the points for 1st, 2nd and 3rd, or null when any part is not a whole number in range. "10,000" is refused, not read as 10 and 0. */
 function readPoints(text: string) {
   const parts = text.trim().replace(/,\s*$/, '').split(/\s*,\s*|\s+/);
   const points = parts.map(Number);
-  const valid = parts.length <= 200 && parts.every((part) => /^\d{1,5}$/.test(part)) && points.every((value) => value <= 10_000);
+  const valid = parts.length <= 200 && parts.every((part) => /^(0|[1-9]\d{0,4})$/.test(part)) && points.every((value) => value <= 10_000);
   return valid ? points : null;
 }
 
@@ -152,7 +152,6 @@ function SeriesForm({ club, series, id, client, token, saved, setMessage, pendin
 
   async function save(submitted: FormEvent<HTMLFormElement>) {
     submitted.preventDefault();
-    if (pending) return;
     const form = new FormData(submitted.currentTarget);
     const points = readPoints(String(form.get('points')));
     setPointsError(!points);
@@ -195,7 +194,7 @@ function SeriesForm({ club, series, id, client, token, saved, setMessage, pendin
       <input id="series-points" name="points" required inputMode="text" autoComplete="off" defaultValue={series && pointsText(series.points)}
         aria-invalid={pointsError} aria-describedby={pointsError ? 'series-points-hint series-points-error' : 'series-points-hint'} disabled={pending} />
       <p className="hint" id="series-points-hint">Start with 1st place and separate each with a comma, such as 20, 17, 15.</p>
-      {pointsError && <p role="alert" id="series-points-error">Error: enter whole numbers from 0 to 10,000, separated by commas.</p>}
+      {pointsError && <p role="alert" id="series-points-error">Error: enter whole numbers from 0 to 10000, separated by commas.</p>}
 
       <label htmlFor="series-tie-break">Break ties by</label>
       <select id="series-tie-break" name="tie-break" defaultValue={tieBreak} disabled={pending}>
