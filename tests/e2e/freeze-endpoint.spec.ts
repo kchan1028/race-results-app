@@ -1582,18 +1582,19 @@ test.describe('freeze endpoint', () => {
         '${randomUUID()}', '${wave}', '${device}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}'
       );
     `);
-    // A signed wave always has a snapshot, so the timer is normally told it is already approved. This
-    // refusal, for this wave only, stands in for a sign-off that lands while the approval is saved.
+    // A signed wave always has a snapshot, so the timer is normally told it is already approved. This signs
+    // only this wave while its approval is saved, so the real lock, which runs next, has to refuse it.
     psql(`
-      create function public.raise_signed_off() returns trigger
-      language plpgsql as $fn$
+      create function public.a_sign_during_approval() returns trigger
+      language plpgsql security definer as $fn$
       begin
-        raise exception 'signed off' using errcode = 'P0017';
+        update public.races set published_snapshot_seq = new.seq, official_snapshot_seq = new.seq where id = new.race_id;
+        return null;
       end
       $fn$;
-      create trigger raise_signed_off before insert on public.result_snapshots
+      create trigger a_sign_during_approval after insert on public.result_snapshots
       for each row when (new.race_id = '${wave}'::uuid)
-      execute function public.raise_signed_off();
+      execute function public.a_sign_during_approval();
     `);
     try {
       const signed = await request.post(`${driverOrigin}/api/waves/${wave}/finalize`, { headers: bearer('timer') });
@@ -1608,8 +1609,8 @@ test.describe('freeze endpoint', () => {
       `)).toBe('0');
     } finally {
       psql(`
-        drop trigger if exists raise_signed_off on public.result_snapshots;
-        drop function if exists public.raise_signed_off();
+        drop trigger if exists a_sign_during_approval on public.result_snapshots;
+        drop function if exists public.a_sign_during_approval();
       `);
     }
   });
