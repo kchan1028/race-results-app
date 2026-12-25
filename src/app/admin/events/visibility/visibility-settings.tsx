@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { browserSupabase } from '../../../../client/supabase';
+import { signedOffCode, signedOffMessage } from '../../../../shared/results/signed-off';
 import { glossary } from '../../../../content/help';
 import { HelpTerm } from '../../../help/help-term';
 import { HelpFrame } from '../../../help/page-help';
@@ -105,6 +106,7 @@ function EventPublication({ event, client, token, update }: { event: Event; clie
       const { error } = await client.rpc('set_wave_publication', {
         target_wave: wave.id, release_snapshot: snapshot,
       }).setHeader('Authorization', `Bearer ${token}`);
+      if (error?.code === signedOffCode) return setMessage(signedOffMessage);
       if (error) throw error;
       update({ ...event, waves: event.waves.map((item) => item.id === wave.id ? { ...item, published_snapshot_seq: snapshot } : item) });
       setMessage(snapshot === null ? 'Results withdrawn.' : 'Provisional results released.');

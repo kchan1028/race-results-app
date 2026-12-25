@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { browserSupabase } from '../../../../client/supabase';
+import { signedOffCode, signedOffMessage } from '../../../../shared/results/signed-off';
 import styles from './wave-review.module.css';
 
 const sourceLabels = { starter_phone: 'Starter’s phone', radio: 'Radio' };
@@ -82,6 +83,8 @@ export function GunTimeControl({ raceId, gunTimeMs, context, frozen, onChanged }
         setStatus('The wave is frozen. Gun time is locked.');
         setRefreshingVersion(context.version);
         onChanged();
+      } else if (error?.code === signedOffCode) {
+        setStatus(signedOffMessage);
       } else if (error) {
         setStatus('Couldn’t confirm the save. Retry with the same time and source.');
       } else {
