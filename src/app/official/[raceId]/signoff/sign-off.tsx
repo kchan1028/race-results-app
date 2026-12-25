@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { browserSupabase } from '../../../../client/supabase';
+import { describeChange, type ResultChange } from '../../../../shared/results/change-text';
 import { resultClock } from '../../../../shared/results/clock';
 import { ConfirmAction } from '../../../confirm-action';
 import styles from './sign-off.module.css';
 
-type Change = { action: string; atMs: number; mine: boolean; byAccount: boolean };
 type SignOffState = {
   eventName: string;
   waveName: string;
@@ -20,7 +20,8 @@ type SignOffState = {
   /** False when timing, rulings or the start list changed after the released snapshot. */
   current: boolean;
   categories: { name: string; bibs: number[] }[];
-  changes: Change[];
+  changeCount: number;
+  changes: ResultChange[];
 };
 type Result = { bib: number; place: number | null; status: string; elapsedMs: number | null; groupElapsedMs?: number | null };
 type Loaded = { wave: SignOffState; results: Result[] | null } | 'denied' | 'failed';
@@ -110,7 +111,8 @@ function WaveSignOff({ client, raceId }: { client: SupabaseClient; raceId: strin
 
   const { wave, results } = loaded;
   const when = new Intl.DateTimeFormat('en-US', { timeZone: wave.timezone, dateStyle: 'medium', timeStyle: 'short' });
-  const who = (item: Change) => item.mine ? 'You' : item.byAccount ? 'Another staff member' : 'A system update';
+  const clock = new Intl.DateTimeFormat('en-US', { timeZone: wave.timezone, hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 });
+  const who = (item: ResultChange) => item.mine ? 'You' : item.byAccount ? 'Another staff member' : 'A system update';
   const signature = wave.changes.find(({ action }) => action === 'signed_off');
   const byBib = new Map(results?.map((row) => [row.bib, row]));
 
@@ -161,6 +163,21 @@ function WaveSignOff({ client, raceId }: { client: SupabaseClient; raceId: strin
       </section>
     )}
     <p role="status">{message}</p>
+    <section>
+      <h2>Changes since release</h2>
+      {wave.changes.length === 0 ? <p>No changes yet. The log starts when the results are first released.</p> : <>
+        {wave.changeCount > wave.changes.length && <p>Showing the newest {wave.changes.length} of {wave.changeCount}.</p>}
+        <ol className={`ruled-rows ${styles.rows}`} role="list" aria-label="Changes since release">
+          {wave.changes.map((item) => (
+            <li key={item.id}>
+              {describeChange(item, (ms) => clock.format(ms))}
+              {item.reason && <> · Reason: {item.reason}</>}
+              <p className="hint">{who(item)} · {when.format(item.atMs)}</p>
+            </li>
+          ))}
+        </ol>
+      </>}
+    </section>
     {confirming && (
       <ConfirmAction
         title="Sign off these results?"

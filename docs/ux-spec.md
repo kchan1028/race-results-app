@@ -106,7 +106,7 @@ The [sign-off screen](../src/app/official/[raceId]/signoff/sign-off.tsx) opens f
 - Summary per category: finishers, counts of DNF, DNS, DQ and other rulings, then the released placings.
 - **Sign off results** appears only when the latest approval is released and nothing changed after it. Otherwise the screen says what to do next. The confirmation asks the official to check that no protest is open, because the app does not record protests.
 - Afterwards it shows whether the reader or another staff member signed, and when. It leaves out names, because staff accounts have only an email address.
-- After sign-off the results lock. Changing them needs **Reopen results** with a reason, which goes into the change log. The public Official label is Planned.
+- After sign-off the results lock. Changing them needs **Reopen results** with a reason, which goes into the change log. The screen lists the newest 200 changes since the first release, each with what changed, who made it, when, and any reason. The public Official label is Planned.
 
 ## Event setup wizard (promoter, target under 30 minutes)
 

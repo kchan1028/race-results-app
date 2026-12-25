@@ -1,4 +1,5 @@
 // @covers src/app/official/**
+// @covers src/shared/results/change-text.ts
 import { expect, test, type Page } from '@playwright/test';
 import { signInWithStaffTabs } from './staff-session-fixture';
 
@@ -36,6 +37,12 @@ test('an official checks each category, confirms, and locks the results @smoke',
   await expect(women3.getByRole('listitem')).toHaveText(['Place 1 · Bib 102 · 1:00:00', 'DNF · Bib 101']);
   await expect(women3).toHaveCSS('list-style-type', 'none');
   await expect(page.getByRole('list', { name: 'Results for Women 4' }).getByRole('listitem')).toHaveText(['Place 1 · Bib 201 · 1:01:40']);
+  await expect(page.getByRole('heading', { name: 'Changes since release' })).toBeVisible();
+  await expect(page.getByText('Showing the newest')).toHaveCount(0);
+  await expect(page.getByText('No changes yet')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Changes since release' }).getByRole('listitem')).toHaveText([
+    /Snapshot 2 released\s*Another staff member · Apr 7, 2030, 9:00/,
+  ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
   const sent: unknown[] = [];
@@ -57,6 +64,10 @@ test('an official checks each category, confirms, and locks the results @smoke',
   await page.getByRole('dialog').getByRole('button', { name: 'Sign off results' }).click();
   await expect(page.getByText('Results signed off.')).toBeVisible();
   await expect(page.getByText('You signed snapshot 2 on Apr 7, 2030')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Changes since release' }).getByRole('listitem')).toHaveText([
+    /Snapshot 2 signed off\s*You · Apr 7, 2030, 9:00/,
+    /Snapshot 2 released\s*Another staff member · Apr 7, 2030, 9:00/,
+  ]);
   await expect(signOff).toHaveCount(0);
   expect(sent).toEqual([{ target_wave: 'fixture-wave', release_snapshot: 2, expected_version: 4 }]);
 });
@@ -88,6 +99,9 @@ test('reopening needs a reason', async ({ page }) => {
   await page.getByLabel('Reason').fill(' Late protest ');
   await reopen.click();
   await expect(page.getByText('Results reopened. They stay public as provisional.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Changes since release' }).getByRole('listitem')).toHaveText([
+    /Snapshot 2 reopened · Reason: Late protest\s*Another staff member · Apr 7, 2030, 9:00/,
+  ]);
   const request = { target_wave: 'fixture-wave', expected_version: 4, reopen_reason: 'Late protest' };
   expect(sent).toEqual([request, request]);
   await expect(page.getByText('New timing arrived after sign-off.')).toHaveCount(0);
@@ -455,4 +469,51 @@ test('results stay hidden while staff sign-in is checked', async ({ page }) => {
   releaseSignIn();
   await expect(page.getByRole('link', { name: 'Sign in to sign off results' })).toHaveAttribute('href', '/sign-in');
   expect(loads).toBe(0);
+});
+
+test('the change log shows what changed, who changed it, when, and why', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await open(page, { changeCount: 250, changes: [
+    { ...wave.changes[0], id: 3, action: 'crossing', reason: 'Wrong rider', mine: true, before: { bib: 101, deleted: false }, after: { bib: 101, deleted: true } },
+    { ...wave.changes[0], id: 2, action: 'gun_time', byAccount: false, before: { gun_ms: 1_901_808_000_000 }, after: { gun_ms: 1_901_808_000_250 } },
+    ...wave.changes,
+  ] });
+  await expect(page.getByText('Showing the newest 3 of 250.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Changes since release' }).getByRole('listitem')).toHaveText([
+    /Crossing removed for bib 101 · Reason: Wrong rider\s*You · Apr 7, 2030, 9:00/,
+    /Gun time changed from 9:00:00\.000\sAM to 9:00:00\.250\sAM\s*A system update/,
+    /Snapshot 2 released\s*Another staff member/,
+  ]);
+  await expect(page.getByRole('list', { name: 'Changes since release' }).getByRole('listitem').nth(1)).not.toContainText('Reason:');
+  await expect(page.getByRole('list', { name: 'Changes since release' }).getByRole('listitem').nth(2)).not.toContainText('Reason:');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('the change log stays empty until results are first released', async ({ page }) => {
+  await open(page, { released: null, current: false, categories: [], changes: [], changeCount: 0 });
+  await expect(page.getByRole('heading', { name: 'Changes since release' })).toBeVisible();
+  await expect(page.getByText('No changes yet. The log starts when the results are first released.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Changes since release' })).toHaveCount(0);
+  await expect(page.getByText('Showing the newest')).toHaveCount(0);
+});
+
+test('a ruling or gun time on the sign-off log names where it came from @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const base = wave.changes[0];
+  await open(page, { changeCount: 4, changes: [
+    { ...base, id: 4, action: 'ruling', reason: 'Video review', mine: true, before: { kind: 'dq', source: 'judge' }, after: { bib: 101, kind: 'dq', source: 'video' } },
+    { ...base, id: 3, action: 'ruling', reason: null, mine: false, byAccount: true, before: { kind: 'dq', source: 'judge' }, after: { bib: 101, kind: 'dnf', source: 'timer' } },
+    { ...base, id: 2, action: 'gun_time', reason: null, mine: false, byAccount: false, before: { gun_ms: 1_901_808_000_000, source: 'radio' }, after: { gun_ms: 1_901_808_000_000, source: 'starter_phone' } },
+    { ...base, id: 1, action: 'gun_time', reason: null, mine: false, byAccount: false, before: { gun_ms: 1_901_808_000_000, source: 'radio' }, after: { gun_ms: 1_901_808_000_250, source: 'starter_phone' } },
+  ] });
+  await expect(page.getByText('Showing the newest')).toHaveCount(0);
+  const items = page.getByRole('list', { name: 'Changes since release' }).getByRole('listitem');
+  await expect(items).toHaveText([
+    /Bib 101: DQ, source changed from the judge to video · Reason: Video review\s*You · Apr 7, 2030, 9:00/,
+    /Bib 101: DQ changed to DNF, source changed from the judge to the timer\s*Another staff member · Apr 7, 2030, 9:00/,
+    /Gun time 9:00:00\.000\sAM, source changed from radio to the starter’s phone\s*A system update · Apr 7, 2030, 9:00/,
+    /Gun time changed from 9:00:00\.000\sAM to 9:00:00\.250\sAM, source changed from radio to the starter’s phone\s*A system update · Apr 7, 2030, 9:00/,
+  ]);
+  await expect(items.nth(1)).not.toContainText('Reason:');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
