@@ -53,7 +53,9 @@ export function computeSeriesStandings({ pointsByPlace, tieBreaks, events }: {
 
       const group = categories.get(key) ?? { name: '', lastEventId: '', riders: new Map<string, SeriesStanding>() };
       categories.set(key, group);
-      group.name = category.trim();
+      // Show the latest event's spelling. If one event spells it two ways, the choice can't depend on row order.
+      const name = category.trim();
+      if (group.lastEventId !== eventId || name < group.name) group.name = name;
       group.lastEventId = eventId;
       if (place === null) continue;
       const rider = group.riders.get(riderId) ?? { riderId, place: 0, points: 0, wins: 0, events: [] };
