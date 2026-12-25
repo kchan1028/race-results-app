@@ -131,7 +131,7 @@ returns jsonb
 language sql immutable set search_path = ''
 as $$
   select jsonb_build_object(
-    'bib', bib, 'version', ruling.version, 'kind', ruling.kind, 'laps_down', ruling.laps_down,
+    'entry', ruling.entry_id, 'bib', bib, 'version', ruling.version, 'kind', ruling.kind, 'laps_down', ruling.laps_down,
     'pull_lap', ruling.pull_lap, 'pull_order', ruling.pull_order, 'free_lap_reason', ruling.free_lap_reason,
     'source', ruling.source
   );

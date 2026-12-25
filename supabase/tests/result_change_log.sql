@@ -75,7 +75,7 @@ begin
 
   insert into public.entry_rulings(entry_id, version, client_id, kind, source, made_by, made_at_ms)
     values (entry, 1, gen_random_uuid(), 'dnf', 'judge', official, 6000), (entry, 2, gen_random_uuid(), 'dq', 'judge', official, 7000);
-  perform pg_temp.expect_logged(wave, 'ruling', official, '{"kind": "dnf"}', '{"kind": "dq", "bib": 101}');
+  perform pg_temp.expect_logged(wave, 'ruling', official, '{"kind": "dnf"}', jsonb_build_object('entry', entry, 'kind', 'dq', 'bib', 101));
 
   insert into public.race_starts(race_id, version, gun_ms, source, entered_by) values (wave, 2, 1500, 'radio', official);
   perform pg_temp.expect_logged(wave, 'gun_time', official, '{"gun_ms": 1000}', '{"gun_ms": 1500}');
