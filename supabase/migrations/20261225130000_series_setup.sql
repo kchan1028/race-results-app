@@ -77,7 +77,8 @@ begin
     raise exception 'Choose events from this club.' using errcode = '23503';
   end if;
 
-  perform pg_advisory_xact_lock(hashtextextended('save_series_setup:' || target_series::text, 0));
+  -- One save at a time per club, so two series swapping events cannot block each other.
+  perform pg_advisory_xact_lock(hashtextextended('save_series_setup:' || target_organization::text, 0));
   select existing.* into stored from public.series as existing where existing.id = target_series;
   -- An edit of a missing series gets the same refusal as an edit of another club's series.
   if stored.organization_id <> target_organization or (stored.id is null and expected_version is distinct from 0) then
@@ -103,7 +104,12 @@ begin
     raise exception 'This series changed. Reload it before saving.' using errcode = 'P0016';
   end if;
   insert into public.series (id, organization_id, name) values (target_series, target_organization, trimmed_name)
-  on conflict (id) do update set name = excluded.name, setup_version = series.setup_version + 1;
+  on conflict (id) do update set name = excluded.name, setup_version = series.setup_version + 1
+  where series.organization_id = target_organization and series.setup_version = expected_version;
+  -- Another club took this id after the check above.
+  if not found then
+    raise exception 'You must be assigned to organize events for this club.' using errcode = '42501';
+  end if;
 
   delete from public.series_points where series_id = target_series;
   insert into public.series_points (series_id, place, points)
