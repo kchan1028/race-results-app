@@ -17,7 +17,7 @@ The [roster migration](../supabase/migrations/20261201130000_race_roster.sql) an
 
 ## Series
 
-A club can store a series, the points for each place, tie-break rules in order, and the events in that series. The [series migration](../supabase/migrations/20261223210000_series_points.sql) adds the tables. The [standings engine](../src/shared/engine/series-standings.ts) calculates standings from the same rules. The [public series read](../supabase/migrations/20261225110000_public_series_read.sql) gives the server the released results of a series’ public, published events; the [server function](../src/server/public-results.ts) runs the calculation on each request. No page shows it yet.
+A club can store a series, the points for each place, tie-break rules in order, and the events in that series. The [series migration](../supabase/migrations/20261223210000_series_points.sql) adds the tables. The [standings engine](../src/shared/engine/series-standings.ts) calculates standings from the same rules. The [public series read](../supabase/migrations/20261225110000_public_series_read.sql) gives the server the released results of a series’ public, published events; the [server function](../src/server/public-results.ts) runs the calculation each time the [standings page](../src/app/(public)/series/[seriesId]/standings/page.tsx) loads.
 
 | Table | Columns and constraints |
 |---|---|

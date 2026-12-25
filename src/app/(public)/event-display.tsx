@@ -7,7 +7,7 @@ export function eventDate(date: string) {
 
 const longDate = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-export function EventDetails({ event }: { event: PublicEvent }) {
+export function EventDetails({ event }: { event: Pick<PublicEvent, 'event_date' | 'venue' | 'discipline'> }) {
   return <p className="event-meta">{longDate.format(eventDate(event.event_date))} · {event.venue} · {event.discipline === 'road' ? 'Road' : 'Criterium'}</p>;
 }
 

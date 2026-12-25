@@ -4,7 +4,8 @@ const { Pool } = require('pg');
 const timer = '10000000-0000-4000-8000-000000000002';
 const judge = '10000000-0000-4000-8000-000000000001';
 const starter = '10000000-0000-4000-8000-000000000003';
-const authorization = { 'Bearer fixture-timer': timer, 'Bearer fixture-official': judge, 'Bearer fixture-starter': starter };
+const organizer = '10000000-0000-4000-8000-000000000004';
+const authorization = { 'Bearer fixture-organizer': organizer, 'Bearer fixture-timer': timer, 'Bearer fixture-official': judge, 'Bearer fixture-starter': starter };
 const connectionString = process.env.RACE_TEST_POSTGRES_URL;
 assert.equal(new URL(connectionString).hostname, '127.0.0.1');
 const db = new Pool({ connectionString });
@@ -52,6 +53,20 @@ createServer(async (req, res) => {
     }
     if (resource === '/rest/v1/rpc/list_my_staff_tools') {
       return answer((await asStaff(account, 'select public.list_my_staff_tools() as tools'))[0].tools);
+    }
+    if (resource === '/rest/v1/rpc/list_my_event_publication') {
+      return answer(await asStaff(account, `select event_id, event_name, event_date::text, public_visibility, published, waves
+        from public.list_my_event_publication()`));
+    }
+    if (resource === '/rest/v1/rpc/set_event_publication') {
+      const args = await bodyOf(req);
+      await asStaff(account, 'select public.set_event_publication($1,$2,$3)', [args.target_event, args.show_publicly, args.publish_page]);
+      return answer(null);
+    }
+    if (resource === '/rest/v1/rpc/set_wave_publication') {
+      const args = await bodyOf(req);
+      await asStaff(account, 'select public.set_wave_publication($1,$2)', [args.target_wave, args.release_snapshot]);
+      return answer(null);
     }
     if (resource === '/rest/v1/rpc/list_my_starter_waves') {
       return answer(await asStaff(account, 'select race_id, event_name, event_date::text, wave_name, started from public.list_my_starter_waves()'));

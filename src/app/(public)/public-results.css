@@ -39,6 +39,10 @@
   display: block;
   color: var(--color-text);
 }
+.directory-list .event-meta {
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
 .directory-list a:hover {
   background: var(--color-bg);
 }

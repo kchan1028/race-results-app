@@ -60,6 +60,11 @@ begin
     raise exception 'The series rules or event order are wrong, or an unreleased result was returned: %', found;
   end if;
 
+  if timing_private.read_public_event(early) -> 'series' is distinct from
+      jsonb_build_object('id', series, 'name', 'Synthetic series') then
+    raise exception 'The public event does not name its series';
+  end if;
+
   update public.races set published_snapshot_seq = 1 where id = early_wave;
   found := timing_private.read_public_series(series);
   if found #> '{events,0,waves,0,snapshot}' is distinct from timing_private.frozen_wave_payload(early_wave, 1)

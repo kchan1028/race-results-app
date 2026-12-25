@@ -19,7 +19,7 @@ export function AppBar() {
   const path = usePathname() ?? '/';
   const access = useStaffTools();
   const signedOut = access.state === 'signed-out';
-  const publicPage = path === '/events' || path.startsWith('/e/');
+  const publicPage = path === '/events' || path.startsWith('/e/') || path.startsWith('/series/');
   const showPublicEvents = publicPage || signedOut;
   const visibleTools = access.state === 'ready'
     ? tools.filter(({ tool }) => access.tools.includes(tool))
