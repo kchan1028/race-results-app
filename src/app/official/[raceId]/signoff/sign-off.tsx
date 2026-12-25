@@ -103,6 +103,7 @@ function WaveSignOff({ client, raceId }: { client: SupabaseClient; raceId: strin
   if (loaded === 'failed') return (
     <div className="stack">
       <p role="alert">Couldn’t load the results. Check your connection.</p>
+      <p role="status">{message}</p>
       <button type="button" className="secondary" onClick={() => { setLoaded(undefined); void load(); }}>Try again</button>
     </div>
   );
@@ -143,7 +144,7 @@ function WaveSignOff({ client, raceId }: { client: SupabaseClient; raceId: strin
           </ul>
         </section>
       );
-    }) : <p role="alert">Couldn’t load the result list, so sign-off isn’t available. Reload the page to try again.</p>)}
+    }) : <p role="alert">Couldn’t load the full result list, so sign-off isn’t available. Reload the page to try again.</p>)}
     {wave.official === null && wave.released !== null && wave.current && results && (
       <p><button type="button" disabled={pending} onClick={() => setConfirming(true)}>{pending ? 'Signing off…' : 'Sign off results'}</button></p>
     )}
@@ -183,5 +184,13 @@ async function read(client: SupabaseClient, raceId: string): Promise<Loaded> {
     headers: { Authorization: `Bearer ${session?.access_token ?? ''}` }, signal,
   });
   const replay = response.ok ? await response.json() : null;
-  return { wave, results: replay?.status === 'replayed' ? replay.results : null };
+  const complete = replay?.status === 'replayed' && replay.snapshotSeq === wave.released
+    && coversEveryRider(wave.categories.flatMap(({ bibs }) => bibs), replay.results);
+  return { wave, results: complete ? replay.results : null };
+}
+
+/** An official signs only what they can see, so a list with a missing or unexpected rider doesn't count. */
+function coversEveryRider(bibs: number[], results: Result[]) {
+  const shown = new Set(results.map(({ bib }) => bib));
+  return results.length === bibs.length && bibs.every((bib) => shown.has(bib));
 }

@@ -99,6 +99,31 @@ test('a refused or unconfirmed sign-off says what happened', async ({ page }) =>
   await expect(page.getByText('private detail')).toHaveCount(0);
 });
 
+test('an unconfirmed sign-off is still explained when the page can’t refresh', async ({ page }) => {
+  await open(page);
+  await page.route('**/rest/v1/rpc/sign_off_wave', (route) => route.abort());
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({ status: 500, json: { code: 'XX000', message: 'down' } }));
+  await page.getByRole('button', { name: 'Sign off results' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign off results' }).click();
+  await expect(page.getByText('Couldn’t load the results.')).toBeVisible();
+  await expect(page.getByText('Couldn’t confirm the change.')).toBeVisible();
+});
+
+test('a result list that is empty, incomplete or from another snapshot can’t be signed', async ({ page }) => {
+  await open(page);
+  for (const reply of [
+    { snapshotSeq: 2, results: [] },
+    { snapshotSeq: 2, results: results.slice(1) },
+    { snapshotSeq: 2, results: [...results, { ...results[0], bib: 999 }] },
+    { snapshotSeq: 1, results },
+  ]) {
+    await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({ json: { status: 'replayed', ...reply } }));
+    await page.reload();
+    await expect(page.getByText('Couldn’t load the full result list')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  }
+});
+
 test('someone who isn’t the event’s official sees no results', async ({ page }) => {
   await signInWithStaffTabs(page);
   await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({ status: 403, json: { code: '42501', message: 'denied' } }));
