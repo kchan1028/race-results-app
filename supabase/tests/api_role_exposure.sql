@@ -81,6 +81,7 @@ begin
       'list_my_import_events()',
       'list_my_open_device_handoffs()',
       'list_my_review_waves()',
+      'list_my_series_setup()',
       'list_my_staff_tools()',
       'list_my_starter_waves()',
       'list_my_timing_assignments()',
@@ -91,6 +92,7 @@ begin
       'record_race_start(uuid,integer,bigint,text)',
       'record_unmeasured_place(uuid,uuid,integer,uuid,integer,text)',
       'remove_official_crossing(uuid,uuid,integer,uuid,text)',
+      'save_series_setup(uuid,uuid,text,integer[],text[],jsonb,integer)',
       'set_event_publication(uuid,boolean,boolean)',
       'set_wave_publication(uuid,integer)',
       'timing_server_epoch_ms()');
