@@ -12,12 +12,25 @@ async function signInFixture(context: BrowserContext, token: string, id: string)
   }, { accessToken: token, account: id });
 }
 
+const gunTimeMs = 1_000; // The fixture starter’s measured gun time.
+
+async function recordGunTime(starter: BrowserContext, wave: string) {
+  await signInFixture(starter, 'fixture-starter', '10000000-0000-4000-8000-000000000003');
+  const page = await starter.newPage();
+  await page.clock.setFixedTime(gunTimeMs);
+  await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: gunTimeMs }));
+  await page.goto('/sign-in');
+  await page.getByRole('link', { name: 'Start a wave' }).click();
+  await page.getByLabel('Wave', { exact: true }).selectOption(wave);
+  await page.getByRole('button', { name: 'Record gun time' }).click();
+  await expect(page.getByRole('status')).toHaveText('Gun time saved.');
+}
+
 test('the timing console and judge complete the synthetic freeze and comparison', async ({ browser, request }) => {
   const timer = await browser.newContext({ viewport: { width: 375, height: 800 } });
   const judge = await browser.newContext({ viewport: { width: 375, height: 800 } });
   const starter = await browser.newContext({ viewport: { width: 320, height: 700 } });
   const wave = '20000000-0000-4000-8000-000000000003';
-  const gunTimeMs = 1_000; // The fixture starter’s measured gun time.
   const firstFinishMs = Date.now();
   const sheet = Array.from({ length: 12 }, (_, index) => ({
     bib: 101 + index, place: index + 1, finishMs: firstFinishMs + index * 250,
@@ -31,15 +44,7 @@ test('the timing console and judge complete the synthetic freeze and comparison'
     await expect(timingPage.getByText('No saved gun time')).toBeVisible();
 
     await test.step('Starter records the wave’s gun time on the phone', async () => {
-      await signInFixture(starter, 'fixture-starter', '10000000-0000-4000-8000-000000000003');
-      const page = await starter.newPage();
-      await page.clock.setFixedTime(gunTimeMs);
-      await page.route('**/rest/v1/rpc/timing_server_epoch_ms', (route) => route.fulfill({ json: gunTimeMs }));
-      await page.goto('/sign-in');
-      await page.getByRole('link', { name: 'Start a wave' }).click();
-      await page.getByLabel('Wave', { exact: true }).selectOption(wave);
-      await page.getByRole('button', { name: 'Record gun time' }).click();
-      await expect(page.getByRole('status')).toHaveText('Gun time saved.');
+      await recordGunTime(starter, wave);
     });
 
     await timingPage.bringToFront();
@@ -98,6 +103,8 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(retry).toBeVisible();
       await retry.click();
       await expect(timingPage.getByText('0 waiting to sync')).toBeVisible();
+      // The unknown rider leaves this wave to the official.
+      await expect(timingPage.getByText('An official needs to approve this wave on Wave review: some crossings need fixing.')).toBeVisible();
     });
 
     await test.step('Save the start source reported by the starter', async () => {
@@ -175,6 +182,54 @@ test('the timing console and judge complete the synthetic freeze and comparison'
       await expect(judgingPage.getByRole('list', { name: 'Explained differences' })).toContainText('Bib 102');
       await expect(judgingPage.getByText('12 of 12 official finishers captured')).toBeVisible();
       await judgingPage.screenshot({ path: test.info().outputPath('frozen-comparison.png') });
+    });
+  } finally {
+    await Promise.all([timer.close(), judge.close(), starter.close()]);
+  }
+});
+
+test('a clean wave is approved when its timer ends it, without an official', async ({ browser }) => {
+  const timer = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const judge = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const starter = await browser.newContext({ viewport: { width: 320, height: 700 } });
+  const firstFinishMs = Date.now();
+  const finishers = [202, 201, 203]; // Not in bib order, so the places must come from the crossings.
+  try {
+    await recordGunTime(starter, '20000000-0000-4000-8000-000000000006');
+    await signInFixture(timer, 'fixture-timer', '10000000-0000-4000-8000-000000000002');
+    const timingPage = await timer.newPage();
+
+    await test.step('Capture every rider, then end the wave', async () => {
+      await timingPage.goto('/sign-in');
+      await timingPage.getByRole('link', { name: 'Time a wave' }).click();
+      await timingPage.getByRole('link', { name: 'Fixture crit · Clean wave' }).click();
+      await expect(timingPage.getByText(/^Wave time /)).toBeVisible();
+      const input = timingPage.getByRole('textbox', { name: 'Bib number' });
+      for (const [index, bib] of finishers.entries()) {
+        await timingPage.clock.setFixedTime(firstFinishMs + index * 250);
+        await input.fill(String(bib));
+        await input.press('Enter');
+        await expect(timingPage.getByText(`Bib ${bib} saved on this device.`)).toBeVisible();
+      }
+      await timingPage.getByRole('button', { name: 'Hold to end wave' }).click({ delay: 1_050 });
+      await expect(timingPage.getByText('Results approved automatically.')).toBeVisible();
+      await timingPage.screenshot({ path: test.info().outputPath('automatic-approval.png') });
+    });
+
+    await test.step('The official opens the approved results on Wave review', async () => {
+      await signInFixture(judge, 'fixture-official', '10000000-0000-4000-8000-000000000001');
+      const judgingPage = await judge.newPage();
+      await judgingPage.goto('/sign-in');
+      await judgingPage.getByRole('link', { name: 'Review a wave' }).click();
+      await judgingPage.getByRole('link', { name: /Clean wave.*Fixture crit/ }).click();
+      await judgingPage.getByRole('button', { name: 'Open snapshot 1' }).click();
+      const approved = judgingPage.getByRole('list', { name: 'Approved results' }).getByRole('listitem');
+      await expect(approved).toHaveText(finishers.map((bib, index) =>
+        new RegExp(`^Place ${index + 1} · Bib ${bib} · \\d+\\.\\d{3} s$`)));
+      // The phone adds its measured clock offset to every capture, so the gaps are exact and the times are close.
+      const timesMs = (await approved.allTextContents()).map((row) => Math.round(Number(row.match(/([\d.]+) s$/)![1]) * 1000));
+      expect(timesMs.map((ms) => ms - timesMs[0])).toEqual([0, 250, 500]);
+      expect(Math.abs(timesMs[0] - (firstFinishMs - gunTimeMs))).toBeLessThan(1_000);
     });
   } finally {
     await Promise.all([timer.close(), judge.close(), starter.close()]);

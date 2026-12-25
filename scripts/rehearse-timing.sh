@@ -49,22 +49,30 @@ for attempt in {1..30}; do
 done
 
 npx playwright test --config playwright.timing-rehearsal.config.ts --output "$run_dir/browser"
-test "$(run_sql -Atc 'select count(*) from public.result_snapshots')" = 1
-test "$(run_sql -Atc 'select count(*) from public.entry_rulings')" = 1
-test "$(run_sql -Atc '
+# Fails unless the query returns the expected value for the wave whose ID is the first argument.
+check_wave() { test "$(run_sql -At -v wave="$1" <<<"$3")" = "$2" || { echo "Expected $2 from: $3" >&2; exit 1; }; }
+reviewed_wave=20000000-0000-4000-8000-000000000003
+clean_wave=20000000-0000-4000-8000-000000000006
+check_wave "$reviewed_wave" official:true "select string_agg(approval || ':' || (frozen_by = '10000000-0000-4000-8000-000000000001')::text, ',') from public.result_snapshots where race_id = :'wave'"
+check_wave "$reviewed_wave" 1 "select count(*) from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id where entry.race_id = :'wave'"
+check_wave "$reviewed_wave" 1 "
   select count(*) from public.result_snapshots as snapshot
   join public.race_confirmations as confirmation on confirmation.id = snapshot.confirmation_id
-  where confirmation.ruling_watermark = snapshot.rulings_watermark
-    and confirmation.ruling_watermark <> jsonb_build_object()
-')" = 1
-test "$(run_sql -Atc 'select count(*) from public.official_result_loads')" = 1
-test "$(run_sql -Atc 'select crossing_count from public.device_wave_events')" = 12
-test "$(run_sql -Atc 'select count(*) from public.crossings')" = 15
-test "$(run_sql -Atc '
+  where snapshot.race_id = :'wave' and confirmation.ruling_watermark = snapshot.rulings_watermark
+    and confirmation.ruling_watermark <> jsonb_build_object()"
+check_wave "$reviewed_wave" 1 "select count(*) from public.official_result_loads where race_id = :'wave'"
+check_wave "$reviewed_wave" 12 "select crossing_count from public.device_wave_events where race_id = :'wave'"
+check_wave "$reviewed_wave" 15 "select count(*) from public.crossings where race_id = :'wave'"
+check_wave "$reviewed_wave" 1 "
   select count(*) from public.crossings as revised
   join public.crossings as original using (race_id, crossing_id)
-  where original.version = 1 and original.bib is null and revised.bib = 103
-    and revised.bib_correction_evidence is not null and revised.crossed_at_ms = original.crossed_at_ms
-')" = 1
-test "$(run_sql -Atc 'select count(*) from public.crossings where deleted and version = 2 and device_seq is null')" = 1
+  where race_id = :'wave' and original.version = 1 and original.bib is null and revised.bib = 103
+    and revised.bib_correction_evidence is not null and revised.crossed_at_ms = original.crossed_at_ms"
+check_wave "$reviewed_wave" 1 "select count(*) from public.crossings where race_id = :'wave' and deleted and version = 2 and device_seq is null"
+check_wave "$reviewed_wave" t "select needs_official from public.races where id = :'wave'"
+# The clean wave: one automatic approval, triggered by its timer, with nothing left for an official.
+check_wave "$clean_wave" automatic:true "select string_agg(approval || ':' || (frozen_by = '10000000-0000-4000-8000-000000000002')::text, ',') from public.result_snapshots where race_id = :'wave'"
+check_wave "$clean_wave" f "select needs_official from public.races where id = :'wave'"
+check_wave "$clean_wave" 0 "select count(*) from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id where entry.race_id = :'wave'"
+check_wave "$clean_wave" 3 "select count(*) from public.crossings where race_id = :'wave'"
 printf 'Database checks passed. Rehearsal evidence is in %s\n' "$run_dir"

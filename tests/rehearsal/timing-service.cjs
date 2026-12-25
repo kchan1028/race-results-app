@@ -1,7 +1,6 @@
 const { createServer } = require('node:http');
 const assert = require('node:assert/strict');
 const { Pool } = require('pg');
-const wave = '20000000-0000-4000-8000-000000000003';
 const timer = '10000000-0000-4000-8000-000000000002';
 const judge = '10000000-0000-4000-8000-000000000001';
 const starter = '10000000-0000-4000-8000-000000000003';
@@ -79,7 +78,8 @@ createServer(async (req, res) => {
       return answer(null, 201);
     }
     if (resource === '/rest/v1/rpc/load_official_wave_review') {
-      return answer((await asStaff(account, 'select * from public.load_official_wave_review($1)', [wave]))
+      const args = await bodyOf(req);
+      return answer((await asStaff(account, 'select * from public.load_official_wave_review($1)', [args.wave_id]))
         .map((row) => ({ ...row, gun_time_ms: row.gun_time_ms === null ? null : Number(row.gun_time_ms) })));
     }
     if (resource === '/rest/v1/rpc/list_wave_entry_rulings') {
