@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ rac
     return reply(result, result.status === 'compared' ? 201 : 409);
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
-    if (code === '40001' || code === '23505') return reply({ error: 'wave-changed' }, 409);
+    if (code === '40001' || code === '40P01' || code === '23505') return reply({ error: 'wave-changed' }, 409);
     if (code === '23514' || code?.startsWith('22')) return reply({ error: 'invalid-official-results' }, 422);
     return reply({ error: 'comparison-unavailable' }, 503);
   }

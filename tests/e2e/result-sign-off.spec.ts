@@ -611,26 +611,64 @@ test.describe('official result sign-off', () => {
     }
   });
 
-  for (const level of ['read committed', 'repeatable read']) {
-    test(`a ${level} rename cannot miss a wave signed after it began`, async () => {
-      const item = wave();
-      const enter = `insert into public.entries (event_id, race_id, category_id, rider_id, bib)
-        values ('${item.eventId}', '${item.waveId}', '${item.categoryId}', '${item.riderId}', 101);`;
-      psql(`begin; ${seed(item)} delete from public.entries where id = '${item.entryId}'; commit;`);
-      const rename = openSession('early-rename', `
-        ${outcomeFunction}
-        begin isolation level ${level};
-        select count(*) from public.riders;
-        select pg_sleep(2);
-        select ${outcome(`update public.riders set name = 'Renamed late' where id = '${item.riderId}'`)};
-        commit;
-      `);
-      waitForSession('early-rename', "query like '%pg_sleep%'");
-      psql(`begin; ${enter} ${freeze(item)}; ${publish(item, 1)}
-        ${claim(item.officialId)} select public.sign_off_wave('${item.waveId}', 1, 0); commit;`);
-      expect(await rename).toContain(level === 'read committed' ? signed : '40001');
-      expect(psql(`select name from public.riders where id = '${item.riderId}'`)).toBe('Synthetic rider');
-    });
+  // Each change begins first, then waits while the wave it affects is signed.
+  const move = (item: Wave) => `update public.entries set race_id = '${item.otherWaveId}',
+    category_id = '${item.otherCategoryId}' where id = '${item.entryId}';`;
+  const rename = (item: Wave) => `update public.riders set name = 'Renamed late' where id = '${item.riderId}'`;
+  const signsOther = (item: Wave) => {
+    const other = { ...item, waveId: item.otherWaveId };
+    return `${move(item)}
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+        values ('${item.otherWaveId}', 1, 1000, 'radio', '${item.officialId}');
+      ${freeze(other)}; ${publish(other, 1)}
+      ${claim(item.officialId)} select public.sign_off_wave('${item.otherWaveId}', 1, 0);`;
+  };
+  const lateChanges = [
+    {
+      name: 'rename, with the rider then entered',
+      before: (item: Wave) => `delete from public.entries where id = '${item.entryId}';`,
+      signing: (item: Wave) => `insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+        values ('${item.eventId}', '${item.waveId}', '${item.categoryId}', '${item.riderId}', 101);
+        ${freeze(item)}; ${publish(item, 1)}
+        ${claim(item.officialId)} select public.sign_off_wave('${item.waveId}', 1, 0);`,
+      change: rename,
+    },
+    { name: 'rename, with the rider then moved', before: () => '', signing: signsOther, change: rename },
+    {
+      name: 'ruling, with the rider then moved',
+      before: () => '',
+      signing: signsOther,
+      change: (item: Wave) => `insert into public.entry_rulings (entry_id, version, client_id, kind, source, made_by, made_at_ms)
+        values ('${item.entryId}', 1, '${randomUUID()}', 'dq', 'judge', '${item.officialId}', 1)`,
+    },
+    {
+      name: 'rename, with a withdrawn wave then released again',
+      before: (item: Wave) => `${freeze(item)}; ${publish(item, 1)}
+        select public.set_wave_publication('${item.waveId}', null); ${move(item)}`,
+      // The older snapshot still scores the moved rider, so the wave is signed directly here.
+      signing: (item: Wave) => `${publish(item, 1)}
+        update public.races set official_snapshot_seq = 1 where id = '${item.waveId}';`,
+      change: rename,
+    },
+  ];
+  for (const late of lateChanges) {
+    for (const level of ['read committed', 'repeatable read']) {
+      test(`a ${level} ${late.name} and signed, is refused`, async () => {
+        const item = wave();
+        psql(`begin; ${seed(item)} ${late.before(item)} commit;`);
+        const change = openSession('early-change', `
+          ${outcomeFunction}
+          begin isolation level ${level};
+          select count(*) from public.riders;
+          select pg_sleep(2);
+          select ${outcome(late.change(item))};
+          commit;
+        `);
+        waitForSession('early-change', "query like '%pg_sleep%'");
+        psql(`begin; ${late.signing(item)} commit;`);
+        expect(await change).toContain(level === 'read committed' ? signed : '40001');
+      });
+    }
   }
 
   test('the sign-off database script passes', () => {

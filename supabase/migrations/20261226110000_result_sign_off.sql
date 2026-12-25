@@ -39,16 +39,19 @@ set search_path = ''
 as $$
 begin
   if tg_table_name = 'entry_rulings' then
-    perform timing_private.refuse_if_signed_off(array(select race_id from public.entries where id = new.entry_id));
+    -- Holding the entry stops it moving to another wave before this ruling is saved.
+    perform timing_private.refuse_if_signed_off(array(select race_id from public.entries where id = new.entry_id for share));
   elsif tg_table_name = 'riders' then
+    perform timing_private.wait_for_releases(new.id, null);
     perform timing_private.refuse_if_signed_off(array(
       select race_id from public.entries where rider_id = new.id
       union select race_id from timing_private.waves_scoring(new.id, null) where released));
   elsif tg_table_name = 'entries' then
     -- Rewriting the rider unchanged makes a rename at the same time wait or fail, so it can't miss this wave.
-    if tg_op = 'INSERT' or (tg_op = 'UPDATE' and old.rider_id is distinct from new.rider_id) then
+    if tg_op = 'INSERT' or (tg_op = 'UPDATE' and (old.rider_id, old.race_id) is distinct from (new.rider_id, new.race_id)) then
       update public.riders set name = name where id = new.rider_id;
     end if;
+    if tg_op <> 'INSERT' then perform timing_private.wait_for_releases(null, old.id); end if;
     -- An entry moved to another wave still shows its team in the signed results it was scored in.
     perform timing_private.refuse_if_signed_off(array(
       select old.race_id where tg_op <> 'INSERT'
