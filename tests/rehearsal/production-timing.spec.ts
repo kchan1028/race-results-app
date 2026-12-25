@@ -1,3 +1,5 @@
+// @covers src/app/(public)/**
+// @covers src/server/public-results.ts
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { openReviewFolds } from '../e2e/wave-review-folds';
 
@@ -269,10 +271,14 @@ test('released results give the series its standings', async ({ browser }) => {
 
     await test.step('The visitor follows the event page to provisional standings', async () => {
       await page.goto('/e/20000000-0000-4000-8000-000000000002');
+      await expect(page.getByText('Part of Fixture series.')).toBeVisible();
       await page.getByRole('link', { name: 'See series standings' }).click();
       await expect(page).toHaveURL(standings);
       await expect(page.getByText('Provisional standings')).toBeVisible();
       await expect(page.getByText('2× points')).toBeVisible();
+      const eventMeta = page.locator('.directory-list .event-meta').first();
+      await expect(eventMeta).toHaveCSS('font-weight', '400');
+      await expect(eventMeta).toHaveCSS('font-size', '14px');
       const rows = (category: string) => page.getByRole('table', { name: `Standings for ${category}` }).locator('tbody tr');
       await expect(rows('A')).toHaveText(['1Fixture rider 10140', '2Fixture rider 10234']);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -288,6 +294,13 @@ test('released results give the series its standings', async ({ browser }) => {
       await page.getByRole('searchbox', { name: 'Find a rider' }).fill('nobody');
       await page.getByRole('button', { name: 'Apply filters' }).click();
       await expect(page.getByText('No riders match this search.')).toBeVisible();
+
+      await page.goto(`${standings}?cat=${encodeURIComponent(' b ')}&rider=${encodeURIComponent(`  ${'x'.repeat(120)}  `)}`);
+      await expect(page.getByLabel('Category')).toHaveValue('B');
+      await expect(page.getByRole('searchbox', { name: 'Find a rider' })).toHaveValue('x'.repeat(100));
+      await page.goto(`${standings}?cat=not-a-category`);
+      await expect(page.getByLabel('Category')).toHaveValue('A');
+      await expect(page.getByRole('table', { name: 'Standings for A' })).toBeVisible();
 
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.setViewportSize({ width: 1100, height: 800 });

@@ -317,6 +317,25 @@ test('an event page marks the public Events tab current and keeps staff tools @s
   await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
+test('a series standings page marks the public Events tab current and keeps staff tools @smoke', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  await page.goto('/series/00000000-0000-4000-8000-000000000000/standings');
+  const nav = tools(page);
+  await expect(nav.getByRole('link')).toHaveText(['Events', 'Time', 'Start', 'Review', 'Event setup', 'Import']);
+  await expect(nav.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute('href', '/events');
+  await expect(nav.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Event setup' })).toHaveAttribute('href', '/admin/events/new');
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+});
+
+test('a signed-out visitor on series standings sees Events as the current tab', async ({ page }) => {
+  await page.goto('/series/00000000-0000-4000-8000-000000000000/standings');
+  const nav = tools(page);
+  await expect(nav.getByRole('link')).toHaveText(['Events']);
+  await expect(nav.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
+  await expect(nav.getByRole('link', { name: 'Events' })).toHaveAttribute('aria-current', 'page');
+});
+
 test('signed-out visitors on the event directory see Events as the current tab', async ({ page }) => {
   await page.goto('/events');
   const nav = tools(page);
