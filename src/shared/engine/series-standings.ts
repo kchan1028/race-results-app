@@ -60,6 +60,8 @@ export function computeSeriesStandings({ pointsByPlace, tieBreaks, events }: {
       group.riders.set(riderId, rider);
       const points = (pointsByPlace.get(place) ?? 0) * pointsMultiplier;
       rider.points += points;
+      // Larger totals lose exact arithmetic, which could award a false tie.
+      if (!Number.isSafeInteger(rider.points)) throw new RangeError('Series points are too large to add up exactly');
       if (place === 1) rider.wins += 1;
       rider.events.push({ eventId, place, points });
     }

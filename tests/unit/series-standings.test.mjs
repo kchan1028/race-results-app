@@ -105,9 +105,11 @@ test('the order of rows within an event does not change the standings', () => {
   assert.deepEqual(table(reversed, { tieBreaks: [] }), table([first, second], { tieBreaks: [] }));
 });
 
-test('refuses a repeated event, a rider scored twice in one category at one event, and a bad multiplier', () => {
+test('refuses a repeated event, a rider scored twice in one category at one event, a bad multiplier, and inexact totals', () => {
   const twice = event('one', ['ana', 'bea']);
   assert.throws(() => table([{ ...twice, results: [...twice.results, { riderId: 'ana', category: 'a ', place: 3 }] }]), RangeError);
   assert.throws(() => table([event('one', ['ana']), event('one', ['ana'])]), RangeError);
   assert.throws(() => table([event('one', ['ana'], { pointsMultiplier: 0 })]), RangeError);
+  assert.throws(() => table([event('one', ['ana'], { pointsMultiplier: 100_000_000 })],
+    { pointsByPlace: new Map([[1, 100_000_000]]) }), RangeError);
 });
