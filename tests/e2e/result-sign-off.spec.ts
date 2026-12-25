@@ -556,6 +556,31 @@ test.describe('official result sign-off', () => {
     });
   }
 
+  test('an assignment replaced while a sign-off waits for it is refused', async () => {
+    const item = wave();
+    psql(`begin; ${seed(item)} ${freeze(item)}; ${publish(item, 1)} commit;`);
+    const assignment = `event_id = '${item.eventId}' and user_id = '${item.officialId}'`;
+    const replacement = openSession('role-replacement', `
+      begin;
+      delete from public.event_staff_assignments where ${assignment};
+      insert into public.event_staff_assignments (event_id, user_id, role)
+        values ('${item.eventId}', '${item.officialId}', 'official');
+      select pg_sleep(3);
+      commit;
+    `);
+    waitForSession('role-replacement', "query like '%pg_sleep%'");
+    const signing = openSession('replaced-official', `
+      ${outcomeFunction}
+      begin;
+      ${claim(item.officialId)}
+      select ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)};
+      commit;
+    `);
+    waitForSession('replaced-official', "wait_event_type = 'Lock'");
+    await replacement;
+    expect(await signing).toContain(notOfficial);
+  });
+
   test('a result change saved while a sign-off waits stops that sign-off', async () => {
     const item = wave();
     psql(`begin; ${seed(item)} ${freeze(item)}; ${publish(item, 1)} commit;`);

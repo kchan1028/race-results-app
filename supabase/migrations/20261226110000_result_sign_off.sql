@@ -129,8 +129,8 @@ begin
 end;
 $$;
 
--- The wave lock can wait behind another request. Checking the role again afterwards, and holding it until the
--- change is saved, stops an official who was removed during the wait from signing or reopening.
+-- The wave lock can wait behind another request. Locking the role afterwards, until the change is saved,
+-- stops an official who was removed during the wait from signing or reopening.
 create function timing_private.lock_wave_as_official(wave_id uuid)
 returns public.races
 language plpgsql security definer
@@ -148,7 +148,9 @@ begin
   perform 1 from public.event_staff_assignments as assignment
   where assignment.event_id = locked.event_id and assignment.user_id = (select auth.uid()) and assignment.role = 'official'
   for share;
-  perform timing_private.require_wave_official(wave_id);
+  if not found then
+    raise exception 'Only an official assigned to this event can sign off its results.' using errcode = '42501';
+  end if;
   return locked;
 end;
 $$;
