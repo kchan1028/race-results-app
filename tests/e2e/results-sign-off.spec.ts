@@ -29,6 +29,7 @@ test('an official checks each category, confirms, and locks the results @smoke',
   await page.setViewportSize({ width: 320, height: 720 });
   const state = await open(page);
   await expect(page).toHaveTitle('Results sign-off · Race Results App');
+  await expect(page.getByRole('region', { name: 'Sign-off status' })).toContainText('Check the results and settle any protests.');
   await expect(page.getByText('1 finisher · 1 DNF')).toBeVisible();
   await expect(page.getByText('1 finisher', { exact: true })).toBeVisible();
   const women3 = page.getByRole('list', { name: 'Results for Women 3' });
@@ -48,6 +49,7 @@ test('an official checks each category, confirms, and locks the results @smoke',
   await signOff.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Sign off these results?' })).toBeVisible();
+  await expect(dialog).toContainText('Check that no protest is open.');
   await expect(dialog).toContainText('Signing off locks the placings, rulings and start list.');
   await dialog.getByRole('button', { name: 'Go back' }).click();
   expect(sent).toEqual([]);
@@ -62,6 +64,9 @@ test('an official checks each category, confirms, and locks the results @smoke',
 test('reopening needs a reason', async ({ page }) => {
   const state = await open(page, { official: 2, current: false });
   await expect(page.getByText('New timing arrived after sign-off.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Reopen these results' })).toBeVisible();
+  await expect(page.getByText('The reason is kept in the change log. The results stay public as provisional.')).toBeVisible();
+  await expect(page.getByLabel('Reason')).toHaveAttribute('maxlength', '500');
   const sent: unknown[] = [];
   let refused = true;
   await page.route('**/rest/v1/rpc/reopen_wave', (route) => {
@@ -85,6 +90,12 @@ test('reopening needs a reason', async ({ page }) => {
   await expect(page.getByText('Results reopened. They stay public as provisional.')).toBeVisible();
   const request = { target_wave: 'fixture-wave', expected_version: 4, reopen_reason: 'Late protest' };
   expect(sent).toEqual([request, request]);
+  await expect(page.getByText('New timing arrived after sign-off.')).toHaveCount(0);
+  await expect(page.getByText('Signed off and locked.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reopen results' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  await expect(page.getByText('The wave changed after these results were released.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Wave review' })).toHaveAttribute('href', '/time/fixture-wave/review');
 });
 
 test('results that are unreleased or out of date can’t be signed', async ({ page }) => {
@@ -265,4 +276,183 @@ test('someone who isn’t the event’s official sees no results', async ({ page
   await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({ status: 403, json: { code: '42501', message: 'denied' } }));
   await page.goto('/official/fixture-wave/signoff');
   await expect(page.getByText('Only an official assigned to this event can sign off its results.')).toBeVisible();
+});
+
+test('the result list is the released snapshot, read with the staff token @smoke', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({ json: { ...wave, released: 7 } }));
+  const seen: { snapshot: string | null; authorization: string | undefined }[] = [];
+  await page.route('**/api/waves/fixture-wave/freeze**', (route) => {
+    const url = new URL(route.request().url());
+    seen.push({ snapshot: url.searchParams.get('snapshot'), authorization: route.request().headers().authorization });
+    return route.fulfill({ json: { status: 'replayed', snapshotSeq: 7, results } });
+  });
+  await page.goto('/official/fixture-wave/signoff');
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toBeVisible();
+  expect(seen.length).toBeGreaterThan(0);
+  for (const request of seen) expect(request).toEqual({ snapshot: '7', authorization: 'Bearer fixture-staff-token' });
+
+  const sent: unknown[] = [];
+  await page.route('**/rest/v1/rpc/sign_off_wave', (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.getByRole('button', { name: 'Sign off results' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign off results' }).click();
+  await expect(page.getByText('Results signed off.')).toBeVisible();
+  expect(sent).toEqual([{ target_wave: 'fixture-wave', release_snapshot: 7, expected_version: 4 }]);
+});
+
+test('an unreleased wave does not load the result list', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  let freezes = 0;
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({
+    json: { ...wave, released: null },
+  }));
+  await page.route('**/api/waves/**/freeze**', (route) => {
+    freezes += 1;
+    return route.fulfill({ status: 500, json: { message: 'private detail' } });
+  });
+  await page.goto('/official/fixture-wave/signoff');
+  await expect(page.getByText('These results haven’t been released.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Women 3' })).toHaveCount(0);
+  await expect(page.getByText('private detail')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  expect(freezes).toBe(0);
+});
+
+test('a refused result list blocks sign-off and hides the server detail', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({
+    status: 500, json: { message: 'private detail' },
+  }));
+  await page.reload();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Couldn’t load the full result list, so sign-off isn’t available. Reload the page to try again.');
+  await expect(page.getByText('private detail')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Women 3' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+});
+
+test('a result list that fails to arrive can be tried again', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({ json: wave }));
+  let fail = true;
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => fail
+    ? route.abort()
+    : route.fulfill({ json: { status: 'replayed', snapshotSeq: 2, results } }));
+  await page.goto('/official/fixture-wave/signoff');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Couldn’t load the results. Check your connection.');
+  await expect(page.getByText('Couldn’t load the full result list')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toBeVisible();
+});
+
+test('a replay without a result list is a failed load', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({
+    json: { status: 'replayed', snapshotSeq: 2 },
+  }));
+  await page.reload();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Couldn’t load the results. Check your connection.');
+  await expect(page.getByText('Couldn’t load the full result list')).toHaveCount(0);
+  await expect(page.getByText('nothing to sign off')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+});
+
+test('places that tie stay in bib order, and rulings are counted in a fixed order', async ({ page }) => {
+  await open(page, { categories: [{ name: 'Women 3', bibs: [101, 102, 103, 104, 105] }] });
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({ json: {
+    status: 'replayed', snapshotSeq: 2,
+    results: [
+      { bib: 105, place: null, status: 'DNS', elapsedMs: null },
+      { bib: 102, place: 1, status: 'OK', elapsedMs: 5_000 },
+      { bib: 104, place: null, status: 'DNS', elapsedMs: null },
+      { bib: 101, place: 1, status: 'DNF', elapsedMs: null },
+      { bib: 103, place: null, status: 'DQ', elapsedMs: null },
+    ],
+  } }));
+  await page.reload();
+  await expect(page.getByText('1 finisher · 1 DNF · 2 DNS · 1 DQ')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Results for Women 3' }).getByRole('listitem')).toHaveText([
+    'Place 1 · Bib 101',
+    'Place 1 · Bib 102 · 0:00:05',
+    'DQ · Bib 103',
+    'DNS · Bib 104',
+    'DNS · Bib 105',
+  ]);
+});
+
+test('signing off sends one request and says while it is saving', async ({ page }) => {
+  await open(page);
+  let calls = 0;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/rest/v1/rpc/sign_off_wave', async (route) => {
+    calls += 1;
+    await gate;
+    await route.fulfill({ status: 204 });
+  });
+  await page.getByRole('button', { name: 'Sign off results' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign off results' }).click();
+  const saving = page.getByRole('button', { name: 'Signing off…' });
+  await expect(saving).toBeDisabled();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(calls).toBe(1);
+  release();
+  await expect(page.getByText('Results signed off.')).toBeVisible();
+  expect(calls).toBe(1);
+});
+
+test('reopening sends one request, then the results can be signed again', async ({ page }) => {
+  const state = await open(page, { official: 2 });
+  await expect(page.getByText('Signed off and locked.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  let calls = 0;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/rest/v1/rpc/reopen_wave', async (route) => {
+    calls += 1;
+    await gate;
+    state.official = null;
+    await route.fulfill({ status: 204 });
+  });
+  await page.getByLabel('Reason').fill('Late protest');
+  await page.getByRole('button', { name: 'Reopen results' }).click();
+  await expect(page.getByRole('button', { name: 'Reopening…' })).toBeDisabled();
+  await expect(page.getByLabel('Reason')).toBeDisabled();
+  expect(calls).toBe(1);
+  release();
+  await expect(page.getByText('Results reopened. They stay public as provisional.')).toBeVisible();
+  await expect(page.getByText('Signed off and locked.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reopen results' })).toHaveCount(0);
+  await expect(page.getByText('Check the results and settle any protests.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toBeEnabled();
+});
+
+test('results stay hidden while staff sign-in is checked', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-expired-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) - 60,
+    user: { id: 'fixture-official', aud: 'authenticated' },
+  })));
+  let releaseSignIn = () => {};
+  const held = new Promise<void>((resolve) => { releaseSignIn = resolve; });
+  let loads = 0;
+  await page.route('**/auth/v1/token**', async (route) => {
+    await held;
+    await route.fulfill({ status: 400, json: { error: 'invalid_grant', error_description: 'Invalid Refresh Token' } });
+  });
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => {
+    loads += 1;
+    return route.fulfill({ json: wave });
+  });
+  await page.goto('/official/fixture-wave/signoff');
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Checking staff sign-in…');
+  await expect(page.getByText('Women 3 · Fixture Omnium')).toHaveCount(0);
+  expect(loads).toBe(0);
+  releaseSignIn();
+  await expect(page.getByRole('link', { name: 'Sign in to sign off results' })).toHaveAttribute('href', '/sign-in');
+  expect(loads).toBe(0);
 });
