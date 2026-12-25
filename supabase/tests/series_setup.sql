@@ -12,6 +12,7 @@ declare
   timer uuid := gen_random_uuid();
   series uuid := gen_random_uuid();
   second_series uuid := gen_random_uuid();
+  missing_or_foreign uuid;
   setup record;
   bad record;
 begin
@@ -120,6 +121,25 @@ begin
     raise exception 'A series took another club''s event';
   exception when foreign_key_violation then
     if sqlerrm is distinct from 'Choose events from this club.' then raise; end if;
+  end;
+  -- A missing series and another club's series are refused alike.
+  foreach missing_or_foreign in array array[gen_random_uuid(), second_series] loop
+    begin
+      perform public.save_series_setup(club, missing_or_foreign, 'Taken', array[20], '{}', '[]', 1);
+      raise exception 'An edit created or took a series';
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+
+  -- Points at 1st and 3rd are not the same setup as points at 1st and 2nd.
+  reset role;
+  update public.series_points set place = 3 where series_id = series and place = 2;
+  set local role authenticated;
+  begin
+    perform public.save_series_setup(club, series, 'Summer series', array[10, 5], array['best last result'],
+      jsonb_build_array(jsonb_build_object('id', streets, 'multiplier', 3)), 1);
+    raise exception 'A stale save with different places was reported as saved';
+  exception when sqlstate 'P0016' then null;
   end;
   reset role;
 end;

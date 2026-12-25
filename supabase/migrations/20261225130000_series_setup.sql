@@ -79,16 +79,21 @@ begin
 
   perform pg_advisory_xact_lock(hashtextextended('save_series_setup:' || target_series::text, 0));
   select existing.* into stored from public.series as existing where existing.id = target_series;
-  if stored.organization_id <> target_organization then
+  -- An edit of a missing series gets the same refusal as an edit of another club's series.
+  if stored.organization_id <> target_organization or (stored.id is null and expected_version is distinct from 0) then
     raise exception 'You must be assigned to organize events for this club.' using errcode = '42501';
   end if;
   if coalesce(stored.setup_version, 0) is distinct from expected_version then
     -- A retry whose first reply was lost finds its own setup already saved.
     if stored.name = trimmed_name
-      and place_points = (select array_agg(award.points order by award.place)
-        from public.series_points as award where award.series_id = target_series)
-      and coalesce(tie_break_rules, '{}') = array(select tie_break.rule from public.series_tie_breaks as tie_break
-        where tie_break.series_id = target_series order by tie_break.sort_order)
+      and array(select award.place || ':' || award.points
+          from unnest(place_points) with ordinality as award(points, place) order by award.place)
+        = array(select award.place || ':' || award.points
+          from public.series_points as award where award.series_id = target_series order by award.place)
+      and array(select tie_break.rule from unnest(tie_break_rules) with ordinality as tie_break(rule, sort_order)
+          order by tie_break.sort_order)
+        = array(select tie_break.rule from public.series_tie_breaks as tie_break
+          where tie_break.series_id = target_series order by tie_break.sort_order)
       and array(select (item.value ->> 'id')::uuid::text || ':' || (item.value ->> 'multiplier')
           from jsonb_array_elements(member_events) as item(value) order by 1)
         = array(select member.event_id::text || ':' || member.points_multiplier
