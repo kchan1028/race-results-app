@@ -111,7 +111,7 @@ function WaveSignOff({ client, raceId }: { client: SupabaseClient; raceId: strin
 
   const { wave, results } = loaded;
   const when = new Intl.DateTimeFormat('en-US', { timeZone: wave.timezone, dateStyle: 'medium', timeStyle: 'short' });
-  const clock = new Intl.DateTimeFormat('en-US', { timeZone: wave.timezone, hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const clock = new Intl.DateTimeFormat('en-US', { timeZone: wave.timezone, hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 });
   const who = (item: ResultChange) => item.mine ? 'You' : item.byAccount ? 'Another staff member' : 'A system update';
   const signature = wave.changes.find(({ action }) => action === 'signed_off');
   const byBib = new Map(results?.map((row) => [row.bib, row]));

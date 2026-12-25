@@ -462,13 +462,13 @@ test('the change log shows what changed, who changed it, when, and why', async (
   await page.setViewportSize({ width: 320, height: 720 });
   await open(page, { changeCount: 250, changes: [
     { ...wave.changes[0], id: 3, action: 'crossing', reason: 'Wrong rider', mine: true, before: { bib: 101, deleted: false }, after: { bib: 101, deleted: true } },
-    { ...wave.changes[0], id: 2, action: 'gun_time', byAccount: false, before: { gun_ms: 1_901_808_000_000 }, after: { gun_ms: 1_901_808_005_000 } },
+    { ...wave.changes[0], id: 2, action: 'gun_time', byAccount: false, before: { gun_ms: 1_901_808_000_000 }, after: { gun_ms: 1_901_808_000_250 } },
     ...wave.changes,
   ] });
   await expect(page.getByText('Showing the newest 3 of 250.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Changes since release' }).getByRole('listitem')).toHaveText([
     /Crossing removed for bib 101 · Reason: Wrong rider\s*You · Apr 7, 2030, 9:00/,
-    /Gun time changed from 9:00:00\sAM to 9:00:05\sAM\s*A system update/,
+    /Gun time changed from 9:00:00\.000\sAM to 9:00:00\.250\sAM\s*A system update/,
     /Snapshot 2 released\s*Another staff member/,
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

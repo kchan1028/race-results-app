@@ -21,14 +21,16 @@ function ruling(value: ResultChange['before']) {
   const name = rulingNames[kind] ?? kind;
   if (kind === 'laps_down') return `${value?.laps_down} ${value?.laps_down === 1 ? 'lap' : 'laps'} down`;
   if (kind === 'pulled') return `pulled on lap ${value?.pull_lap}, order ${value?.pull_order}`;
+  if (kind === 'free_lap' && value?.free_lap_reason) return `free lap (${value.free_lap_reason})`;
   return name;
 }
 
 const rider = (bib: unknown) => bib == null ? 'an unknown rider' : `bib ${bib}`;
 
-/** One logged change as a plain sentence. `clock` prints a time in the event's timezone. */
+/** One logged change as a plain sentence. `clock` prints a time in the event's timezone, to the millisecond. */
 export function describeChange({ action, before, after }: ResultChange, clock: (ms: number) => string) {
   const snapshot = (after ?? before)?.snapshot;
+  const time = (ms: unknown) => ms == null ? 'no measured time' : clock(Number(ms));
   switch (action) {
     case 'released': return `Snapshot ${snapshot} released`;
     case 'withdrawn': return `Snapshot ${snapshot} withdrawn`;
@@ -38,12 +40,21 @@ export function describeChange({ action, before, after }: ResultChange, clock: (
     case 'crossing':
       if (!before) return `Crossing added for ${rider(after?.bib)}`;
       if (after?.deleted && !before.deleted) return `Crossing removed for ${rider(before.bib)}`;
-      if (before.bib !== after?.bib) return `Crossing changed from ${rider(before.bib)} to ${rider(after?.bib)}`;
-      return `Crossing updated for ${rider(after?.bib)}`;
-    case 'ruling': return `Bib ${after?.bib}: ${ruling(before)} changed to ${ruling(after)}`;
+      return `Crossing for ${rider(before.bib)}: ${[
+        before.deleted && !after?.deleted && 'restored',
+        before.bib !== after?.bib && `changed to ${rider(after?.bib)}`,
+        before.crossed_at_ms !== after?.crossed_at_ms && `time changed from ${time(before.crossed_at_ms)} to ${time(after?.crossed_at_ms)}`,
+        before.state !== after?.state && `marked ${after?.state}`,
+        before.placed_before !== after?.placed_before && 'finish order changed',
+        before.unresolved_sprint !== after?.unresolved_sprint && (after?.unresolved_sprint ? 'marked as an unresolved sprint' : 'sprint order settled'),
+      ].filter(Boolean).join(', ') || 'saved again'}`;
+    case 'ruling':
+      return ruling(before) === ruling(after) ? `Bib ${after?.bib}: ${ruling(after)} saved again`
+        : `Bib ${after?.bib}: ${ruling(before)} changed to ${ruling(after)}`;
     case 'gun_time':
-      return before ? `Gun time changed from ${clock(Number(before.gun_ms))} to ${clock(Number(after?.gun_ms))}`
-        : `Gun time set to ${clock(Number(after?.gun_ms))}`;
+      if (!before) return `Gun time set to ${time(after?.gun_ms)}`;
+      return before.gun_ms === after?.gun_ms ? `Gun time of ${time(after?.gun_ms)} saved again`
+        : `Gun time changed from ${time(before.gun_ms)} to ${time(after?.gun_ms)}`;
     case 'entry': {
       if (!before) return `Bib ${after?.bib} added to the start list`;
       if (!after) return `Bib ${before.bib} removed from the start list`;
