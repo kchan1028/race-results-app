@@ -65,6 +65,10 @@ test('an organizer creates a series, and a retry after a failed save keeps the s
     place_points: [20, 17, 15], tie_break_rules: ['most wins', 'best last result'],
     member_events: [], expected_version: 0,
   });
+  // The form shows the series the server sent back, including the gap at 2nd, not the text just typed.
+  await expect(page.getByLabel('Series name')).toHaveValue('Summer Series');
+  await expect(page.getByLabel('Points for each place')).toHaveValue('20, 0, 15');
+  await expect(page.getByLabel('Break ties by')).toHaveValue('3');
   await expect(page.getByLabel('Club')).toHaveValue('club');
   await expect(page.getByLabel('Series to set up')).toHaveValue(writes[0].target_series);
   await expect(page.getByRole('link', { name: 'View public standings' }))
@@ -85,7 +89,18 @@ test('an existing series loads its setup, and a new one starts empty with a new 
   await expect(page.getByLabel('Club')).toHaveCount(0);
   // The gap at 2nd place stays a gap, so 3rd keeps its points.
   await expect(page.getByLabel('Points for each place')).toHaveValue('20, 0, 15');
-  await expect(page.getByLabel('Break ties by')).toHaveValue('3');
+  await expect(page.getByLabel('Points for each place')).toHaveAttribute('aria-describedby', 'series-points-hint');
+  await expect(page.getByText('Start with 1st place and separate each with a comma, such as 20, 17, 15.')).toBeVisible();
+  const tieBreak = page.getByLabel('Break ties by');
+  await expect(tieBreak.locator('option')).toHaveText([
+    'Most wins, then best last result',
+    'Best last result, then most wins',
+    'Most wins',
+    'Best last result',
+    'None: tied riders share a place',
+  ]);
+  await expect(tieBreak).toHaveValue('3');
+  await expect(tieBreak.locator('option:checked')).toHaveText('Best last result');
 
   // Saving other changes keeps the series' events.
   await page.getByRole('button', { name: 'Save series' }).click();
@@ -173,6 +188,7 @@ test('someone without organizer access cannot set up a series @smoke', async ({ 
 test('a signed-out visitor is sent to sign in, and the page help starts at who can see the event @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/admin/events/series');
+  await expect(page).toHaveTitle('Series · Race Results App');
   await expect(page.getByRole('heading', { level: 1, name: 'Series' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Sign in to set up a series' })).toHaveAttribute('href', '/sign-in');
   await expect(page.getByLabel('Series name')).toHaveCount(0);
@@ -181,6 +197,11 @@ test('a signed-out visitor is sent to sign in, and the page help starts at who c
   const help = page.getByRole('complementary', { name: 'Help for Series' });
   await expect(help).toContainText('This page sets a series\' name, points and tie-break rules.');
   await expect(help.getByRole('listitem').filter({ hasText: 'Enter the points for each place, starting with 1st.' })).toBeVisible();
+  await expect(help.getByRole('listitem').filter({ hasText: 'Choose how to break ties.' })).toBeVisible();
+  await expect(help.getByRole('listitem').filter({ hasText: 'Save the series, then check the public standings.' })).toBeVisible();
+  await expect(help.getByRole('listitem').filter({ hasText: 'Women 3 and W3 count as two categories.' })).toBeVisible();
+  await expect(help.getByRole('listitem').filter({ hasText: 'Give every rider a licence number at import.' })).toBeVisible();
+  await expect(help.getByRole('listitem').filter({ hasText: 'Only results you have released count.' })).toBeVisible();
   await help.getByRole('button', { name: 'Category', exact: true }).click();
   await expect(page.getByText('A group of riders who compete against each other')).toBeVisible();
   await page.getByRole('button', { name: 'Guide me' }).click();
@@ -252,6 +273,13 @@ test('switching clubs loads that club’s series, and the chosen tie-break is wh
 
   await expect(page.getByLabel('Points for each place')).toHaveValue('10, 0, 0, 10000');
   await expect(page.getByLabel('Break ties by')).toHaveValue('1');
+  await page.getByLabel('Series to set up').selectOption('spring');
+  await expect(page.getByLabel('Series name')).toHaveValue('Spring Series');
+  await expect(page.getByLabel('Points for each place')).toHaveValue('20, 0, 15');
+  await expect(page.getByLabel('Break ties by')).toHaveValue('3');
+  await page.getByLabel('Series to set up').selectOption('hills');
+  await expect(page.getByLabel('Series name')).toHaveValue('Hill Series');
+  await expect(page.getByLabel('Points for each place')).toHaveValue('10, 0, 0, 10000');
   await page.getByRole('button', { name: 'Save series' }).click();
   await expect(page.getByText('This series changed after you opened it. Reload the page, then make your change again.')).toBeVisible();
 
@@ -305,7 +333,7 @@ test('points outside whole numbers from 0 to 10000, and a blank name, are not sa
   expect(writes).toEqual([]);
 
   await name.fill('Range Series');
-  for (const value of ['10001', '1.5', '01', '-1', Array.from({ length: 201 }, () => '1').join(',')]) {
+  for (const value of ['   ', '10001', '1.5', '01', '-1', Array.from({ length: 201 }, () => '1').join(',')]) {
     await points.fill(value);
     await save.click();
     await expect(page.getByRole('main').getByRole('alert')).toHaveText('Error: enter whole numbers from 0 to 10000, separated by commas.');
@@ -320,7 +348,22 @@ test('points outside whole numbers from 0 to 10000, and a blank name, are not sa
   await expect(page.getByText('Series saved.')).toBeVisible();
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
   await expect(points).toHaveAttribute('aria-invalid', 'false');
+  await expect(points).toHaveAttribute('aria-describedby', 'series-points-hint');
   expect(writes).toMatchObject([{ series_name: 'Range Series', place_points: [20, 17], tie_break_rules: ['most wins', 'best last result'], expected_version: 0 }]);
+
+  // 200 places is the last schedule the form accepts, and a second save uses the version the reload returned.
+  const secondSave = page.waitForResponse('**/rest/v1/rpc/save_series_setup');
+  await page.getByLabel('Break ties by').selectOption({ label: 'None: tied riders share a place' });
+  await points.fill(Array.from({ length: 200 }, () => '1').join(','));
+  await save.click();
+  await secondSave;
+  expect(writes[1]).toMatchObject({
+    target_series: writes[0].target_series,
+    series_name: 'Range Series',
+    place_points: Array.from({ length: 200 }, () => 1),
+    tie_break_rules: [],
+    expected_version: 1,
+  });
 });
 
 test('the form shows Saving… and blocks a club change until the save finishes', async ({ page }) => {
