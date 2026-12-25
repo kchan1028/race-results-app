@@ -62,29 +62,29 @@ test('an official checks each category, confirms, and locks the results @smoke',
 test('reopening needs a reason', async ({ page }) => {
   const state = await open(page, { official: 2, current: false });
   await expect(page.getByText('New timing arrived after sign-off.')).toBeVisible();
-  let sent: unknown;
-  const reopen = page.getByRole('button', { name: 'Reopen results' });
-  await page.getByLabel('Reason').fill('   ');
-  await reopen.click();
-  await expect(page.getByText('Enter a reason for reopening the results.')).toBeVisible();
-  expect(sent).toBeUndefined();
-  await page.route('**/rest/v1/rpc/reopen_wave', (route) => route.fulfill({
-    status: 400, json: { code: '55000', message: 'A protest is still open.' },
-  }));
-  await page.getByLabel('Reason').fill('Late protest');
-  await reopen.click();
-  await expect(page.getByText('A protest is still open.')).toBeVisible();
-  expect(sent).toBeUndefined();
+  const sent: unknown[] = [];
+  let refused = true;
   await page.route('**/rest/v1/rpc/reopen_wave', (route) => {
-    sent = route.request().postDataJSON();
+    sent.push(route.request().postDataJSON());
+    if (refused) return route.fulfill({ status: 400, json: { code: '55000', message: 'A protest is still open.' } });
     state.official = null;
     state.changes = [{ ...wave.changes[0], id: 3, action: 'reopened', reason: 'Late protest', before: { snapshot: 2 }, after: null }];
     return route.fulfill({ status: 204 });
   });
+  const reopen = page.getByRole('button', { name: 'Reopen results' });
+  await page.getByLabel('Reason').fill('   ');
+  await reopen.click();
+  await expect(page.getByText('Enter a reason for reopening the results.')).toBeVisible();
+  expect(sent).toEqual([]);
+  await page.getByLabel('Reason').fill('Late protest');
+  await reopen.click();
+  await expect(page.getByText('A protest is still open.')).toBeVisible();
+  refused = false;
   await page.getByLabel('Reason').fill(' Late protest ');
   await reopen.click();
   await expect(page.getByText('Results reopened. They stay public as provisional.')).toBeVisible();
-  expect(sent).toEqual({ target_wave: 'fixture-wave', expected_version: 4, reopen_reason: 'Late protest' });
+  const request = { target_wave: 'fixture-wave', expected_version: 4, reopen_reason: 'Late protest' };
+  expect(sent).toEqual([request, request]);
 });
 
 test('results that are unreleased or out of date can’t be signed', async ({ page }) => {
@@ -198,18 +198,18 @@ test('sign-off stays hidden until the result list arrives', async ({ page }) => 
   await signInWithStaffTabs(page);
   let release = () => {};
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('**/rest/v1/rpc/load_wave_sign_off', async (route) => {
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({ json: wave }));
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', async (route) => {
     await gate;
-    await route.fulfill({ json: wave });
+    await route.fulfill({ json: { status: 'replayed', snapshotSeq: 2, results } });
   });
-  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({
-    json: { status: 'replayed', snapshotSeq: 2, results },
-  }));
+  const listRequested = page.waitForRequest('**/api/waves/fixture-wave/freeze?snapshot=2');
   await page.goto('/official/fixture-wave/signoff');
+  await listRequested;
   await expect(page.getByRole('status')).toHaveText('Loading the results…');
   await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
   release();
-  await expect(page.getByText('Women 3 · Fixture Omnium')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toBeVisible();
 });
 
 test('a failed load can be tried again', async ({ page }) => {
