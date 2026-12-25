@@ -30,16 +30,6 @@ for each statement execute function timing_private.reject_result_change_mutation
 alter table public.result_changes enable row level security;
 revoke all on public.result_changes from public, anon, authenticated, service_role;
 
--- Stop releases until the trigger below is in place, so none falls between it and the first rows.
-lock table public.races in share row exclusive mode;
-
--- Waves released before this log existed start their history here. A wave released and withdrawn before
--- now can't be found, because a withdrawal used to leave no trace, so its log starts at its next release
--- instead of claiming a release nobody recorded. The app has only run locally with made-up races.
-insert into public.result_changes (race_id, action, after)
-select wave.id, 'released', jsonb_build_object('snapshot', wave.published_snapshot_seq)
-from public.races as wave where wave.published_snapshot_seq is not null;
-
 create function timing_private.log_result_release()
 returns trigger
 language plpgsql security definer
@@ -59,6 +49,14 @@ $$;
 create trigger log_result_release after update of published_snapshot_seq on public.races
 for each row when (old.published_snapshot_seq is distinct from new.published_snapshot_seq)
 execute function timing_private.log_result_release();
+
+-- The trigger comes first: creating it stops releases until this migration commits, so none is missed here.
+-- Waves released before this log existed start their history here. A wave released and withdrawn before
+-- now can't be found, because a withdrawal used to leave no trace, so its log starts at its next release
+-- instead of claiming a release nobody recorded. The app has only run locally with made-up races.
+insert into public.result_changes (race_id, action, after)
+select wave.id, 'released', jsonb_build_object('snapshot', wave.published_snapshot_seq)
+from public.races as wave where wave.published_snapshot_seq is not null;
 
 -- Withdrawing a result does not stop the log: people have already seen it.
 create function timing_private.log_released_change(
