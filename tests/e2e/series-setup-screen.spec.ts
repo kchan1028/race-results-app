@@ -1,4 +1,6 @@
 // @covers src/app/admin/events/series/**
+// @covers src/app/help/**
+// @covers src/content/help.ts
 import { expect, test, type Page } from '@playwright/test';
 
 const spring = {
@@ -6,18 +8,22 @@ const spring = {
   tie_breaks: ['best last result'], events: [{ id: 'hills', multiplier: 2 }],
 };
 
-async function open(page: Page, setup: () => object[]) {
+async function signIn(page: Page) {
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
     access_token: 'fixture-token', refresh_token: 'fixture-refresh',
     expires_at: Math.floor(Date.now() / 1000) + 3_600,
     user: { id: 'fixture-admin', email: 'admin@example.test' },
   })));
   await page.route('**/rest/v1/rpc/list_my_staff_tools', (route) => route.fulfill({ json: ['events'] }));
+}
+
+async function open(page: Page, setup: () => object[]) {
+  await signIn(page);
   await page.route('**/rest/v1/rpc/list_my_series_setup', (route) => route.fulfill({ json: setup() }));
   await page.goto('/admin/events/series');
 }
 
-test('an organizer creates a series, and a retry after a failed save keeps the same series', async ({ page }) => {
+test('an organizer creates a series, and a retry after a failed save keeps the same series @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   let series: object[] = [];
   const writes: { target_series: string }[] = [];
@@ -35,6 +41,8 @@ test('an organizer creates a series, and a retry after a failed save keeps the s
     return series.length ? [other, club] : [club, other];
   });
 
+  await expect(page.getByLabel('Series to set up')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'View public standings' })).toHaveCount(0);
   await page.getByLabel('Series name').fill('  Summer Series ');
   const save = page.getByRole('button', { name: 'Save series' });
   for (const points of ['20,,15', '10,000']) {
@@ -60,10 +68,11 @@ test('an organizer creates a series, and a retry after a failed save keeps the s
   await expect(page.getByLabel('Series to set up')).toHaveValue(writes[0].target_series);
   await expect(page.getByRole('link', { name: 'View public standings' }))
     .toHaveAttribute('href', `/series/${writes[0].target_series}/standings`);
+  await expect(page.getByText('They appear once an event in the series is published.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test('an existing series loads its setup, and a new one starts empty with a new id', async ({ page }) => {
+test('an existing series loads its setup, and a new one starts empty with a new id @smoke', async ({ page }) => {
   const writes: { target_series: string }[] = [];
   await page.route('**/rest/v1/rpc/save_series_setup', (route) => {
     writes.push(route.request().postDataJSON());
@@ -71,6 +80,7 @@ test('an existing series loads its setup, and a new one starts empty with a new 
   });
   await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring] }]);
 
+  await expect(page.getByLabel('Club')).toHaveCount(0);
   await expect(page.getByLabel('Series name')).toHaveValue('Spring Series');
   // The gap at 2nd place stays a gap, so 3rd keeps its points.
   await expect(page.getByLabel('Points for each place')).toHaveValue('20, 0, 15');
@@ -98,8 +108,10 @@ test('unsaved edits survive a sign-in refresh, and the series cannot be switched
   let latest = spring;
   const held = Promise.withResolvers<void>();
   const writes: object[] = [];
+  const saveHeaders: string[] = [];
   await page.route('**/rest/v1/rpc/save_series_setup', async (route) => {
     writes.push(route.request().postDataJSON());
+    saveHeaders.push(route.request().headers().authorization ?? '');
     await held.promise;
     return route.fulfill({ status: 204 });
   });
@@ -113,7 +125,9 @@ test('unsaved edits survive a sign-in refresh, and the series cannot be switched
       event: 'TOKEN_REFRESHED', session: { ...session, access_token: 'refreshed-token' },
     });
   });
-  await (await reloaded).finished();
+  const list = await reloaded;
+  expect(list.request().headers().authorization).toBe('Bearer refreshed-token');
+  await list.finished();
   await expect(page.getByLabel('Series name')).toHaveValue('My unsaved name');
 
   await page.getByRole('button', { name: 'Save series' }).click();
@@ -122,6 +136,7 @@ test('unsaved edits survive a sign-in refresh, and the series cannot be switched
   await expect(page.getByText('Series saved.')).toBeVisible();
   await expect(page.getByLabel('Series to set up')).toBeEnabled();
   expect(writes).toMatchObject([{ series_name: 'My unsaved name', expected_version: 4 }]);
+  expect(saveHeaders).toEqual(['Bearer refreshed-token']);
 });
 
 test('a saved series whose list does not load asks for a reload before more changes', async ({ page }) => {
@@ -148,8 +163,183 @@ test('a save based on an older setup asks the organizer to reload', async ({ pag
   await expect(page.getByLabel('Series name')).toHaveValue('Renamed series');
 });
 
-test('someone without organizer access cannot set up a series', async ({ page }) => {
+test('someone without organizer access cannot set up a series @smoke', async ({ page }) => {
   await open(page, () => []);
   await expect(page.getByText('You need event owner or club admin access to set up a series.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save series' })).toHaveCount(0);
+});
+
+test('a signed-out visitor is sent to sign in, and the page help starts at who can see the event @smoke', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/admin/events/series');
+  await expect(page.getByRole('heading', { level: 1, name: 'Series' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign in to set up a series' })).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByLabel('Series name')).toHaveCount(0);
+
+  await page.locator('summary', { hasText: 'Help for this page' }).click();
+  const help = page.getByRole('complementary', { name: 'Help for Series' });
+  await expect(help).toContainText('This page sets a series\' name, points and tie-break rules.');
+  await expect(help.getByRole('listitem').filter({ hasText: 'Enter the points for each place, starting with 1st.' })).toBeVisible();
+  await help.getByRole('button', { name: 'Category', exact: true }).click();
+  await expect(page.getByText('A group of riders who compete against each other')).toBeVisible();
+  await page.getByRole('button', { name: 'Guide me' }).click();
+  const guide = page.getByRole('dialog', { name: 'Set who can see it' });
+  await expect(guide).toBeVisible();
+  await expect(guide).toContainText('Job 4 of 7');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('the form stays hidden while sign-in is checked and while the series list is loading', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
+    access_token: 'fixture-expired-token', refresh_token: 'fixture-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) - 60,
+    user: { id: 'fixture-admin', aud: 'authenticated' },
+  })));
+  let requested = false;
+  let releaseSignIn = () => {};
+  const signInHeld = new Promise<void>((resolve) => { releaseSignIn = resolve; });
+  await page.route('**/auth/v1/token**', async (route) => {
+    requested = true;
+    await signInHeld;
+    await route.fulfill({ status: 400, json: { error: 'invalid_grant', error_description: 'Invalid Refresh Token' } });
+  });
+  await page.goto('/admin/events/series');
+  await expect.poll(() => requested).toBe(true);
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Checking staff sign-in…');
+  await expect(page.getByLabel('Series name')).toHaveCount(0);
+  releaseSignIn();
+  await expect(page.getByRole('link', { name: 'Sign in to set up a series' })).toHaveAttribute('href', '/sign-in');
+
+  await signIn(page);
+  let releaseList = () => {};
+  const listHeld = new Promise<void>((resolve) => { releaseList = resolve; });
+  await page.route('**/rest/v1/rpc/list_my_series_setup', async (route) => {
+    await listHeld;
+    await route.fulfill({ status: 500, json: {} });
+  });
+  await page.goto('/admin/events/series');
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Loading your series…');
+  await expect(page.getByLabel('Series name')).toHaveCount(0);
+  releaseList();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Couldn’t load your series. Reload to try again.');
+  await expect(page.getByRole('button', { name: 'Save series' })).toHaveCount(0);
+});
+
+test('switching clubs loads that club’s series, and the chosen tie-break is what gets saved', async ({ page }) => {
+  const hills = {
+    id: 'hills', name: 'Hill Series', version: 2,
+    points: [{ place: 1, points: 10 }, { place: 2, points: 0 }, { place: 4, points: 10000 }],
+    tie_breaks: ['best last result', 'most wins'], events: [{ id: 'climb', multiplier: 1 }],
+  };
+  const streets = {
+    id: 'streets', name: 'Street Series', version: 1,
+    points: [{ place: 1, points: 5 }], tie_breaks: [] as string[], events: [],
+  };
+  const writes: object[] = [];
+  let stale = true;
+  await page.route('**/rest/v1/rpc/save_series_setup', (route) => {
+    if (stale) return route.fulfill({ status: 400, json: { code: 'P0016', message: 'This series changed. Reload it before saving.' } });
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await open(page, () => [
+    { organization_id: 'club', organization_name: 'Fixture Club', series: [hills, spring] },
+    { organization_id: 'other', organization_name: 'Other Club', series: [streets] },
+  ]);
+
+  await expect(page.getByLabel('Points for each place')).toHaveValue('10, 0, 0, 10000');
+  await expect(page.getByLabel('Break ties by')).toHaveValue('1');
+  await page.getByRole('button', { name: 'Save series' }).click();
+  await expect(page.getByText('This series changed after you opened it. Reload the page, then make your change again.')).toBeVisible();
+
+  await page.getByLabel('Club').selectOption('other');
+  await expect(page.getByText('This series changed after you opened it. Reload the page, then make your change again.')).toHaveCount(0);
+  await expect(page.getByLabel('Series name')).toHaveValue('Street Series');
+  await expect(page.getByLabel('Points for each place')).toHaveValue('5');
+  await expect(page.getByLabel('Break ties by')).toHaveValue('4');
+
+  stale = false;
+  await page.getByLabel('Break ties by').selectOption('1');
+  await page.getByLabel('Points for each place').fill('0 10000');
+  await page.getByRole('button', { name: 'Save series' }).click();
+  await expect(page.getByText('Series saved.')).toBeVisible();
+  expect(writes).toEqual([{
+    target_organization: 'other', target_series: 'streets', series_name: 'Street Series',
+    place_points: [0, 10000], tie_break_rules: ['best last result', 'most wins'],
+    member_events: [], expected_version: 1,
+  }]);
+  await expect(page.getByLabel('Club')).toHaveValue('other');
+});
+
+test('points outside whole numbers from 0 to 10000, and a blank name, are not saved', async ({ page }) => {
+  const writes: { target_series: string; place_points: number[]; tie_break_rules: string[]; series_name: string }[] = [];
+  let series: object[] = [];
+  await page.route('**/rest/v1/rpc/save_series_setup', (route) => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    series = [{
+      id: body.target_series, name: body.series_name, version: 1,
+      points: body.place_points.map((value: number, index: number) => ({ place: index + 1, points: value })),
+      tie_breaks: body.tie_break_rules, events: [],
+    }];
+    return route.fulfill({ status: 204 });
+  });
+  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series }]);
+  const name = page.getByLabel('Series name');
+  const points = page.getByLabel('Points for each place');
+  const save = page.getByRole('button', { name: 'Save series' });
+
+  await name.fill('Range Series');
+  await points.fill('');
+  await save.click();
+  await expect(points).toHaveJSProperty('validity.valueMissing', true);
+  expect(writes).toEqual([]);
+
+  await name.fill('   ');
+  await points.fill('20');
+  await save.click();
+  await expect(name).toHaveJSProperty('validity.patternMismatch', true);
+  expect(writes).toEqual([]);
+
+  await name.fill('Range Series');
+  for (const value of ['10001', '1.5', '01', '-1', Array.from({ length: 201 }, () => '1').join(',')]) {
+    await points.fill(value);
+    await save.click();
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText('Error: enter whole numbers from 0 to 10000, separated by commas.');
+    await expect(points).toHaveAttribute('aria-invalid', 'true');
+    await expect(points).toHaveAttribute('aria-describedby', 'series-points-hint series-points-error');
+    await expect(points).toBeFocused();
+  }
+  expect(writes).toEqual([]);
+
+  await points.fill('20 17');
+  await save.click();
+  await expect(page.getByText('Series saved.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await expect(points).toHaveAttribute('aria-invalid', 'false');
+  expect(writes).toMatchObject([{ series_name: 'Range Series', place_points: [20, 17], tie_break_rules: ['most wins', 'best last result'], expected_version: 0 }]);
+});
+
+test('the form shows Saving… and blocks a club change until the save finishes', async ({ page }) => {
+  const held = Promise.withResolvers<void>();
+  await page.route('**/rest/v1/rpc/save_series_setup', async (route) => {
+    await held.promise;
+    return route.fulfill({ status: 204 });
+  });
+  await open(page, () => [
+    { organization_id: 'club', organization_name: 'Fixture Club', series: [spring] },
+    { organization_id: 'other', organization_name: 'Other Club', series: [] },
+  ]);
+  await page.getByRole('button', { name: 'Save series' }).click();
+  const saving = page.getByRole('button', { name: 'Saving…' });
+  await expect(saving).toBeDisabled();
+  await expect(page.getByLabel('Series name')).toBeDisabled();
+  await expect(page.getByLabel('Points for each place')).toBeDisabled();
+  await expect(page.getByLabel('Break ties by')).toBeDisabled();
+  await expect(page.getByLabel('Club')).toBeDisabled();
+  await expect(page.getByLabel('Series to set up')).toBeDisabled();
+  held.resolve();
+  await expect(page.getByRole('button', { name: 'Save series' })).toBeEnabled();
+  await expect(page.getByLabel('Club')).toBeEnabled();
+  await expect(page.getByText('Series saved.')).toBeVisible();
 });
