@@ -217,8 +217,7 @@ test('a signed-out visitor is sent to sign in, and the page help starts at who c
   await page.locator('summary', { hasText: 'Help for this page' }).click();
   const help = page.getByRole('complementary', { name: 'Help for Series' });
   await expect(help).toContainText('This page sets a series\' name, points, tie-break rules and events.');
-  await expect(help.getByRole('listitem').filter({ hasText: 'Enter the points for each place, starting with 1st.' })).toBeVisible();
-  await expect(help.getByRole('listitem').filter({ hasText: 'Choose how to break ties.' })).toBeVisible();
+  await expect(help.getByRole('listitem').filter({ hasText: 'Enter the points for each place, starting with 1st, and choose how to break ties.' })).toBeVisible();
   await expect(help.getByRole('listitem').filter({ hasText: 'Choose the events, and a multiplier for any that count more than once.' })).toBeVisible();
   await expect(help.getByRole('listitem').filter({ hasText: 'Save the series, then check the public standings.' })).toBeVisible();
   await expect(help.getByRole('listitem').filter({ hasText: 'Women 3 and W3 count as two categories.' })).toBeVisible();

@@ -207,8 +207,7 @@ export const pages = {
     example: 'Give 20, 17 and 15 points for the first three places, and count the final twice.',
     does: 'This page sets a series\' name, points, tie-break rules and events. Saving updates the public standings at once.',
     tasks: [
-      'Enter the points for each place, starting with 1st.',
-      'Choose how to break ties.',
+      'Enter the points for each place, starting with 1st, and choose how to break ties.',
       'Choose the events, and a multiplier for any that count more than once.',
       'Save the series, then check the public standings.',
     ],
