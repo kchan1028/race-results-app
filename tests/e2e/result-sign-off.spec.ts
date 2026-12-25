@@ -58,7 +58,7 @@ type SignOffChange = {
   mine: boolean;
   byAccount: boolean;
   before: { snapshot?: number } | null;
-  after: { snapshot?: number } | null;
+  after: { snapshot?: number; n?: number } | null;
 };
 
 type SignOffView = {
@@ -364,6 +364,86 @@ test.describe('official result sign-off', () => {
     expect(observed.view.version).toBe(1);
     expect(observed.view.current).toBe(false);
     hidesAccounts(observed.view, item);
+  });
+
+  test('a signed wave refuses a new entry, a move in, and a bib correction, and keeps the released roster', () => {
+    const item = wave();
+    const incomingRiderId = randomUUID();
+    const incomingEntryId = randomUUID();
+    const addedRiderId = randomUUID();
+    const addedEntryId = randomUUID();
+    const observed = JSON.parse(psql(`
+      ${outcomeFunction}
+      begin;
+      ${seed(item)}
+      insert into public.riders (id, organization_id, name) values
+        ('${incomingRiderId}', '${item.clubId}', 'Incoming rider'),
+        ('${addedRiderId}', '${item.clubId}', 'Added rider');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+        values ('${incomingEntryId}', '${item.eventId}', '${item.otherWaveId}', '${item.otherCategoryId}',
+          '${incomingRiderId}', 201);
+      ${freeze(item)};
+      ${publish(item, 1)}
+      ${claim(item.officialId)}
+      select public.sign_off_wave('${item.waveId}', 1, 0);
+      create temp table probe (label text primary key, code text);
+      insert into probe values
+        ('newEntry', ${outcome(`insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+          values ('${addedEntryId}', '${item.eventId}', '${item.waveId}', '${item.categoryId}', '${addedRiderId}', 103)`)}),
+        ('moveIn', ${outcome(`update public.entries set race_id = '${item.waveId}', category_id = '${item.categoryId}'
+          where id = '${incomingEntryId}'`)}),
+        ('bibCorrection', ${outcome(`select public.correct_measured_bib('${item.waveId}', '${item.crossingId}', 1, 102, '${randomUUID()}', 'judge')`)});
+      select public.reopen_wave('${item.waveId}', 1, 'Roster check');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+        values ('${addedEntryId}', '${item.eventId}', '${item.waveId}', '${item.categoryId}', '${addedRiderId}', 103);
+      update public.entries set race_id = '${item.waveId}', category_id = '${item.categoryId}'
+        where id = '${incomingEntryId}';
+      select public.correct_measured_bib('${item.waveId}', '${item.crossingId}', 1, 102, '${randomUUID()}', 'judge');
+      select json_build_object(
+        'codes', (select json_object_agg(label, code) from probe),
+        'view', public.load_wave_sign_off('${item.waveId}'),
+        'added', (select race_id = '${item.waveId}' from public.entries where id = '${addedEntryId}'),
+        'moved', (select race_id = '${item.waveId}' from public.entries where id = '${incomingEntryId}'),
+        'corrected', (
+          select bib = 102 and bib_correction_evidence = 'judge'
+          from public.crossings where crossing_id = '${item.crossingId}' and version = 2
+        )
+      )::text;
+      rollback;
+    `)) as { codes: Record<string, string>; view: SignOffView; added: boolean; moved: boolean; corrected: boolean };
+
+    expect(observed.codes).toEqual({ newEntry: signed, moveIn: signed, bibCorrection: signed });
+    expect(observed.added).toBe(true);
+    expect(observed.moved).toBe(true);
+    expect(observed.corrected).toBe(true);
+    expect(observed.view.official).toBeNull();
+    expect(observed.view.released).toBe(1);
+    expect(observed.view.categories).toEqual([{ name: 'Fixture A', bibs: [101, 102] }]);
+    hidesAccounts(observed.view, item);
+  });
+
+  test('the sign-off view returns the newest 200 changes and the full count', () => {
+    const item = wave();
+    const observed = JSON.parse(psql(`
+      begin;
+      ${seed(item)}
+      ${freeze(item)};
+      ${publish(item, 1)}
+      ${claim(item.officialId)}
+      select public.sign_off_wave('${item.waveId}', 1, 0);
+      insert into public.result_changes (race_id, actor_id, action, after)
+      select '${item.waveId}', '${item.officialId}', 'entry', jsonb_build_object('n', g.n)
+      from generate_series(1, 199) as g(n);
+      select public.load_wave_sign_off('${item.waveId}')::text;
+      rollback;
+    `)) as SignOffView;
+
+    expect(observed.changeCount).toBe(201);
+    expect(observed.changes).toHaveLength(200);
+    expect(observed.changes[0]).toMatchObject({ action: 'entry', mine: true, byAccount: true, after: { n: 199 } });
+    expect(observed.changes.filter((change) => change.action === 'entry')).toHaveLength(199);
+    expect(observed.changes[199]).toMatchObject({ action: 'signed_off', after: { snapshot: 1 } });
+    hidesAccounts(observed, item);
   });
 
   test('only the assigned official can sign the latest released snapshot', () => {

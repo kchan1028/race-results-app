@@ -1582,18 +1582,21 @@ test.describe('freeze endpoint', () => {
         '${randomUUID()}', '${wave}', '${device}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}'
       );
     `);
-    // A signature normally points at a saved snapshot, so the timer is told the wave is already
-    // approved. Dropping the snapshot link leaves the signature in place while the approval write
-    // still runs, which is when the database refuses it.
-    const publicationKey = psql(`
-      select conname from pg_constraint
-      where conrelid = 'public.races'::regclass and contype = 'f'
-        and pg_get_constraintdef(oid) like '%published_snapshot_seq%';
+    // A signed wave always has a snapshot, so the timer is normally told it is already approved. This signs
+    // only this wave while its approval is saved, so the real lock, which runs next, has to refuse it.
+    psql(`
+      create function public.a_sign_during_approval() returns trigger
+      language plpgsql security definer as $fn$
+      begin
+        update public.races set published_snapshot_seq = new.seq, official_snapshot_seq = new.seq where id = new.race_id;
+        return null;
+      end
+      $fn$;
+      create trigger a_sign_during_approval after insert on public.result_snapshots
+      for each row when (new.race_id = '${wave}'::uuid)
+      execute function public.a_sign_during_approval();
     `);
-    expect(publicationKey).toMatch(/^[a-z0-9_]+$/);
-    psql(`alter table public.races drop constraint ${publicationKey}`);
     try {
-      psql(`update public.races set published_snapshot_seq = 1, official_snapshot_seq = 1 where id = '${wave}'`);
       const signed = await request.post(`${driverOrigin}/api/waves/${wave}/finalize`, { headers: bearer('timer') });
       expect(signed.status()).toBe(409);
       expect(signed.headers()['cache-control']).toBe('private, no-store');
@@ -1605,10 +1608,10 @@ test.describe('freeze endpoint', () => {
         where entry.race_id = '${wave}';
       `)).toBe('0');
     } finally {
-      psql(`update public.races set official_snapshot_seq = null where id = '${wave}'`);
-      psql(`update public.races set published_snapshot_seq = null where id = '${wave}'`);
-      psql(`alter table public.races add constraint ${publicationKey}
-        foreign key (id, published_snapshot_seq) references public.result_snapshots (race_id, seq)`);
+      psql(`
+        drop trigger if exists a_sign_during_approval on public.result_snapshots;
+        drop function if exists public.a_sign_during_approval();
+      `);
     }
   });
 
