@@ -13,6 +13,7 @@ const pageStep = {
   createEvent: 1,
   importRiders: 2,
   visibility: 3,
+  series: 3,
   startWave: 4,
   timing: 5,
   waveReview: 6,

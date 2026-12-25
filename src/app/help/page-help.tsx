@@ -12,6 +12,7 @@ const pageTerms = {
   createEvent: ['category', 'wave'],
   importRiders: ['category', 'bib'],
   visibility: ['wave'],
+  series: ['category'],
   startWave: ['wave'],
   timing: ['bib', 'wave'],
   waveReview: ['wave', 'bib', 'dnf', 'dns'],
