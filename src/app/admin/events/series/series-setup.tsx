@@ -90,7 +90,7 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
   }, [load]);
 
   if (clubs === undefined) return <p role="status">Loading your series…</p>;
-  if (!clubs) return <p role="alert">Couldn’t load your series. Reload to try again.</p>;
+  if (!clubs) return <p role="alert">{message || 'Couldn’t load your series. Reload to try again.'}</p>;
   if (!clubs.length) return <p>You need event owner or club admin access to set up a series.</p>;
   const club = clubs.find(({ organization_id }) => organization_id === clubId) ?? clubs[0];
   const wanted = seriesId ?? club.series[0]?.id;
@@ -98,14 +98,12 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
 
   async function saved(id: string) {
     const reloaded = await load();
-    if (!reloaded) {
-      setMessage('Series saved. Reload the page before you change it again.');
-      return;
-    }
-    setMessage('Series saved.');
-    setClubs(reloaded);
+    // Keep this club and series selected, even if the club list comes back in another order.
+    setClubId(club.organization_id);
     setSeriesId(id);
     if (id === newId) setNewId(crypto.randomUUID());
+    setMessage(reloaded ? 'Series saved.' : 'Series saved, but the list didn’t load. Reload the page to continue.');
+    setClubs(reloaded);
   }
 
   return <>
