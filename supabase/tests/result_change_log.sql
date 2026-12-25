@@ -1,4 +1,4 @@
-begin;
+begin isolation level serializable;
 
 -- Requires exactly one logged change of this kind whose account and values match.
 create function pg_temp.expect_logged(wave uuid, kind text, actor uuid, before_part jsonb, after_part jsonb)
@@ -38,12 +38,12 @@ begin
   insert into public.organization_organizers values (club, owner);
   insert into public.events(organization_id, name, event_date, venue, timezone, discipline)
     values (club, 'Change log race', '2030-04-06', 'Fixture park', 'UTC', 'road') returning id into event;
+  insert into public.event_staff_assignments(event_id, user_id, role) values (event, official, 'official');
   insert into public.races(event_id, name, scheduled_start_ms, lap_count) values (event, 'Logged wave', 0, 3) returning id into wave;
   insert into public.races(event_id, name, scheduled_start_ms, lap_count) values (event, 'Quiet wave', 0, 3) returning id into quiet_wave;
   insert into public.categories(race_id, name) values (wave, 'Fixture A') returning id into category;
   insert into public.categories(race_id, name) values (quiet_wave, 'Fixture B') returning id into quiet_category;
-  insert into public.riders(organization_id, name, licence_number, birth_year)
-    values (club, 'Synthetic rider', 'PRIVATE-FIXTURE', 1990) returning id into rider;
+  insert into public.riders(organization_id, name, licence_number, birth_year) values (club, 'Synthetic rider', 'PRIVATE-FIXTURE', 1990) returning id into rider;
   insert into public.entries(event_id, race_id, category_id, rider_id, bib) values (event, wave, category, rider, 101) returning id into entry;
   insert into public.riders(organization_id, name) values (club, 'Moving rider') returning id into mover;
   insert into public.entries(event_id, race_id, category_id, rider_id, bib) values (event, wave, category, mover, 102) returning id into moved_entry;
@@ -51,9 +51,7 @@ begin
   insert into public.crossings(crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
       clock_offset_ms, source, state, device_id, operator_id)
     values (crossing, 1, gen_random_uuid(), wave, 101, 5000, 5000, 0, 'manual', 'accepted', phone, official);
-  insert into public.result_snapshots(race_id, seq, frozen_by, engine_version, gun_time_version,
-      crossings_watermark, rulings_watermark, created_after_official_load, device_evidence, scoring_context)
-    values (wave, 1, official, 'road-finish-v1', 1, '{}', '{}', false, '[]', '{"devices":[]}');
+  perform timing_private.append_freeze(wave, official, 'road-finish-v1');
   if exists (select from public.result_changes where race_id = wave) then
     raise exception 'A change before the first release was logged';
   end if;
@@ -61,8 +59,7 @@ begin
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
   perform public.set_wave_publication(wave, 1);
-  -- Saving the same release again changes nothing.
-  perform public.set_wave_publication(wave, 1);
+  perform public.set_wave_publication(wave, 1); -- Saving the same release again changes nothing.
   reset role;
   perform pg_temp.expect_logged(wave, 'released', owner, null, '{"snapshot": 1}');
 
@@ -80,9 +77,7 @@ begin
   insert into public.race_starts(race_id, version, gun_ms, source, entered_by) values (wave, 2, 1500, 'radio', official);
   perform pg_temp.expect_logged(wave, 'gun_time', official, '{"gun_ms": 1000}', '{"gun_ms": 1500}');
 
-  insert into public.result_snapshots(race_id, seq, frozen_by, engine_version, gun_time_version,
-      crossings_watermark, rulings_watermark, created_after_official_load, device_evidence, scoring_context)
-    values (wave, 2, official, 'road-finish-v1', 2, '{}', '{}', false, '[]', '{"devices":[]}');
+  perform timing_private.append_freeze(wave, official, 'road-finish-v1');
   perform pg_temp.expect_logged(wave, 'approved', official, '{"snapshot": 1}', '{"snapshot": 2}');
 
   update public.riders set name = 'Corrected rider', licence_number = 'OTHER-FIXTURE' where id = rider;
@@ -101,9 +96,7 @@ begin
   end if;
   -- A rider who moved wave and changed bib can still appear in the withdrawn results if they are released again.
   update public.entries set bib = 104 where id = moved_entry;
-  insert into public.result_snapshots(race_id, seq, frozen_by, engine_version, gun_time_version,
-      crossings_watermark, rulings_watermark, created_after_official_load, device_evidence)
-    values (wave, 3, official, 'road-finish-v1', 2, '{}', '{}', false, '[]');
+  perform timing_private.append_freeze(wave, official, 'road-finish-v1');
   update public.entries set race_id = quiet_wave, category_id = quiet_category where id = moved_entry;
   update public.entries set team = 'Moved team', bib = 103 where id = moved_entry;
   update public.riders set hide_from_public_results = true where id = mover;
@@ -123,10 +116,8 @@ begin
     raise exception 'The change log was deleted';
   exception when object_not_in_prerequisite_state then null;
   end;
-  if has_table_privilege('authenticated', 'public.result_changes', 'select')
-    or has_table_privilege('service_role', 'public.result_changes', 'insert') then
-    raise exception 'The change log is not protected';
-  end if;
+  assert not has_table_privilege('authenticated', 'public.result_changes', 'select')
+    and not has_table_privilege('service_role', 'public.result_changes', 'insert'), 'The change log is not protected';
 end;
 $$;
 

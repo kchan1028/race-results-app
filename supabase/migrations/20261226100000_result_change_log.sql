@@ -114,8 +114,7 @@ language plpgsql security definer
 set search_path = ''
 as $$
 begin
-  perform timing_private.log_released_change(
-    entry.race_id, new.made_by, 'ruling',
+  perform timing_private.log_released_change(entry.race_id, new.made_by, 'ruling',
     (select timing_private.ruling_summary(previous, entry.bib) from public.entry_rulings as previous
       where previous.entry_id = new.entry_id and previous.version = new.version - 1),
     timing_private.ruling_summary(new, entry.bib)
@@ -188,6 +187,21 @@ as $$
   order by wave.id, release.id desc;
 $$;
 
+-- Waits for a release in progress of any wave whose snapshots include this rider or entry, released or not, so
+-- the lookup above, run as the next statement, sees it.
+create function timing_private.wait_for_releases(scored_rider uuid, scored_entry uuid)
+returns void
+language sql
+set search_path = ''
+as $$
+  select from public.races as wave
+  where wave.id in (select race_id from public.entries where rider_id = scored_rider or id = scored_entry)
+    or exists (select from public.result_snapshots as snapshot where snapshot.race_id = wave.id and (
+      snapshot.scoring_roster @> jsonb_build_array(jsonb_build_object('rider_id', scored_rider))
+      or snapshot.scoring_roster @> jsonb_build_array(jsonb_build_object('entry_id', scored_entry))))
+  order by wave.id for share;
+$$;
+
 create function timing_private.log_entry_change()
 returns trigger
 language plpgsql security definer
@@ -198,6 +212,7 @@ declare
   after_value jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) - 'event_id' end;
 begin
   if before_value is not distinct from after_value then return null; end if;
+  if tg_op <> 'INSERT' then perform timing_private.wait_for_releases(null, old.id); end if;
   -- A rider moved between waves changes both.
   perform timing_private.log_released_change(affected.race_id, (select auth.uid()), 'entry', before_value, after_value)
   from (
@@ -220,10 +235,7 @@ language plpgsql security definer
 set search_path = ''
 as $$
 begin
-  -- Wait for a release in progress before reading which bib the released results show.
-  perform from public.races as wave where wave.id in (
-    select race_id from timing_private.waves_scoring(new.id, null) union select race_id from public.entries where rider_id = new.id
-  ) order by wave.id for share;
+  perform timing_private.wait_for_releases(new.id, null);
   perform timing_private.log_released_change(affected.race_id, (select auth.uid()), 'rider',
     jsonb_build_object('rider', old.id, 'bib', affected.bib, 'name', old.name, 'hidden', old.hide_from_public_results),
     jsonb_build_object('rider', new.id, 'bib', affected.bib, 'name', new.name, 'hidden', new.hide_from_public_results)
@@ -246,5 +258,5 @@ revoke all on function timing_private.reject_result_change_mutation(), timing_pr
   timing_private.log_ruling_change(), timing_private.ruling_summary(public.entry_rulings, integer),
   timing_private.log_gun_time_change(), timing_private.log_approval_change(),
   timing_private.log_entry_change(), timing_private.log_rider_change(),
-  timing_private.waves_scoring(uuid, uuid)
+  timing_private.waves_scoring(uuid, uuid), timing_private.wait_for_releases(uuid, uuid)
   from public, anon, authenticated, service_role;
