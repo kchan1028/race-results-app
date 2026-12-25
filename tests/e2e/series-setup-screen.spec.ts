@@ -1,14 +1,12 @@
 // @covers src/app/admin/events/series/**
 import { expect, test, type Page } from '@playwright/test';
 
-type Setup = { organization_id: string; organization_name: string; series: object[] }[];
-
 const spring = {
   id: 'spring', name: 'Spring Series', version: 4, points: [{ place: 1, points: 20 }, { place: 3, points: 15 }],
   tie_breaks: ['best last result'], events: [{ id: 'hills', multiplier: 2 }],
 };
 
-async function open(page: Page, setup: () => Setup) {
+async function open(page: Page, setup: () => object[]) {
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
     access_token: 'fixture-token', refresh_token: 'fixture-refresh',
     expires_at: Math.floor(Date.now() / 1000) + 3_600,
@@ -61,14 +59,13 @@ test('an organizer creates a series, and a retry after a failed save keeps the s
   await expect(page.getByRole('link', { name: 'View public standings' }))
     .toHaveAttribute('href', `/series/${writes[0].target_series}/standings`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await page.screenshot({ path: test.info().outputPath('series-phone.png'), fullPage: true });
 });
 
 test('an existing series loads its setup, and a new one starts empty with a new id', async ({ page }) => {
   const writes: { target_series: string; place_points: number[]; member_events: object[] }[] = [];
   await page.route('**/rest/v1/rpc/save_series_setup', (route) => {
     writes.push(route.request().postDataJSON());
-    return route.fulfill({ status: 204 });
+    return writes.length === 1 ? route.fulfill({ status: 204 }) : route.abort();
   });
   await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring] }]);
 
@@ -82,16 +79,17 @@ test('an existing series loads its setup, and a new one starts empty with a new 
   await expect(page.getByText('Series saved.')).toBeVisible();
   expect(writes[0]).toMatchObject({ target_series: 'spring', member_events: spring.events, expected_version: 4 });
 
-  await page.getByLabel('Series to set up').selectOption({ label: 'New series' });
-  await expect(page.getByLabel('Series name')).toHaveValue('');
-  await page.getByLabel('Series name').fill('Autumn Series');
-  await page.getByLabel('Points for each place').fill('5');
-  await page.getByRole('button', { name: 'Save series' }).click();
-  await expect(page.getByText('Series saved.')).toBeVisible();
-  expect(writes).toHaveLength(2);
-  expect(writes[1].target_series).toMatch(/^[0-9a-f-]{36}$/);
-  await page.getByRole('button', { name: 'Dark mode' }).click();
-  await page.screenshot({ path: test.info().outputPath('series-desktop-dark.png'), fullPage: true });
+  // Each new draft gets its own id, in case the one before it was saved without a reply.
+  for (const name of ['Autumn Series', 'Winter Series']) {
+    await page.getByLabel('Series to set up').selectOption('spring');
+    await page.getByLabel('Series to set up').selectOption({ label: 'New series' });
+    await expect(page.getByLabel('Series name')).toHaveValue('');
+    await page.getByLabel('Series name').fill(name);
+    await page.getByLabel('Points for each place').fill('5');
+    await page.getByRole('button', { name: 'Save series' }).click();
+    await expect(page.getByText('Couldn’t confirm the save. Check your connection and save again.')).toBeVisible();
+  }
+  expect(new Set(writes.map((write) => write.target_series)).size).toBe(3);
 });
 
 test('unsaved edits survive a sign-in refresh, and the series cannot be switched during a save', async ({ page }) => {

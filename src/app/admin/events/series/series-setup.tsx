@@ -96,12 +96,19 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
   const wanted = seriesId ?? club.series[0]?.id;
   const series = club.series.find(({ id }) => id === wanted);
 
+  // A new draft gets a new id. The last one may already be saved, if only its reply was lost.
+  function choose(nextClub: string, nextSeries?: string) {
+    setClubId(nextClub);
+    setSeriesId(nextSeries);
+    setNewId(crypto.randomUUID());
+    setMessage('');
+  }
+
   async function saved(id: string) {
     const reloaded = await load();
     // Keep this club and series selected, even if the club list comes back in another order.
     setClubId(club.organization_id);
     setSeriesId(id);
-    if (id === newId) setNewId(crypto.randomUUID());
     setMessage(reloaded ? 'Series saved.' : 'Series saved, but the list didn’t load. Reload the page to continue.');
     setClubs(reloaded);
   }
@@ -110,25 +117,20 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
     <div className="stack">
       {clubs.length > 1 && <>
         <label htmlFor="series-club">Club</label>
-        <select id="series-club" disabled={pending} value={club.organization_id} onChange={(change) => {
-          setClubId(change.target.value);
-          setSeriesId(undefined);
-          setMessage('');
-        }}>
+        <select id="series-club" disabled={pending} value={club.organization_id} onChange={(change) => choose(change.target.value)}>
           {clubs.map((item) => <option key={item.organization_id} value={item.organization_id}>{item.organization_name}</option>)}
         </select>
       </>}
       {club.series.length > 0 && <>
         <label htmlFor="your-series">Series to set up</label>
-        <select id="your-series" disabled={pending} value={series?.id ?? newId} onChange={(change) => { setSeriesId(change.target.value); setMessage(''); }}>
+        <select id="your-series" disabled={pending} value={series?.id ?? ''} onChange={(change) => choose(club.organization_id, change.target.value)}>
           {club.series.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          <option value={newId}>New series</option>
+          <option value="">New series</option>
         </select>
       </>}
     </div>
     <SeriesForm key={`${club.organization_id}:${series?.id ?? newId}:${series?.version ?? 0}`} club={club} series={series} id={series?.id ?? newId}
-      client={client} token={token} saved={saved} setMessage={setMessage}
-      pending={pending} setPending={setPending} />
+      client={client} token={token} saved={saved} setMessage={setMessage} pending={pending} setPending={setPending} />
     <p role="status">{message}</p>
     {series && <p><a href={`/series/${series.id}/standings`}>View public standings</a>. They appear once an event in the series is published.</p>}
   </>;
