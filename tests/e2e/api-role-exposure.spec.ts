@@ -38,7 +38,7 @@ const reviewedFunctions = [
   'save_series_setup(uuid,uuid,text,integer[],text[],jsonb,integer)',
   'set_event_publication(uuid,boolean,boolean)',
   'set_wave_publication(uuid,integer)',
-  'sign_off_wave(uuid,integer)',
+  'sign_off_wave(uuid,integer,integer)',
   'timing_server_epoch_ms()',
 ].sort();
 

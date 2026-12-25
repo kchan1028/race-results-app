@@ -58,12 +58,12 @@ begin
 
   -- Only the event's official may sign off, reopen or read the sign-off.
   perform set_config('request.jwt.claims', json_build_object('sub', official)::text, true);
-  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1)', wave), '55000', 'Signing unreleased results');
+  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1, 0)', wave), '55000', 'Signing unreleased results');
   perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
   perform public.set_wave_publication(wave, 1);
-  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1)', wave), '42501', 'Signing as the organizer');
+  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1, 0)', wave), '42501', 'Signing as the organizer');
   perform set_config('request.jwt.claims', json_build_object('sub', timer)::text, true);
-  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1)', wave), '42501', 'Signing as a timer');
+  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1, 0)', wave), '42501', 'Signing as a timer');
   perform pg_temp.refused(format('select public.load_wave_sign_off(%L)', wave), '42501', 'Reading as a timer');
 
   -- Timing that arrives after the approval must be approved and released before anyone signs.
@@ -74,16 +74,16 @@ begin
   insert into public.crossings(crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
       clock_offset_ms, source, state, device_id, operator_id)
     values (crossing, 2, gen_random_uuid(), wave, 101, 5000, 5100, 0, 'manual', 'accepted', phone, timer);
-  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1)', wave), 'P0015', 'Signing outdated results');
+  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1, 0)', wave), 'P0015', 'Signing outdated results');
   perform timing_private.append_freeze(wave, official, 'road-finish-v1');
-  perform pg_temp.refused(format('select public.sign_off_wave(%L, 2)', wave), 'P0015', 'Signing a snapshot nobody released');
-  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1)', wave), 'P0015', 'Signing an older release');
+  perform pg_temp.refused(format('select public.sign_off_wave(%L, 2, 0)', wave), 'P0015', 'Signing a snapshot nobody released');
+  perform pg_temp.refused(format('select public.sign_off_wave(%L, 1, 0)', wave), 'P0015', 'Signing an older release');
   perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
   perform public.set_wave_publication(wave, 2);
 
   perform set_config('request.jwt.claims', json_build_object('sub', official)::text, true);
-  perform public.sign_off_wave(wave, 2);
-  perform public.sign_off_wave(wave, 2);
+  perform public.sign_off_wave(wave, 2, 0);
+  perform public.sign_off_wave(wave, 2, 0);
   view := public.load_wave_sign_off(wave);
   if (view ->> 'official')::integer is distinct from 2 or view #>> '{changes,0,action}' is distinct from 'signed_off'
     or view #>> '{changes,0,mine}' is distinct from 'true' or view #>> '{changes,1,action}' is distinct from 'released'
@@ -103,6 +103,10 @@ begin
   perform pg_temp.refused(format('update public.entries set team = ''Changed'' where id = %L', entry), 'P0017', 'A roster change after sign-off');
   perform pg_temp.refused(format('delete from public.entries where id = %L', entry), 'P0017', 'A roster removal after sign-off');
   perform pg_temp.refused(format('update public.riders set name = ''Changed'' where id = %L', rider), 'P0017', 'A name change after sign-off');
+  -- A delayed copy of an earlier reopen request can't undo a newer sign-off of the same snapshot.
+  perform public.reopen_wave(wave, 1, 'Recheck');
+  perform public.sign_off_wave(wave, 2, 2);
+  perform pg_temp.refused(format('select public.reopen_wave(%L, 1, ''Recheck'')', wave), 'P0015', 'A delayed reopen request');
   perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
   perform pg_temp.refused(format('select public.set_wave_publication(%L, null)', wave), 'P0017', 'Withdrawing signed results');
   perform pg_temp.refused(format('select public.set_wave_publication(%L, 1)', wave), 'P0017', 'Releasing an older snapshot after sign-off');
@@ -121,10 +125,11 @@ begin
   end if;
 
   -- Reopening needs a reason, keeps the results released, and unlocks the wave.
-  perform pg_temp.refused(format('select public.reopen_wave(%L, 2, ''  '')', wave), '22023', 'Reopening without a reason');
-  perform pg_temp.refused(format('select public.reopen_wave(%L, 1, ''Late protest'')', wave), 'P0015', 'Reopening another sign-off');
-  perform public.reopen_wave(wave, 2, ' Late protest ');
-  perform pg_temp.refused(format('select public.reopen_wave(%L, 2, ''Late protest'')', wave), 'P0015', 'Reopening twice');
+  perform pg_temp.refused(format('select public.reopen_wave(%L, 3, E'' \t\n'')', wave), '22023', 'Reopening without a reason');
+  perform pg_temp.refused(format('select public.reopen_wave(%L, 2, ''Late protest'')', wave), 'P0015', 'Reopening another sign-off');
+  perform public.reopen_wave(wave, 3, ' Late protest ');
+  perform pg_temp.refused(format('select public.sign_off_wave(%L, 2, 0)', wave), 'P0015', 'A delayed sign-off request');
+  perform pg_temp.refused(format('select public.reopen_wave(%L, 3, ''Late protest'')', wave), 'P0015', 'Reopening twice');
   view := public.load_wave_sign_off(wave);
   if view ->> 'official' is not null or (view ->> 'released')::integer is distinct from 2
     or view #>> '{changes,0,action}' is distinct from 'reopened' or view #>> '{changes,0,reason}' is distinct from 'Late protest' then
@@ -133,7 +138,7 @@ begin
   insert into public.entry_rulings(entry_id, version, client_id, kind, source, made_by, made_at_ms)
     values (entry, 1, gen_random_uuid(), 'dq', 'judge', official, 1);
   update public.entries set race_id = other_wave, category_id = other_category where id = moved_entry;
-  perform pg_temp.refused(format('select public.sign_off_wave(%L, 2)', wave), 'P0015', 'Signing after a rider moved away');
+  perform pg_temp.refused(format('select public.sign_off_wave(%L, 2, 4)', wave), 'P0015', 'Signing after a rider moved away');
 end;
 $$;
 

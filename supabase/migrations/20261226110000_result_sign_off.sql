@@ -1,6 +1,8 @@
 -- An official signs off a wave's released results, which locks them. Reopening needs a reason.
 -- Who signed, reopened and why is read from the change log.
 alter table public.races add column official_snapshot_seq integer,
+  -- Rises with every sign-off and reopening, so a delayed retry can't undo a newer decision.
+  add column sign_off_version integer not null default 0,
   -- Only the released results can be signed. "is true" also refuses a signature with nothing released.
   add constraint races_official_is_released check (
     official_snapshot_seq is null or (official_snapshot_seq = published_snapshot_seq) is true
@@ -127,7 +129,7 @@ begin
 end;
 $$;
 
-create function public.sign_off_wave(target_wave uuid, release_snapshot integer)
+create function public.sign_off_wave(target_wave uuid, release_snapshot integer, expected_version integer)
 returns void
 language plpgsql security definer
 set search_path = ''
@@ -138,7 +140,10 @@ begin
   perform timing_private.require_wave_official(target_wave);
   select * into wave from public.races where id = target_wave for no key update;
   -- A repeated request after a lost reply changes nothing.
-  if wave.official_snapshot_seq = release_snapshot then return; end if;
+  if wave.official_snapshot_seq = release_snapshot and wave.sign_off_version = expected_version + 1 then return; end if;
+  if wave.sign_off_version is distinct from expected_version or wave.official_snapshot_seq is not null then
+    raise exception 'The sign-off changed. Refresh the wave.' using errcode = 'P0015';
+  end if;
   if wave.published_snapshot_seq is null then
     raise exception 'Release these results before signing them off.' using errcode = '55000';
   end if;
@@ -146,32 +151,32 @@ begin
     or timing_private.snapshot_is_current(target_wave, release_snapshot) is not true then
     raise exception 'The results changed after they were released. Approve and release them again.' using errcode = 'P0015';
   end if;
-  update public.races set official_snapshot_seq = release_snapshot where id = target_wave;
+  update public.races set official_snapshot_seq = release_snapshot, sign_off_version = sign_off_version + 1 where id = target_wave;
   insert into public.result_changes (race_id, actor_id, action, after)
   values (target_wave, (select auth.uid()), 'signed_off', jsonb_build_object('snapshot', release_snapshot));
 end;
 $$;
 
-create function public.reopen_wave(target_wave uuid, signed_snapshot integer, reopen_reason text)
+create function public.reopen_wave(target_wave uuid, expected_version integer, reopen_reason text)
 returns void
 language plpgsql security definer
 set search_path = ''
 as $$
 declare
-  current_official integer;
-  why text := nullif(btrim(reopen_reason), '');
+  wave public.races%rowtype;
+  why text := regexp_replace(reopen_reason, '^\s+|\s+$', '', 'g');
 begin
   perform timing_private.require_wave_official(target_wave);
-  if why is null or length(why) > 500 then
+  if coalesce(length(why), 0) not between 1 and 500 then
     raise exception 'Give a reason of up to 500 characters.' using errcode = '22023';
   end if;
-  select official_snapshot_seq into current_official from public.races where id = target_wave for no key update;
-  if current_official is distinct from signed_snapshot or signed_snapshot is null then
+  select * into wave from public.races where id = target_wave for no key update;
+  if wave.official_snapshot_seq is null or wave.sign_off_version is distinct from expected_version then
     raise exception 'The sign-off changed. Refresh the wave.' using errcode = 'P0015';
   end if;
-  update public.races set official_snapshot_seq = null where id = target_wave;
+  update public.races set official_snapshot_seq = null, sign_off_version = sign_off_version + 1 where id = target_wave;
   insert into public.result_changes (race_id, actor_id, action, reason, before)
-  values (target_wave, (select auth.uid()), 'reopened', why, jsonb_build_object('snapshot', signed_snapshot));
+  values (target_wave, (select auth.uid()), 'reopened', why, jsonb_build_object('snapshot', wave.official_snapshot_seq));
 end;
 $$;
 
@@ -187,6 +192,7 @@ begin
     select jsonb_build_object(
       'eventName', event.name, 'waveName', wave.name, 'timezone', event.timezone,
       'released', wave.published_snapshot_seq, 'official', wave.official_snapshot_seq,
+      'version', wave.sign_off_version,
       'current', coalesce(timing_private.snapshot_is_current(wave.id, wave.published_snapshot_seq), false),
       'categories', coalesce((
         select jsonb_agg(jsonb_build_object('name', roster.name, 'bibs', roster.bibs) order by roster.name, roster.id)
@@ -217,8 +223,8 @@ $$;
 
 revoke all on function timing_private.refuse_if_signed_off(uuid[]), timing_private.lock_signed_results(),
   timing_private.lock_signed_release(), timing_private.snapshot_is_current(uuid, integer),
-  timing_private.require_wave_official(uuid), public.sign_off_wave(uuid, integer),
+  timing_private.require_wave_official(uuid), public.sign_off_wave(uuid, integer, integer),
   public.reopen_wave(uuid, integer, text), public.load_wave_sign_off(uuid)
   from public, anon, authenticated, service_role;
-grant execute on function public.sign_off_wave(uuid, integer), public.reopen_wave(uuid, integer, text),
+grant execute on function public.sign_off_wave(uuid, integer, integer), public.reopen_wave(uuid, integer, text),
   public.load_wave_sign_off(uuid) to authenticated;
