@@ -50,15 +50,16 @@ begin
       'points', '[{"place": 1, "points": 10}, {"place": 2, "points": 5}]'::jsonb,
       'tie_breaks', '["best last result"]'::jsonb,
       'events', jsonb_build_array(jsonb_build_object('id', streets, 'multiplier', 3))))
-    or jsonb_array_length(setup.events) <> 2
-    or setup.events #>> '{0,name}' <> 'Setup hills' or setup.events #>> '{0,series_id}' is not null
-    or setup.events #>> '{1,series_id}' <> series::text then
+    or jsonb_array_length(setup.events) is distinct from 2
+    or setup.events #>> '{0,name}' is distinct from 'Setup hills' or setup.events #>> '{0,series_id}' is not null
+    or setup.events #>> '{1,series_id}' is distinct from series::text then
     raise exception 'The saved series setup is wrong: %', setup;
   end if;
 
   -- A refused save changes nothing.
   for bad in select * from (values
     ('a blank name', ' ', array[20], array[]::text[], '[]'::jsonb, '22023'),
+    ('a name of only tabs and line breaks', E'\t\r\n', array[20], array[]::text[], '[]', '22023'),
     ('no points', 'Bad', array[]::integer[], array[]::text[], '[]', '22023'),
     ('negative points', 'Bad', array[-1], array[]::text[], '[]', '22023'),
     ('a missing points value', 'Bad', array[20, null], array[]::text[], '[]', '22023'),
@@ -85,7 +86,7 @@ begin
   end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', other_owner)::text, true);
-  if (select list.series from public.list_my_series_setup() as list) <> '[]'::jsonb then
+  if (select list.series from public.list_my_series_setup() as list) is distinct from '[]'::jsonb then
     raise exception 'Another club can see this series';
   end if;
   begin
@@ -97,6 +98,18 @@ begin
     perform public.save_series_setup(other_club, series, 'Taken', array[20], '{}', '[]');
     raise exception 'A series moved to another club';
   exception when insufficient_privilege then null;
+  end;
+
+  -- Another club's event gets the same refusal whether or not it is already in a series.
+  perform public.save_series_setup(other_club, second_series, 'Other series', array[20], '{}',
+    jsonb_build_array(jsonb_build_object('id', other_event, 'multiplier', 1)));
+  perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
+  begin
+    perform public.save_series_setup(club, series, 'Taken', array[20], '{}',
+      jsonb_build_array(jsonb_build_object('id', other_event, 'multiplier', 1)));
+    raise exception 'A series took another club''s event';
+  exception when foreign_key_violation then
+    if sqlerrm is distinct from 'Choose events from this club.' then raise; end if;
   end;
   reset role;
 end;

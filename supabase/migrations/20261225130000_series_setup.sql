@@ -41,6 +41,7 @@ set search_path = ''
 as $$
 declare
   owner_club uuid;
+  trimmed_name text := btrim(series_name, E' \t\r\n');
 begin
   perform from public.organization_organizers as membership
   where membership.organization_id = target_organization and membership.user_id = (select auth.uid())
@@ -48,7 +49,7 @@ begin
   if not found then
     raise exception 'You must be assigned to organize events for this club.' using errcode = '42501';
   end if;
-  if target_series is null or nullif(btrim(series_name), '') is null then
+  if target_series is null or nullif(trimmed_name, '') is null then
     raise exception 'Enter a name for the series.' using errcode = '22023';
   end if;
   if coalesce(cardinality(place_points), 0) not between 1 and 200 or array_ndims(place_points) <> 1
@@ -62,12 +63,21 @@ begin
     raise exception 'Each event needs a multiplier from 1 to 10.' using errcode = '22023';
   end if;
 
+  -- Checked before the save, so the reply never tells whether another club's event is already in a series.
+  if exists (
+    select from jsonb_array_elements(member_events) as item(value)
+    where not exists (select from public.events as event
+      where event.id = (item.value ->> 'id')::uuid and event.organization_id = target_organization)
+  ) then
+    raise exception 'Choose events from this club.' using errcode = '23503';
+  end if;
+
   perform pg_advisory_xact_lock(hashtextextended('save_series_setup:' || target_series::text, 0));
   select existing.organization_id into owner_club from public.series as existing where existing.id = target_series;
   if owner_club <> target_organization then
     raise exception 'You must be assigned to organize events for this club.' using errcode = '42501';
   end if;
-  insert into public.series (id, organization_id, name) values (target_series, target_organization, btrim(series_name))
+  insert into public.series (id, organization_id, name) values (target_series, target_organization, trimmed_name)
   on conflict (id) do update set name = excluded.name;
 
   delete from public.series_points where series_id = target_series;
@@ -89,8 +99,6 @@ begin
   exception
     when unique_violation then
       raise exception 'An event can belong to only one series, once.' using errcode = '23505';
-    when foreign_key_violation then
-      raise exception 'Choose events from this club.' using errcode = '23503';
   end;
 end;
 $$;
