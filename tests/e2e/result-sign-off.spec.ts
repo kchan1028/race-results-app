@@ -324,6 +324,9 @@ test.describe('official result sign-off', () => {
         ('olderRelease', ${outcome(`select public.set_wave_publication('${item.waveId}', 1)`)});
       insert into probe values
         ('sameRoster', ${outcome(`update public.entries set team = team where id = '${item.entryId}'`)}),
+        ('repeatedEntry', ${outcome(`insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+          values ('${item.eventId}', '${item.waveId}', '${item.categoryId}', '${item.riderId}', 101)
+          on conflict (event_id, bib) do update set team = entries.team`)}),
         ('hide', ${outcome(`update public.riders set hide_from_public_results = true where id = '${item.riderId}'`)});
       insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
         clock_offset_ms, source, state, device_id, operator_id)
@@ -351,6 +354,7 @@ test.describe('official result sign-off', () => {
       withdraw: signed,
       olderRelease: signed,
       sameRoster: 'accepted',
+      repeatedEntry: 'accepted',
       hide: 'accepted',
     });
     expect(observed.lateSaved).toBe(1);

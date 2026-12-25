@@ -57,18 +57,21 @@ begin
 end;
 $$;
 
+-- Inserts are checked after the row is saved, so a repeated request that saves nothing is still accepted.
 -- A phone's own late crossings are still saved, so none are lost. They can't change the signed
 -- snapshot, and the sign-off screen says that new timing arrived.
-create trigger lock_signed_results before insert on public.crossings
+create trigger lock_signed_results after insert on public.crossings
 for each row when (new.placement_evidence is not null or new.bib_correction_evidence is not null or new.official_removal_reason is not null)
 execute function timing_private.lock_signed_results();
-create trigger lock_signed_results before insert on public.entry_rulings
+create trigger lock_signed_results after insert on public.entry_rulings
 for each row execute function timing_private.lock_signed_results();
-create trigger lock_signed_results before insert on public.race_starts
+create trigger lock_signed_results after insert on public.race_starts
 for each row execute function timing_private.lock_signed_results();
-create trigger lock_signed_results before insert on public.result_snapshots
+create trigger lock_signed_results after insert on public.result_snapshots
 for each row execute function timing_private.lock_signed_results();
-create trigger lock_signed_results before insert or delete on public.entries
+create trigger lock_signed_results after insert on public.entries
+for each row execute function timing_private.lock_signed_results();
+create trigger lock_signed_results_delete before delete on public.entries
 for each row execute function timing_private.lock_signed_results();
 create trigger lock_signed_results_update before update on public.entries
 for each row when (old is distinct from new) execute function timing_private.lock_signed_results();
