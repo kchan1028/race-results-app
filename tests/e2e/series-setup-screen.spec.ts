@@ -41,6 +41,7 @@ test('an organizer creates a series, and a retry after a failed save keeps the s
     return series.length ? [other, club] : [club, other];
   });
 
+  await expect(page.getByLabel('Series name')).toBeVisible();
   await expect(page.getByLabel('Series to set up')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'View public standings' })).toHaveCount(0);
   await page.getByLabel('Series name').fill('  Summer Series ');
@@ -80,8 +81,8 @@ test('an existing series loads its setup, and a new one starts empty with a new 
   });
   await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring] }]);
 
-  await expect(page.getByLabel('Club')).toHaveCount(0);
   await expect(page.getByLabel('Series name')).toHaveValue('Spring Series');
+  await expect(page.getByLabel('Club')).toHaveCount(0);
   // The gap at 2nd place stays a gap, so 3rd keeps its points.
   await expect(page.getByLabel('Points for each place')).toHaveValue('20, 0, 15');
   await expect(page.getByLabel('Break ties by')).toHaveValue('3');
@@ -189,7 +190,7 @@ test('a signed-out visitor is sent to sign in, and the page help starts at who c
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test('the form stays hidden while sign-in is checked and while the series list is loading', async ({ page }) => {
+test('the form stays hidden while sign-in is checked', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('sb-127-auth-token', JSON.stringify({
     access_token: 'fixture-expired-token', refresh_token: 'fixture-refresh-token',
     expires_at: Math.floor(Date.now() / 1000) - 60,
@@ -209,7 +210,9 @@ test('the form stays hidden while sign-in is checked and while the series list i
   await expect(page.getByLabel('Series name')).toHaveCount(0);
   releaseSignIn();
   await expect(page.getByRole('link', { name: 'Sign in to set up a series' })).toHaveAttribute('href', '/sign-in');
+});
 
+test('the form stays hidden while the series list is loading, and after it fails', async ({ page }) => {
   await signIn(page);
   let releaseList = () => {};
   const listHeld = new Promise<void>((resolve) => { releaseList = resolve; });
