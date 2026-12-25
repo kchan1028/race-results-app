@@ -422,12 +422,19 @@ test('the organizer chooses which events count, and a multiplier outside 1 to 10
     writes.push(route.request().postDataJSON());
     return route.fulfill({ status: 204 });
   });
-  const clubEvents = [
-    { id: 'hills', name: 'Fixture Hills', event_date: '2030-04-06', series_id: 'spring' },
-    { id: 'streets', name: 'Fixture Streets', event_date: '2030-04-07', series_id: null },
-    { id: 'taken', name: 'Fixture Twilight', event_date: '2030-05-02', series_id: 'other-series' },
-  ];
-  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring], events: clubEvents }]);
+  // The save moves the series from Hills to Streets, so the list loaded afterwards shows that.
+  await open(page, () => {
+    const saved = writes.length > 0;
+    return [{
+      organization_id: 'club', organization_name: 'Fixture Club',
+      series: [saved ? { ...spring, version: 5, events: [{ id: 'streets', multiplier: 4 }] } : spring],
+      events: [
+        { id: 'hills', name: 'Fixture Hills', event_date: '2030-04-06', series_id: saved ? null : 'spring' },
+        { id: 'streets', name: 'Fixture Streets', event_date: '2030-04-07', series_id: saved ? 'spring' : null },
+        { id: 'taken', name: 'Fixture Twilight', event_date: '2030-05-02', series_id: 'other-series' },
+      ],
+    }];
+  });
 
   const hills = page.getByRole('checkbox', { name: /Fixture Hills/ });
   const streets = page.getByRole('checkbox', { name: /Fixture Streets/ });
@@ -470,13 +477,17 @@ test('the organizer chooses which events count, and a multiplier outside 1 to 10
     target_series: 'spring', member_events: [{ id: 'streets', multiplier: 4 }], expected_version: 4,
   }]);
 
-  // An event that already belongs to this series cannot be added to a new one.
+  await expect(streets).toBeChecked();
+  await expect(streetsMultiplier).toHaveValue('4');
+  await expect(hills).not.toBeChecked();
+
+  // For a new series, the event just added is taken and the one just removed is free.
   await page.getByLabel('Series to set up').selectOption({ label: 'New series' });
-  await expect(page.getByRole('checkbox', { name: /Fixture Hills.*In another series/ })).toBeDisabled();
+  await expect(page.getByRole('checkbox', { name: /Fixture Streets.*In another series/ })).toBeDisabled();
   await expect(page.getByRole('checkbox', { name: /Fixture Twilight.*In another series/ })).toBeDisabled();
-  await expect(page.getByRole('checkbox', { name: /Fixture Streets/ })).toBeEnabled();
-  await expect(page.getByRole('checkbox', { name: /Fixture Streets/ })).not.toBeChecked();
-  await expect(page.getByLabel('Points multiplier for Fixture Streets')).toHaveCount(0);
+  await expect(hills).toBeEnabled();
+  await expect(hills).not.toBeChecked();
+  await expect(streetsMultiplier).toHaveCount(0);
 });
 
 test('a club with no events offers a way to create one', async ({ page }) => {
