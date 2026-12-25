@@ -64,14 +64,20 @@ create function timing_private.log_released_change(
   wave_id uuid, actor uuid, change text, before_value jsonb, after_value jsonb, change_reason text default null
 )
 returns void
-language sql
+language plpgsql
 set search_path = ''
 as $$
-  insert into public.result_changes (race_id, actor_id, action, reason, before, after)
-  select wave_id, actor, change, change_reason, before_value, after_value
-  where exists (
+begin
+  -- Wait for a release in progress, so a change saved at the same moment is not missed. A release that
+  -- starts later waits for this change instead.
+  perform from public.races as wave where wave.id = wave_id for share;
+  if exists (
     select from public.result_changes as earlier where earlier.race_id = wave_id and earlier.action = 'released'
-  );
+  ) then
+    insert into public.result_changes (race_id, actor_id, action, reason, before, after)
+    values (wave_id, actor, change, change_reason, before_value, after_value);
+  end if;
+end;
 $$;
 
 create function timing_private.log_crossing_change()
