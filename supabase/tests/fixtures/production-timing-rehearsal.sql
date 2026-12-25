@@ -69,14 +69,7 @@ insert into public.race_device_timers(race_id,device_id,event_id,timer_id)
 values ('20000000-0000-4000-8000-000000000006','20000000-0000-4000-8000-000000000008',
         '20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002');
 
--- The event counts double in a series. An organizer publishes it and releases both waves.
+-- An organizer sets up a series, publishes the event and releases both waves on the staff screens.
 insert into auth.users (id) values ('10000000-0000-4000-8000-000000000004');
 insert into public.organization_organizers (organization_id, user_id)
 values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004');
-insert into public.series (id, organization_id, name)
-values ('20000000-0000-4000-8000-000000000009', '20000000-0000-4000-8000-000000000001', 'Fixture series');
-insert into public.series_points (series_id, place, points)
-values ('20000000-0000-4000-8000-000000000009', 1, 20), ('20000000-0000-4000-8000-000000000009', 2, 17);
-insert into public.series_events (event_id, series_id, organization_id, points_multiplier)
-values ('20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000009',
-        '20000000-0000-4000-8000-000000000001', 2);

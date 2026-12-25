@@ -32,6 +32,7 @@ Design for the worst moment first: a bunch sprint of 10+ riders in about 3 secon
 | Results sign-off | `/official/[raceId]/signoff` | Official | Any | 1.5 |
 
 | Rider history | `/riders/[id]` | Riders | Phone | 1.5 |
+| Series setup | `/admin/events/series` | Organizer | Laptop | 1.5 (Implemented) |
 | Series standings | `/series/[id]/standings?cat=` | Riders, series admin | Any | 1.5 (Implemented, provisional) |
 
 Phases follow the club MVP scope decided on 2026-11-30 in the [shadow-mode design](designs/club-mvp-shadow-mode.md): at the Berkeley Omnium the app runs alongside the official timing service and nothing it produces is public. Screens marked 1.5 are designed now and built after.

@@ -87,6 +87,7 @@ const twoEvents = [
 test('signed-out visitors are sent to sign in @smoke', async ({ page }) => {
   await page.goto('/admin/events/visibility');
   await expect(page.getByRole('heading', { name: 'Event visibility' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Set up a series' })).toHaveAttribute('href', '/admin/events/series');
   await expect(page.getByRole('link', { name: 'Sign in to manage event visibility' })).toHaveAttribute('href', '/sign-in');
 });
 
