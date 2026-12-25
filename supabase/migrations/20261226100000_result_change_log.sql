@@ -182,18 +182,18 @@ $$;
 create trigger log_result_change after insert on public.result_snapshots
 for each row execute function timing_private.log_approval_change();
 
--- Released results keep the riders they were scored with, but read each name and team live. A rider who has
--- moved to another wave still appears in the old wave's released results.
-create function timing_private.released_waves_showing(shown_rider uuid, shown_entry uuid)
-returns table (race_id uuid, bib integer)
+-- A snapshot keeps the riders it was scored with, but the public page reads each name and team live. A rider
+-- who moved to another wave can still appear in the old wave's results, even after a later release.
+create function timing_private.waves_scoring(scored_rider uuid, scored_entry uuid)
+returns table (race_id uuid, bib integer, released boolean)
 language sql stable
 set search_path = ''
 as $$
-  select wave.id, saved.bib
-  from public.races as wave
-  join public.result_snapshots as snapshot on snapshot.race_id = wave.id and snapshot.seq = wave.published_snapshot_seq
+  select distinct on (wave.id) wave.id, saved.bib, coalesce(snapshot.seq = wave.published_snapshot_seq, false)
+  from public.races as wave join public.result_snapshots as snapshot on snapshot.race_id = wave.id
   cross join lateral jsonb_to_recordset(snapshot.scoring_roster) as saved(entry_id uuid, rider_id uuid, bib integer)
-  where saved.rider_id = shown_rider or saved.entry_id = shown_entry;
+  where saved.rider_id = scored_rider or saved.entry_id = scored_entry
+  order by wave.id, 3 desc, snapshot.seq desc;
 $$;
 
 create function timing_private.log_entry_change()
@@ -211,7 +211,7 @@ begin
   from (
     select old.race_id where tg_op <> 'INSERT'
     union select new.race_id where tg_op <> 'DELETE'
-    union select shown.race_id from timing_private.released_waves_showing(null, old.id) as shown where tg_op <> 'INSERT'
+    union select scored.race_id from timing_private.waves_scoring(null, old.id) as scored where tg_op <> 'INSERT'
     order by race_id
   ) as affected;
   return null;
@@ -233,9 +233,9 @@ begin
     jsonb_build_object('bib', affected.bib, 'name', old.name, 'hidden', old.hide_from_public_results),
     jsonb_build_object('bib', affected.bib, 'name', new.name, 'hidden', new.hide_from_public_results)
   ) from (
-    select entry.race_id, entry.bib from public.entries as entry where entry.rider_id = new.id
-    union select shown.race_id, shown.bib from timing_private.released_waves_showing(new.id, null) as shown
-    order by race_id
+    select scored.race_id, scored.bib from timing_private.waves_scoring(new.id, null) as scored
+    union all select entry.race_id, entry.bib from public.entries as entry where entry.rider_id = new.id
+      and entry.race_id not in (select race_id from timing_private.waves_scoring(new.id, null))
   ) as affected;
   return null;
 end;
@@ -251,5 +251,5 @@ revoke all on function timing_private.reject_result_change_mutation(), timing_pr
   timing_private.log_ruling_change(), timing_private.ruling_summary(public.entry_rulings, integer),
   timing_private.log_gun_time_change(), timing_private.log_approval_change(),
   timing_private.log_entry_change(), timing_private.log_rider_change(),
-  timing_private.released_waves_showing(uuid, uuid)
+  timing_private.waves_scoring(uuid, uuid)
   from public, anon, authenticated, service_role;

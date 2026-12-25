@@ -101,10 +101,9 @@ begin
   if exists (select from public.result_changes where race_id = quiet_wave) then
     raise exception 'A wave that was never released has a change log';
   end if;
-  -- A rider moved to another wave still appears in the released results they were scored in.
-  perform public.set_wave_publication(wave, 1);
+  -- A rider who moved wave and changed bib can still appear in the withdrawn results if they are released again.
   update public.entries set race_id = quiet_wave, category_id = quiet_category where id = moved_entry;
-  update public.entries set team = 'Moved team' where id = moved_entry;
+  update public.entries set team = 'Moved team', bib = 103 where id = moved_entry;
   update public.riders set hide_from_public_results = true where id = mover;
   perform pg_temp.expect_logged(wave, 'entry', owner, '{"bib": 102, "team": null}', '{"team": "Moved team"}');
   perform pg_temp.expect_logged(wave, 'rider', owner, '{"bib": 102, "hidden": false}', '{"hidden": true}');
