@@ -499,3 +499,110 @@ test('a club with no events offers a way to create one', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Create an event' })).toHaveAttribute('href', '/admin/events/new');
   await expect(page.getByRole('checkbox')).toHaveCount(0);
 });
+
+test('each series shows its own events, and another club replaces them', async ({ page }) => {
+  const clubEvents = [
+    { id: 'hills', name: 'Fixture Hills', event_date: '2030-04-06', series_id: 'hills-series' },
+    { id: 'streets', name: 'Fixture Streets', event_date: '2030-04-07', series_id: 'streets-series' },
+    { id: 'open', name: 'Fixture Open', event_date: '2030-04-08', series_id: null },
+  ];
+  const hillSeries = {
+    id: 'hills-series', name: 'Hill Series', version: 2,
+    points: [{ place: 1, points: 10 }], tie_breaks: ['most wins'],
+    events: [{ id: 'hills', multiplier: 3 }, { id: 'open', multiplier: 1 }],
+  };
+  const streetSeries = {
+    id: 'streets-series', name: 'Street Series', version: 1,
+    points: [{ place: 1, points: 5 }], tie_breaks: [] as string[],
+    events: [{ id: 'streets', multiplier: 4 }],
+  };
+  const otherSeries = {
+    id: 'other-series', name: 'Other Series', version: 1,
+    points: [{ place: 1, points: 8 }], tie_breaks: ['most wins'],
+    events: [{ id: 'final', multiplier: 2 }],
+  };
+  const writes: object[] = [];
+  await page.route('**/rest/v1/rpc/save_series_setup', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await open(page, () => [
+    { organization_id: 'club', organization_name: 'Fixture Club', series: [hillSeries, streetSeries], events: clubEvents },
+    {
+      organization_id: 'other', organization_name: 'Other Club', series: [otherSeries],
+      events: [{ id: 'final', name: 'Other Final', event_date: '2030-06-01', series_id: 'other-series' }],
+    },
+  ]);
+
+  const hills = page.getByRole('checkbox', { name: /Fixture Hills/ });
+  const streets = page.getByRole('checkbox', { name: /Fixture Streets/ });
+  const openEvent = page.getByRole('checkbox', { name: /Fixture Open/ });
+  await expect(hills).toBeChecked();
+  await expect(page.getByLabel('Points multiplier for Fixture Hills')).toHaveValue('3');
+  await expect(openEvent).toBeChecked();
+  await expect(page.getByLabel('Points multiplier for Fixture Open')).toHaveValue('1');
+  await expect(streets).toBeDisabled();
+  await expect(streets).toHaveAccessibleName(/In another series/);
+
+  await page.getByRole('button', { name: 'Save series' }).click();
+  await expect(page.getByText('Series saved.')).toBeVisible();
+  expect(writes).toMatchObject([{
+    target_organization: 'club', target_series: 'hills-series', expected_version: 2,
+    member_events: [{ id: 'hills', multiplier: 3 }, { id: 'open', multiplier: 1 }],
+  }]);
+
+  // Unchecking drops the multiplier field. Checking again starts from the saved multiplier.
+  await page.getByLabel('Points multiplier for Fixture Hills').fill('9');
+  await hills.uncheck();
+  await expect(page.getByLabel('Points multiplier for Fixture Hills')).toHaveCount(0);
+  await hills.check();
+  await expect(page.getByLabel('Points multiplier for Fixture Hills')).toHaveValue('3');
+
+  await page.getByLabel('Series to set up').selectOption('streets-series');
+  await expect(page.getByLabel('Series name')).toHaveValue('Street Series');
+  await expect(streets).toBeEnabled();
+  await expect(streets).toBeChecked();
+  await expect(page.getByLabel('Points multiplier for Fixture Streets')).toHaveValue('4');
+  await expect(hills).toBeDisabled();
+  await expect(hills).toHaveAccessibleName(/In another series/);
+  await expect(openEvent).toBeEnabled();
+  await expect(openEvent).not.toBeChecked();
+  await expect(page.getByLabel('Points multiplier for Fixture Open')).toHaveCount(0);
+
+  await page.getByLabel('Club').selectOption('other');
+  await expect(page.getByLabel('Series name')).toHaveValue('Other Series');
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  const finalEvent = page.getByRole('checkbox', { name: /Other Final/ });
+  await expect(finalEvent).toBeEnabled();
+  await expect(finalEvent).toBeChecked();
+  await expect(finalEvent).not.toHaveAccessibleName(/In another series/);
+  await expect(page.getByLabel('Points multiplier for Other Final')).toHaveValue('2');
+});
+
+test('a long event name stays on the screen, and its multiplier sits under the name on a phone', async ({ page }) => {
+  const name = `Fixture Hills ${'Championship'.repeat(6)}`;
+  await page.setViewportSize({ width: 320, height: 800 });
+  await open(page, () => [{
+    organization_id: 'club', organization_name: 'Fixture Club', series: [spring],
+    events: [{ id: 'hills', name, event_date: '2030-04-06', series_id: 'spring' }],
+  }]);
+  const choice = page.getByRole('checkbox', { name: new RegExp(name) });
+  const multiplier = page.getByLabel(`Points multiplier for ${name}`);
+  await expect(choice).toBeChecked();
+  await expect(multiplier).toHaveValue('2');
+  const phoneChoice = await choice.boundingBox();
+  const phoneMultiplier = await multiplier.boundingBox();
+  expect(phoneChoice).not.toBeNull();
+  expect(phoneMultiplier).not.toBeNull();
+  expect(phoneMultiplier!.y).toBeGreaterThanOrEqual(phoneChoice!.y + phoneChoice!.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.setViewportSize({ width: 800, height: 800 });
+  const wideChoice = await choice.boundingBox();
+  const wideMultiplier = await multiplier.boundingBox();
+  expect(wideChoice).not.toBeNull();
+  expect(wideMultiplier).not.toBeNull();
+  expect(wideMultiplier!.x).toBeGreaterThan(wideChoice!.x + wideChoice!.width);
+  expect(wideMultiplier!.y).toBeLessThan(wideChoice!.y + wideChoice!.height);
+  expect(wideChoice!.y).toBeLessThan(wideMultiplier!.y + wideMultiplier!.height);
+});
