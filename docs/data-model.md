@@ -183,6 +183,14 @@ The [change log migration](../supabase/migrations/20261226100000_result_change_l
 
 A row records the UTC time in epoch milliseconds, the account that made the change, and the values before and after. It also carries the official’s reason when a crossing is removed. The account is empty when a database script made the change. Licence numbers and birth years are never copied into it. API roles have no access to the table, and updates and deletes are refused. The [change log tests](../supabase/tests/result_change_log.sql) cover each kind of change, private rider data and waves that were never released.
 
+## Official sign-off
+
+The [sign-off migration](../supabase/migrations/20261226110000_result_sign_off.sql) adds `races.official_snapshot_seq`, the released snapshot an official signed. An assigned official can sign only the latest snapshot, only while it is released, and only if scoring the wave again would use the same crossings, rulings, gun time, roster, laps and phone reports. An automatically approved snapshot can be signed, because signing is the official’s own review.
+
+While a wave is signed, the database refuses new approvals, gun times, rulings, official crossing changes, roster changes, rider name changes, and any new release or withdrawal. Two changes stay possible. A phone’s late crossings are still saved so that none are lost, but they do not change the signed snapshot. A rider can still be hidden from public results. Reopening needs a reason of up to 500 characters and leaves the results released.
+
+The change log records who signed or reopened and when. `load_wave_sign_off` returns the state, the bibs in each category and the newest 200 changes to the assigned official. It marks each change as the reader’s own or not, without account IDs or emails. The [sign-off tests](../supabase/tests/result_sign_off.sql) cover access, outdated results, each refused change, late crossings and reopening.
+
 ## Frozen result snapshots
 
 The [snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) adds `result_snapshots`. Each wave has a series of immutable rows keyed by `(race_id, seq)`. A row records the official, freeze time in UTC epoch milliseconds, engine version, gun time version, crossing and ruling version maps, optional lap confirmation, whether official results were already loaded, and device evidence at freeze.
