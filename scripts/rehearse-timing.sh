@@ -75,4 +75,6 @@ check_wave "$clean_wave" automatic:true "select string_agg(approval || ':' || (f
 check_wave "$clean_wave" f "select needs_official from public.races where id = :'wave'"
 check_wave "$clean_wave" 0 "select count(*) from public.entry_rulings as ruling join public.entries as entry on entry.id = ruling.entry_id where entry.race_id = :'wave'"
 check_wave "$clean_wave" 3 "select count(*) from public.crossings where race_id = :'wave'"
+check_wave "$clean_wave" 0 "select count(*) from public.official_result_loads where race_id = :'wave'"
+check_wave "$clean_wave" 3 "select crossing_count from public.device_wave_events where race_id = :'wave'"
 printf 'Database checks passed. Rehearsal evidence is in %s\n' "$run_dir"
