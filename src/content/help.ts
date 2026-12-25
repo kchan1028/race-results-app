@@ -199,6 +199,25 @@ export const pages = {
     ],
     empty: 'No frozen results yet. Freeze the wave in wave review, then come back here to release them.',
   },
+  series: {
+    path: '/admin/events/series',
+    title: 'Series',
+    goal: 'Name a series and set the points riders earn.',
+    why: 'The public standings add up these points from released results.',
+    example: 'Give 20, 17 and 15 points for the first three places.',
+    does: 'This page sets a series\' name, points and tie-break rules. Saving updates the public standings at once.',
+    tasks: [
+      'Enter the points for each place, starting with 1st.',
+      'Choose how to break ties.',
+      'Save the series, then check the public standings.',
+    ],
+    mistakes: [
+      'Use the same category name at every event. Women 3 and W3 count as two categories.',
+      'Give every rider a licence number at import. Without one, a rider\'s points are split between events.',
+      'Only results you have released count. Release them under Event visibility.',
+    ],
+    empty: 'You need event owner or club admin access to set up a series.',
+  },
   startWave: {
     path: '/start',
     title: 'Start a wave',
