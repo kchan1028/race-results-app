@@ -2,6 +2,7 @@
 // @covers supabase/migrations/20261225110000_public_series_read.sql
 // @covers src/app/api/waves/**/freeze/route.ts
 // @covers src/app/api/waves/**/finalize/route.ts
+// @covers src/shared/results/signed-off.ts
 // @covers src/server/prepare-wave-freeze.ts
 // @covers supabase/migrations/20261210200000_approve_wave_defaults.sql
 // @covers src/server/staff-session.ts
@@ -1520,6 +1521,174 @@ test.describe('freeze endpoint', () => {
     const replay = await freezeResponse(request, clean, { token: 'official', snapshot: '1' });
     expect(replay.status).toBe(200);
     expect(replay.body.results).toContainEqual(expect.objectContaining({ bib: 62, status: 'DNF' }));
+
+    // Signing the release does not approve the wave again.
+    psql(`update public.races set published_snapshot_seq = 1, official_snapshot_seq = 1 where id = '${clean}'`);
+    const signedAgain = await finalize(clean, 'timer');
+    expect(signedAgain.status()).toBe(200);
+    expect(signedAgain.headers()['cache-control']).toBe('private, no-store');
+    expect(await signedAgain.json()).toEqual({ status: 'already-approved', snapshotSeq: 1 });
+    expect(psql(`select count(*) from public.result_snapshots where race_id = '${clean}'`)).toBe('1');
+    psql(`update public.races set official_snapshot_seq = null where id = '${clean}'`);
+    psql(`update public.races set published_snapshot_seq = null where id = '${clean}'`);
+  });
+
+  test('ending a signed wave tells the timer the results are signed off @smoke', async ({ request }) => {
+    const wave = randomUUID();
+    const category = randomUUID();
+    const device = randomUUID();
+    const finisher = randomUUID();
+    const missing = randomUUID();
+    psql(`
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      select '${wave}', event_id, 'Signed automatic wave', ${gunMs}, 1 from public.races where id = '${rulingWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${wave}', 1, ${gunMs}, 'starter_phone', '${timerId}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms) values ('${wave}', '${device}', 'primary', ${gunMs});
+      insert into public.categories (id, race_id, name) values ('${category}', '${wave}', 'A');
+      insert into public.riders (id, name) values ('${finisher}', 'Signed finisher'), ('${missing}', 'Signed missing');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select '${randomUUID()}', wave.event_id, wave.id, '${category}', '${finisher}', 71
+      from public.races as wave where wave.id = '${wave}';
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select '${randomUUID()}', wave.event_id, wave.id, '${category}', '${missing}', 72
+      from public.races as wave where wave.id = '${wave}';
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq
+      ) values (
+        '${randomUUID()}', 1, '${randomUUID()}', '${wave}', 71, ${gunMs + 5_000}, ${gunMs + 5_000},
+        0, 'manual', 'accepted', '${device}', '${timerId}', 1
+      );
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values (
+        '${randomUUID()}', '${wave}', '${device}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${timerId}'
+      );
+    `);
+    // A signature normally points at a saved snapshot, so the timer is told the wave is already
+    // approved. Dropping the snapshot link leaves the signature in place while the approval write
+    // still runs, which is when the database refuses it.
+    const publicationKey = psql(`
+      select conname from pg_constraint
+      where conrelid = 'public.races'::regclass and contype = 'f'
+        and pg_get_constraintdef(oid) like '%published_snapshot_seq%';
+    `);
+    expect(publicationKey).toMatch(/^[a-z0-9_]+$/);
+    psql(`alter table public.races drop constraint ${publicationKey}`);
+    try {
+      psql(`update public.races set published_snapshot_seq = 1, official_snapshot_seq = 1 where id = '${wave}'`);
+      const signed = await request.post(`${driverOrigin}/api/waves/${wave}/finalize`, { headers: bearer('timer') });
+      expect(signed.status()).toBe(409);
+      expect(signed.headers()['cache-control']).toBe('private, no-store');
+      expect(await signed.json()).toEqual({ status: 'signed-off' });
+      expect(psql(`select count(*) from public.result_snapshots where race_id = '${wave}'`)).toBe('0');
+      expect(psql(`
+        select count(*) from public.entry_rulings as ruling
+        join public.entries as entry on entry.id = ruling.entry_id
+        where entry.race_id = '${wave}';
+      `)).toBe('0');
+    } finally {
+      psql(`update public.races set official_snapshot_seq = null where id = '${wave}'`);
+      psql(`update public.races set published_snapshot_seq = null where id = '${wave}'`);
+      psql(`alter table public.races add constraint ${publicationKey}
+        foreign key (id, published_snapshot_seq) references public.result_snapshots (race_id, seq)`);
+    }
+  });
+
+  test('a deadlock while saving an approval, a freeze, or an official load tells the client the wave changed', async ({ request }) => {
+    const crit = randomUUID();
+    const road = randomUUID();
+    const critCategory = randomUUID();
+    const roadCategory = randomUUID();
+    const critPhone = randomUUID();
+    const roadPhone = randomUUID();
+    const critFinisher = randomUUID();
+    const critMissing = randomUUID();
+    const roadFinisher = randomUUID();
+    const roadMissing = randomUUID();
+    const waveSetup = (
+      id: string, eventWaveId: string, phone: string, category: string,
+      finisher: string, missingRider: string, lapCount: string, distance: string, gunSource: string, actor: string,
+    ) => `
+      insert into public.races (id, event_id, name, scheduled_start_ms, lap_count, distance_meters)
+      select '${id}', event_id, 'Deadlock wave', ${gunMs}, ${lapCount}, ${distance}
+      from public.races where id = '${eventWaveId}';
+      insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${id}', 1, ${gunMs}, '${gunSource}', '${actor}');
+      insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${id}', '${phone}', 'primary', ${gunMs});
+      insert into public.categories (id, race_id, name) values ('${category}', '${id}', 'A');
+      insert into public.riders (id, name) values ('${finisher}', 'Deadlock finisher ${id}'), ('${missingRider}', 'Deadlock missing ${id}');
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select '${randomUUID()}', wave.event_id, wave.id, '${category}', '${finisher}', 81
+      from public.races as wave where wave.id = '${id}';
+      insert into public.entries (id, event_id, race_id, category_id, rider_id, bib)
+      select '${randomUUID()}', wave.event_id, wave.id, '${category}', '${missingRider}', 82
+      from public.races as wave where wave.id = '${id}';
+      insert into public.crossings (
+        crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id, device_seq
+      ) values (
+        '${randomUUID()}', 1, '${randomUUID()}', '${id}', 81, ${gunMs + 5_000}, ${gunMs + 5_000},
+        0, 'manual', 'accepted', '${phone}', '${actor}', 1
+      );
+      insert into public.device_wave_events (
+        client_id, race_id, device_id, kind, crossing_count, last_seq, captured_at_ms, source, entered_by
+      ) values (
+        '${randomUUID()}', '${id}', '${phone}', 'end', 1, 1, ${gunMs + 9_000}, 'device', '${actor}'
+      );
+    `;
+    psql(`
+      ${waveSetup(crit, rulingWaveId, critPhone, critCategory, critFinisher, critMissing, '1', 'null', 'starter_phone', timerId)}
+      ${waveSetup(road, roadWaveId, roadPhone, roadCategory, roadFinisher, roadMissing, 'null', '1000', 'radio', officialId)}
+      update public.races set preselected_for_shadow = true where id = '${road}';
+    `);
+    const approved = await request.post(`${driverOrigin}/api/waves/${road}/finalize`, { headers: bearer('official') });
+    expect(approved.status()).toBe(201);
+    expect(await approved.json()).toEqual({ status: 'approved', snapshotSeq: 1 });
+
+    psql(`
+      create function public.raise_approval_deadlock() returns trigger
+      language plpgsql as $fn$
+      begin
+        raise exception 'deadlock detected' using errcode = '40P01';
+      end
+      $fn$;
+      create trigger raise_approval_deadlock before update on public.races
+      for each row when (new.id = '${crit}'::uuid or new.id = '${road}'::uuid)
+      execute function public.raise_approval_deadlock();
+    `);
+    try {
+      const ended = await request.post(`${driverOrigin}/api/waves/${crit}/finalize`, { headers: bearer('timer') });
+      expect(ended.status()).toBe(409);
+      expect(ended.headers()['cache-control']).toBe('private, no-store');
+      expect(await ended.json()).toEqual({ status: 'changed' });
+      expect(psql(`select count(*) from public.result_snapshots where race_id = '${crit}'`)).toBe('0');
+
+      const preview = await freezeResponse(request, crit, { token: 'official' });
+      expect(preview.status).toBe(200);
+      const frozen = await freezeResponse(request, crit, { token: 'official', reviewedInput: preview.body.revision });
+      expect(frozen.status).toBe(409);
+      expect(frozen.cacheControl).toBe('private, no-store');
+      expect(frozen.body).toEqual({ status: 'changed' });
+      expect(psql(`select count(*) from public.result_snapshots where race_id = '${crit}'`)).toBe('0');
+
+      const compared = await officialResultsResponse(request, road, {
+        snapshotSeq: 1,
+        loadId: randomUUID(),
+        rows: [{ bib: 81, status: 'OK', place: 1, laps_down: 0, elapsed_ms: 5_000, finish: 'solo' }],
+      });
+      expect(compared.status).toBe(409);
+      expect(compared.cacheControl).toBe('private, no-store');
+      expect(compared.body).toEqual({ error: 'wave-changed' });
+      expect(psql(`select count(*) from public.official_result_loads where race_id = '${road}'`)).toBe('0');
+    } finally {
+      psql(`
+        drop trigger if exists raise_approval_deadlock on public.races;
+        drop function if exists public.raise_approval_deadlock();
+      `);
+    }
   });
 
   test('a wave with a problem is left for an official', async ({ request }) => {
