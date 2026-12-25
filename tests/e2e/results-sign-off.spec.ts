@@ -124,6 +124,14 @@ test('a result list that is empty, incomplete or from another snapshot can’t b
   }
 });
 
+test('a released wave with no riders has nothing to sign', async ({ page }) => {
+  await open(page, { categories: [] });
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({ json: { status: 'replayed', snapshotSeq: 2, results: [] } }));
+  await page.reload();
+  await expect(page.getByText('This wave has no riders, so there is nothing to sign off.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+});
+
 test('someone who isn’t the event’s official sees no results', async ({ page }) => {
   await signInWithStaffTabs(page);
   await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({ status: 403, json: { code: '42501', message: 'denied' } }));

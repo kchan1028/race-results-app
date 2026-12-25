@@ -122,6 +122,7 @@ function WaveSignOff({ client, raceId }: { client: SupabaseClient; raceId: strin
         {!wave.current && <p>New timing arrived after sign-off. It isn’t in these results. Reopen them if it should count.</p>}
       </> : wave.released === null ? <p>These results haven’t been released. An organizer releases them under Event visibility.</p>
         : !wave.current ? <p>The wave changed after these results were released. Approve the latest results in <Link href={`/time/${raceId}/review`}>Wave review</Link>, then have an organizer release them.</p>
+        : results?.length === 0 ? <p>This wave has no riders, so there is nothing to sign off.</p>
         : <p>Check the results and settle any protests. Signing off locks these results until an official reopens them.</p>}
     </section>
     {wave.released !== null && (results ? wave.categories.map((category) => {
@@ -145,7 +146,7 @@ function WaveSignOff({ client, raceId }: { client: SupabaseClient; raceId: strin
         </section>
       );
     }) : <p role="alert">Couldn’t load the full result list, so sign-off isn’t available. Reload the page to try again.</p>)}
-    {wave.official === null && wave.released !== null && wave.current && results && (
+    {wave.official === null && wave.released !== null && wave.current && results !== null && results.length > 0 && (
       <p><button type="button" disabled={pending} onClick={() => setConfirming(true)}>{pending ? 'Signing off…' : 'Sign off results'}</button></p>
     )}
     {wave.official !== null && (
