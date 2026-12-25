@@ -42,6 +42,7 @@ test('an official reviews the current input and replays the frozen synthetic fin
   });
 
   await page.goto('/time/fixture-wave/review');
+  await expect(page.getByRole('link', { name: 'Sign off released results' })).toHaveAttribute('href', '/official/fixture-wave/signoff');
   await expect(page.getByRole('list', { name: 'Results to approve' }).getByRole('listitem')).toHaveCount(3);
   const headingOrder = await page.evaluate(() => [...document.querySelectorAll('h2')].map((heading) => heading.textContent));
   expect(headingOrder).toContain('This wave');

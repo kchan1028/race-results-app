@@ -28,8 +28,13 @@ async function open(page: Page, state: Partial<typeof wave> = {}) {
 test('an official checks each category, confirms, and locks the results @smoke', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   const state = await open(page);
+  await expect(page).toHaveTitle('Results sign-off · Race Results App');
   await expect(page.getByText('1 finisher · 1 DNF')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Results for Women 3' }).getByRole('listitem')).toHaveText(['Place 1 · Bib 102 · 1:00:00', 'DNF · Bib 101']);
+  await expect(page.getByText('1 finisher', { exact: true })).toBeVisible();
+  const women3 = page.getByRole('list', { name: 'Results for Women 3' });
+  await expect(women3.getByRole('listitem')).toHaveText(['Place 1 · Bib 102 · 1:00:00', 'DNF · Bib 101']);
+  await expect(women3).toHaveCSS('list-style-type', 'none');
+  await expect(page.getByRole('list', { name: 'Results for Women 4' }).getByRole('listitem')).toHaveText(['Place 1 · Bib 201 · 1:01:40']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
   const sent: unknown[] = [];
@@ -41,7 +46,10 @@ test('an official checks each category, confirms, and locks the results @smoke',
   });
   const signOff = page.getByRole('button', { name: 'Sign off results' });
   await signOff.click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Go back' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Sign off these results?' })).toBeVisible();
+  await expect(dialog).toContainText('Signing off locks the placings, rulings and start list.');
+  await dialog.getByRole('button', { name: 'Go back' }).click();
   expect(sent).toEqual([]);
   await signOff.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Sign off results' }).click();
@@ -55,17 +63,24 @@ test('reopening needs a reason', async ({ page }) => {
   const state = await open(page, { official: 2, current: false });
   await expect(page.getByText('New timing arrived after sign-off.')).toBeVisible();
   let sent: unknown;
+  const reopen = page.getByRole('button', { name: 'Reopen results' });
+  await page.getByLabel('Reason').fill('   ');
+  await reopen.click();
+  await expect(page.getByText('Enter a reason for reopening the results.')).toBeVisible();
+  expect(sent).toBeUndefined();
+  await page.route('**/rest/v1/rpc/reopen_wave', (route) => route.fulfill({
+    status: 400, json: { code: '55000', message: 'A protest is still open.' },
+  }));
+  await page.getByLabel('Reason').fill('Late protest');
+  await reopen.click();
+  await expect(page.getByText('A protest is still open.')).toBeVisible();
+  expect(sent).toBeUndefined();
   await page.route('**/rest/v1/rpc/reopen_wave', (route) => {
     sent = route.request().postDataJSON();
     state.official = null;
     state.changes = [{ ...wave.changes[0], id: 3, action: 'reopened', reason: 'Late protest', before: { snapshot: 2 }, after: null }];
     return route.fulfill({ status: 204 });
   });
-  const reopen = page.getByRole('button', { name: 'Reopen results' });
-  await page.getByLabel('Reason').fill('   ');
-  await reopen.click();
-  await expect(page.getByText('Enter a reason for reopening the results.')).toBeVisible();
-  expect(sent).toBeUndefined();
   await page.getByLabel('Reason').fill(' Late protest ');
   await reopen.click();
   await expect(page.getByText('Results reopened. They stay public as provisional.')).toBeVisible();
@@ -80,6 +95,7 @@ test('results that are unreleased or out of date can’t be signed', async ({ pa
   state.released = 2;
   await page.reload();
   await expect(page.getByText('The wave changed after these results were released.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Wave review' })).toHaveAttribute('href', '/time/fixture-wave/review');
   await expect(signOff).toHaveCount(0);
 });
 
@@ -97,6 +113,15 @@ test('a refused or unconfirmed sign-off says what happened', async ({ page }) =>
   await sign();
   await expect(page.getByText('Couldn’t confirm the change.')).toBeVisible();
   await expect(page.getByText('private detail')).toHaveCount(0);
+  reply = { status: 400, json: { code: '55000', message: 'A protest is still open.' } };
+  await sign();
+  await expect(page.getByText('A protest is still open.')).toBeVisible();
+  reply = { status: 400, json: { code: '22023', message: 'That snapshot is not current.' } };
+  await sign();
+  await expect(page.getByText('That snapshot is not current.')).toBeVisible();
+  reply = { status: 403, json: { code: '42501', message: 'Only an official can sign off.' } };
+  await sign();
+  await expect(page.getByText('Only an official can sign off.')).toBeVisible();
 });
 
 test('an unconfirmed sign-off is still explained when the page can’t refresh', async ({ page }) => {
@@ -116,6 +141,7 @@ test('a result list that is empty, incomplete or from another snapshot can’t b
     { snapshotSeq: 2, results: results.slice(1) },
     { snapshotSeq: 2, results: [...results, { ...results[0], bib: 999 }] },
     { snapshotSeq: 1, results },
+    { status: 'preview', snapshotSeq: 2, results },
   ]) {
     await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({ json: { status: 'replayed', ...reply } }));
     await page.reload();
@@ -130,6 +156,108 @@ test('a released wave with no riders has nothing to sign', async ({ page }) => {
   await page.reload();
   await expect(page.getByText('This wave has no riders, so there is nothing to sign off.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+});
+
+test('each category lists every rider by place, and a missing time stays on the row', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({ json: {
+    status: 'replayed', snapshotSeq: 2,
+    results: [
+      { bib: 102, place: 2, status: 'OK', elapsedMs: null },
+      { bib: 101, place: 1, status: 'OK', elapsedMs: 9_000_000, groupElapsedMs: 61_000 },
+      { bib: 201, place: null, status: 'DNS', elapsedMs: null },
+    ],
+  } }));
+  await page.reload();
+  await expect(page.getByText('2 finishers')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Results for Women 3' }).getByRole('listitem')).toHaveText([
+    'Place 1 · Bib 101 · 0:01:01',
+    'Place 2 · Bib 102 · No measured time',
+  ]);
+  await expect(page.getByText('0 finishers · 1 DNS')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Results for Women 4' }).getByRole('listitem')).toHaveText(['DNS · Bib 201']);
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toBeVisible();
+});
+
+test('the lock names who signed, and stays quiet when that record is missing', async ({ page }) => {
+  const state = await open(page, {
+    official: 2,
+    changes: [{ ...wave.changes[0], action: 'signed_off', mine: false, byAccount: true }],
+  });
+  await expect(page.getByText('Another staff member signed snapshot 2 on Apr 7, 2030')).toBeVisible();
+  state.changes = [{ ...wave.changes[0], action: 'signed_off', mine: false, byAccount: false }];
+  await page.reload();
+  await expect(page.getByText('A system update signed snapshot 2 on Apr 7, 2030')).toBeVisible();
+  state.changes = [{ ...wave.changes[0], action: 'released', mine: false, byAccount: true }];
+  await page.reload();
+  await expect(page.getByText('Signed off and locked.')).toBeVisible();
+  await expect(page.getByText(/signed snapshot 2/)).toHaveCount(0);
+});
+
+test('sign-off stays hidden until the result list arrives', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', async (route) => {
+    await gate;
+    await route.fulfill({ json: wave });
+  });
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({
+    json: { status: 'replayed', snapshotSeq: 2, results },
+  }));
+  await page.goto('/official/fixture-wave/signoff');
+  await expect(page.getByRole('status')).toHaveText('Loading the results…');
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  release();
+  await expect(page.getByText('Women 3 · Fixture Omnium')).toBeVisible();
+});
+
+test('a failed load can be tried again', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  let fail = true;
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => fail
+    ? route.fulfill({ status: 500, json: { code: 'XX000', message: 'down' } })
+    : route.fulfill({ json: wave }));
+  await page.route('**/api/waves/fixture-wave/freeze?snapshot=2', (route) => route.fulfill({
+    json: { status: 'replayed', snapshotSeq: 2, results },
+  }));
+  await page.goto('/official/fixture-wave/signoff');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Couldn’t load the results. Check your connection.');
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Women 3 · Fixture Omnium')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toBeVisible();
+});
+
+test('a signed-out visitor is asked to sign in and sees no results @smoke', async ({ page }) => {
+  let loads = 0;
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => {
+    loads += 1;
+    return route.fulfill({ json: wave });
+  });
+  await page.goto('/official/fixture-wave/signoff');
+  await expect(page.getByRole('heading', { name: 'Results sign-off' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign in to sign off results' })).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  expect(loads).toBe(0);
+});
+
+test('an unknown wave is refused the same way as a missing assignment', async ({ page }) => {
+  await signInWithStaffTabs(page);
+  let freezes = 0;
+  await page.route('**/rest/v1/rpc/load_wave_sign_off', (route) => route.fulfill({
+    status: 400, json: { code: '22P02', message: 'invalid input syntax for type uuid' },
+  }));
+  await page.route('**/api/waves/**/freeze**', (route) => {
+    freezes += 1;
+    return route.fulfill({ status: 500, json: {} });
+  });
+  await page.goto('/official/not-a-uuid/signoff');
+  await expect(page.getByText('Only an official assigned to this event can sign off its results.')).toBeVisible();
+  await expect(page.getByText('invalid input syntax')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign off results' })).toHaveCount(0);
+  expect(freezes).toBe(0);
 });
 
 test('someone who isn’t the event’s official sees no results', async ({ page }) => {
