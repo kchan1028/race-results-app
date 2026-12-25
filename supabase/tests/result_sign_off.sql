@@ -1,4 +1,12 @@
-begin isolation level serializable;
+begin;
+
+-- Sign-off runs at read committed. Approvals need serializable, so this saves the snapshot as an approval does.
+create function pg_temp.approve(wave uuid, official uuid)
+returns integer
+language sql
+as $$
+  select timing_private.write_snapshot(wave, official, 'road-finish-v1', timing_private.freeze_view(wave, official), 'official');
+$$;
 
 -- Runs one statement and requires the given error code.
 create function pg_temp.refused(statement text, code text, label text)
@@ -54,7 +62,7 @@ begin
   insert into public.crossings(crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
       clock_offset_ms, source, state, device_id, operator_id)
     values (crossing, 1, gen_random_uuid(), wave, 101, 5000, 5000, 0, 'manual', 'accepted', phone, timer);
-  perform timing_private.append_freeze(wave, official, 'road-finish-v1');
+  perform pg_temp.approve(wave, official);
 
   -- Only the event's official may sign off, reopen or read the sign-off.
   perform set_config('request.jwt.claims', json_build_object('sub', official)::text, true);
@@ -75,7 +83,7 @@ begin
       clock_offset_ms, source, state, device_id, operator_id)
     values (crossing, 2, gen_random_uuid(), wave, 101, 5000, 5100, 0, 'manual', 'accepted', phone, timer);
   perform pg_temp.refused(format('select public.sign_off_wave(%L, 1, 0)', wave), 'P0015', 'Signing outdated results');
-  perform timing_private.append_freeze(wave, official, 'road-finish-v1');
+  perform pg_temp.approve(wave, official);
   perform pg_temp.refused(format('select public.sign_off_wave(%L, 2, 0)', wave), 'P0015', 'Signing a snapshot nobody released');
   perform pg_temp.refused(format('select public.sign_off_wave(%L, 1, 0)', wave), 'P0015', 'Signing an older release');
   perform set_config('request.jwt.claims', json_build_object('sub', owner)::text, true);
@@ -99,7 +107,7 @@ begin
     'P0017', 'Removing a crossing after sign-off');
   perform pg_temp.refused(format('insert into public.race_starts(race_id, version, gun_ms, source, entered_by)
     values (%L, 2, 1500, ''radio'', %L)', wave, official), 'P0017', 'A gun time after sign-off');
-  perform pg_temp.refused(format('select timing_private.append_freeze(%L, %L, ''road-finish-v1'')', wave, official), 'P0017', 'An approval after sign-off');
+  perform pg_temp.refused(format('select pg_temp.approve(%L, %L)', wave, official), 'P0017', 'An approval after sign-off');
   perform pg_temp.refused(format('update public.entries set team = ''Changed'' where id = %L', entry), 'P0017', 'A roster change after sign-off');
   perform pg_temp.refused(format('delete from public.entries where id = %L', entry), 'P0017', 'A roster removal after sign-off');
   perform pg_temp.refused(format('update public.riders set name = ''Changed'' where id = %L', rider), 'P0017', 'A name change after sign-off');

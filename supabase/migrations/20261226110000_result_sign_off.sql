@@ -139,6 +139,10 @@ as $$
 declare
   locked public.races%rowtype;
 begin
+  -- The other levels keep reading the data as it was before the wait, so they could sign results that just changed.
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'Sign-off needs a read committed transaction.' using errcode = '55000';
+  end if;
   perform timing_private.require_wave_official(wave_id);
   select * into locked from public.races where id = wave_id for no key update;
   perform 1 from public.event_staff_assignments as assignment

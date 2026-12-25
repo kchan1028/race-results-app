@@ -113,7 +113,7 @@ function openSession(applicationName: string, sql: string) {
   child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString(); });
   child.stderr.on('data', (chunk: Buffer) => { output += chunk.toString(); });
   const finished = new Promise<string>((resolve) => child.once('close', () => resolve(output)));
-  child.stdin.end(`set application_name to '${applicationName}';\n${sql}`);
+  child.stdin.end(`set application_name to '${applicationName}';\n${sql}\n`);
   return finished;
 }
 
@@ -183,8 +183,10 @@ function seed(item: Wave) {
   `;
 }
 
+// Sign-off runs at read committed. Approvals need serializable, so this saves the snapshot as an approval does.
 function freeze(item: Wave) {
-  return `select timing_private.append_freeze('${item.waveId}', '${item.officialId}', 'road-finish-v1');`;
+  return `select timing_private.write_snapshot('${item.waveId}', '${item.officialId}', 'road-finish-v1',
+    timing_private.freeze_view('${item.waveId}', '${item.officialId}'), 'official')`;
 }
 
 function publish(item: Wave, snapshot: number) {
@@ -249,9 +251,9 @@ test.describe('official result sign-off', () => {
     const item = wave();
     const observed = JSON.parse(psql(`
       ${outcomeFunction}
-      begin isolation level serializable;
+      begin;
       ${seed(item)}
-      ${freeze(item)}
+      ${freeze(item)};
       ${publish(item, 1)}
       ${claim(item.officialId)}
       select public.sign_off_wave('${item.waveId}', 1, 0);
@@ -292,12 +294,12 @@ test.describe('official result sign-off', () => {
     const item = wave();
     const observed = JSON.parse(psql(`
       ${outcomeFunction}
-      begin isolation level serializable;
+      begin;
       ${seed(item)}
-      ${freeze(item)}
+      ${freeze(item)};
       ${publish(item, 1)}
       ${laterCrossing(item)}
-      ${freeze(item)}
+      ${freeze(item)};
       ${publish(item, 2)}
       ${claim(item.officialId)}
       select public.sign_off_wave('${item.waveId}', 2, 0);
@@ -312,7 +314,7 @@ test.describe('official result sign-off', () => {
             '${item.phoneId}', '${item.officialId}', 'judge', '${item.crossingId}', 2)`)}),
         ('gun', ${outcome(`insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
           values ('${item.waveId}', 2, 1500, 'radio', '${item.officialId}')`)}),
-        ('approval', ${outcome(`select timing_private.append_freeze('${item.waveId}', '${item.officialId}', 'road-finish-v1')`)}),
+        ('approval', ${outcome(freeze(item))}),
         ('roster', ${outcome(`update public.entries set team = 'Changed' where id = '${item.entryId}'`)}),
         ('removalOfEntry', ${outcome(`delete from public.entries where id = '${item.entryId}'`)}),
         ('name', ${outcome(`update public.riders set name = 'Changed' where id = '${item.riderId}'`)});
@@ -364,9 +366,9 @@ test.describe('official result sign-off', () => {
     const item = wave();
     const observed = JSON.parse(psql(`
       ${outcomeFunction}
-      begin isolation level serializable;
+      begin;
       ${seed(item)}
-      ${freeze(item)}
+      ${freeze(item)};
       ${claim(item.officialId)}
       create temp table probe (label text primary key, code text);
       insert into probe values
@@ -384,7 +386,7 @@ test.describe('official result sign-off', () => {
       insert into probe values ('ready', public.load_wave_sign_off('${item.waveId}') ->> 'current');
       ${laterCrossing(item)}
       insert into probe values ('outdated', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)});
-      ${freeze(item)}
+      ${freeze(item)};
       insert into probe values
         ('unreleasedSnapshot', ${outcome(`select public.sign_off_wave('${item.waveId}', 2, 0)`)}),
         ('olderRelease', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)});
@@ -462,9 +464,9 @@ test.describe('official result sign-off', () => {
     const kept = 'p'.repeat(500);
     const observed = JSON.parse(psql(`
       ${outcomeFunction}
-      begin isolation level serializable;
+      begin;
       ${seed(item)}
-      ${freeze(item)}
+      ${freeze(item)};
       ${publish(item, 1)}
       ${claim(item.officialId)}
       select public.sign_off_wave('${item.waveId}', 1, 0);
@@ -522,9 +524,9 @@ test.describe('official result sign-off', () => {
     test(`an official removed while their ${action} request waits is refused`, async () => {
       const item = wave();
       psql(`
-        begin isolation level serializable;
+        begin;
         ${seed(item)}
-        ${freeze(item)}
+        ${freeze(item)};
         ${publish(item, 1)}
         ${action === 'reopen' ? `${claim(item.officialId)} select public.sign_off_wave('${item.waveId}', 1, 0);` : ''}
         commit;
@@ -553,6 +555,32 @@ test.describe('official result sign-off', () => {
         .toBe(action === 'reopen' ? '1' : '0');
     });
   }
+
+  test('a result change saved while a sign-off waits stops that sign-off', async () => {
+    const item = wave();
+    psql(`begin; ${seed(item)} ${freeze(item)}; ${publish(item, 1)} commit;`);
+    const change = openSession('late-change', `begin; ${laterCrossing(item)} select pg_sleep(3); commit;`);
+    waitForSession('late-change', "query like '%pg_sleep%'");
+    const signing = openSession('waiting-sign-off', `
+      ${outcomeFunction}
+      begin;
+      ${claim(item.officialId)}
+      select ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)};
+      commit;
+    `);
+    waitForSession('waiting-sign-off', "wait_event_type = 'Lock'");
+    await change;
+    expect(await signing).toContain(stale);
+    for (const level of ['repeatable read', 'serializable']) {
+      expect(psql(`
+        ${outcomeFunction}
+        begin isolation level ${level};
+        ${claim(item.officialId)}
+        select ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)};
+        rollback;
+      `)).toBe('55000');
+    }
+  });
 
   test('the sign-off database script passes', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/result_sign_off.sql'), 'utf8'));
