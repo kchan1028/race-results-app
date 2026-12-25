@@ -1,0 +1,501 @@
+// @covers supabase/migrations/20261226110000_result_sign_off.sql
+// @covers supabase/tests/result_sign_off.sql
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { expect, test } from '@playwright/test';
+
+const repoRoot = process.cwd();
+const checkViolation = '23514';
+const notOfficial = '42501';
+const stale = 'P0015';
+const signed = 'P0017';
+const unreleased = '55000';
+const badReason = '22023';
+
+const outcomeFunction = `
+create function pg_temp.outcome(statement text) returns text
+language plpgsql
+as $$
+begin
+  execute statement;
+  return 'accepted';
+exception when others then
+  return sqlstate;
+end;
+$$;
+`;
+
+type CommandResult = {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+};
+
+type Wave = {
+  ownerId: string;
+  officialId: string;
+  timerId: string;
+  clubId: string;
+  eventId: string;
+  waveId: string;
+  otherWaveId: string;
+  categoryId: string;
+  otherCategoryId: string;
+  riderId: string;
+  movedRiderId: string;
+  entryId: string;
+  movedEntryId: string;
+  crossingId: string;
+  phoneId: string;
+};
+
+type SignOffChange = {
+  action: string;
+  reason: string | null;
+  mine: boolean;
+  byAccount: boolean;
+  before: { snapshot?: number } | null;
+  after: { snapshot?: number } | null;
+};
+
+type SignOffView = {
+  eventName: string;
+  waveName: string;
+  timezone: string;
+  released: number | null;
+  official: number | null;
+  version: number;
+  current: boolean;
+  changeCount: number;
+  categories: { name: string; bibs: number[] }[];
+  changes: SignOffChange[];
+};
+
+let containerId = '';
+
+function docker(args: string[], input?: string): CommandResult {
+  const result = spawnSync('docker', args, { input, encoding: 'utf8' });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? '',
+    stderr: `${result.stderr ?? ''}${result.error ? result.error.message : ''}`,
+  };
+}
+
+function psql(sql: string) {
+  const result = docker(
+    ['exec', '-i', containerId, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '--tuples-only', '--no-align'],
+    sql,
+  );
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout.trim().split('\n').filter((line) => line.length > 0).at(-1) ?? '';
+}
+
+function waitUntilReady() {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const ready = docker(['exec', containerId, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '--quiet']);
+    if (ready.status === 0) return;
+    spawnSync('sleep', ['1']);
+  }
+  const logs = docker(['logs', '--tail', '30', containerId]);
+  throw new Error(`Postgres did not become ready.\n${logs.stderr}\n${logs.stdout}`);
+}
+
+function wave(): Wave {
+  return {
+    ownerId: randomUUID(),
+    officialId: randomUUID(),
+    timerId: randomUUID(),
+    clubId: randomUUID(),
+    eventId: randomUUID(),
+    waveId: randomUUID(),
+    otherWaveId: randomUUID(),
+    categoryId: randomUUID(),
+    otherCategoryId: randomUUID(),
+    riderId: randomUUID(),
+    movedRiderId: randomUUID(),
+    entryId: randomUUID(),
+    movedEntryId: randomUUID(),
+    crossingId: randomUUID(),
+    phoneId: randomUUID(),
+  };
+}
+
+function claim(userId: string) {
+  return `select set_config('request.jwt.claims', json_build_object('sub', '${userId}')::text, true);`;
+}
+
+function seed(item: Wave) {
+  return `
+    insert into auth.users (id) values ('${item.ownerId}'), ('${item.officialId}'), ('${item.timerId}');
+    insert into public.organizations (id, name) values ('${item.clubId}', 'Sign-off club');
+    insert into public.organization_organizers (organization_id, user_id) values ('${item.clubId}', '${item.ownerId}');
+    insert into public.events (id, organization_id, name, event_date, venue, timezone, discipline)
+      values ('${item.eventId}', '${item.clubId}', 'Sign-off race', '2030-04-06', 'Fixture park', 'UTC', 'road');
+    insert into public.event_staff_assignments (event_id, user_id, role)
+      values ('${item.eventId}', '${item.officialId}', 'official'), ('${item.eventId}', '${item.timerId}', 'timer');
+    insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      values ('${item.waveId}', '${item.eventId}', 'Signed wave', 0, 1);
+    insert into public.categories (id, race_id, name) values ('${item.categoryId}', '${item.waveId}', 'Fixture A');
+    insert into public.races (id, event_id, name, scheduled_start_ms, lap_count)
+      values ('${item.otherWaveId}', '${item.eventId}', 'Other wave', 0, 1);
+    insert into public.categories (id, race_id, name) values ('${item.otherCategoryId}', '${item.otherWaveId}', 'Fixture B');
+    insert into public.riders (id, organization_id, name) values
+      ('${item.riderId}', '${item.clubId}', 'Synthetic rider'),
+      ('${item.movedRiderId}', '${item.clubId}', 'Moving rider');
+    insert into public.entries (id, event_id, race_id, category_id, rider_id, bib) values
+      ('${item.entryId}', '${item.eventId}', '${item.waveId}', '${item.categoryId}', '${item.riderId}', 101),
+      ('${item.movedEntryId}', '${item.eventId}', '${item.waveId}', '${item.categoryId}', '${item.movedRiderId}', 102);
+    insert into public.race_devices (race_id, device_id, role, active_from_ms)
+      values ('${item.waveId}', '${item.phoneId}', 'primary', 0);
+    insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+      values ('${item.waveId}', 1, 1000, 'radio', '${item.officialId}');
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+      clock_offset_ms, source, state, device_id, operator_id)
+      values ('${item.crossingId}', 1, '${randomUUID()}', '${item.waveId}', 101, 5000, 5000, 0,
+        'manual', 'accepted', '${item.phoneId}', '${item.timerId}');
+  `;
+}
+
+function freeze(item: Wave) {
+  return `select timing_private.append_freeze('${item.waveId}', '${item.officialId}', 'road-finish-v1');`;
+}
+
+function publish(item: Wave, snapshot: number) {
+  return `
+    ${claim(item.ownerId)}
+    select public.set_wave_publication('${item.waveId}', ${snapshot});
+  `;
+}
+
+function laterCrossing(item: Wave) {
+  return `
+    insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+      clock_offset_ms, source, state, device_id, operator_id)
+      values ('${item.crossingId}', 2, '${randomUUID()}', '${item.waveId}', 101, 5000, 5100, 0,
+        'manual', 'accepted', '${item.phoneId}', '${item.timerId}');
+  `;
+}
+
+function outcome(statement: string) {
+  return `pg_temp.outcome($stmt$${statement}$stmt$)`;
+}
+
+function hidesAccounts(view: SignOffView, item: Wave) {
+  const text = JSON.stringify(view);
+  expect(text).not.toContain(item.ownerId);
+  expect(text).not.toContain(item.officialId);
+  expect(text).not.toContain(item.timerId);
+  for (const change of view.changes) {
+    expect(Object.keys(change).sort()).toEqual(
+      ['action', 'after', 'atMs', 'before', 'byAccount', 'id', 'mine', 'reason'].sort(),
+    );
+  }
+}
+
+test.describe('official result sign-off', () => {
+  test.describe.configure({ mode: 'serial', timeout: 180_000 });
+
+  test.beforeAll(() => {
+    const started = docker([
+      'run', '--detach', '--rm', '--network', 'none',
+      '--env', 'POSTGRES_HOST_AUTH_METHOD=trust',
+      'postgres:17-alpine',
+    ]);
+    expect(started.status, started.stderr).toBe(0);
+    containerId = started.stdout.trim();
+    waitUntilReady();
+
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/fixtures/schema-bootstrap.sql'), 'utf8'));
+    const migrations = readdirSync(path.join(repoRoot, 'supabase/migrations'))
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    for (const migration of migrations) {
+      psql(readFileSync(path.join(repoRoot, 'supabase/migrations', migration), 'utf8'));
+    }
+  });
+
+  test.afterAll(() => {
+    if (containerId) docker(['stop', containerId]);
+  });
+
+  test('an official signs the current release, and a repeated request changes nothing @smoke', () => {
+    const item = wave();
+    const observed = JSON.parse(psql(`
+      ${outcomeFunction}
+      begin isolation level serializable;
+      ${seed(item)}
+      ${freeze(item)}
+      ${publish(item, 1)}
+      ${claim(item.officialId)}
+      select public.sign_off_wave('${item.waveId}', 1, 0);
+      select json_build_object(
+        'retry', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)},
+        'view', public.load_wave_sign_off('${item.waveId}'),
+        'signedCount', (
+          select count(*) from public.result_changes as change
+          where change.race_id = '${item.waveId}' and change.action = 'signed_off'
+        )
+      )::text;
+      rollback;
+    `)) as { retry: string; view: SignOffView; signedCount: number };
+
+    expect(observed.retry).toBe('accepted');
+    expect(observed.signedCount).toBe(1);
+    expect(observed.view).toMatchObject({
+      eventName: 'Sign-off race',
+      waveName: 'Signed wave',
+      timezone: 'UTC',
+      released: 1,
+      official: 1,
+      version: 1,
+      current: true,
+      changeCount: 2,
+      categories: [{ name: 'Fixture A', bibs: [101, 102] }],
+    });
+    expect(observed.view.changes[0]).toMatchObject({
+      action: 'signed_off', reason: null, mine: true, byAccount: true, before: null, after: { snapshot: 1 },
+    });
+    expect(observed.view.changes[1]).toMatchObject({
+      action: 'released', reason: null, mine: false, byAccount: true, before: null, after: { snapshot: 1 },
+    });
+    hidesAccounts(observed.view, item);
+  });
+
+  test('a signed wave refuses result changes and still stores a late phone crossing @smoke', () => {
+    const item = wave();
+    const observed = JSON.parse(psql(`
+      ${outcomeFunction}
+      begin isolation level serializable;
+      ${seed(item)}
+      ${freeze(item)}
+      ${publish(item, 1)}
+      ${laterCrossing(item)}
+      ${freeze(item)}
+      ${publish(item, 2)}
+      ${claim(item.officialId)}
+      select public.sign_off_wave('${item.waveId}', 2, 0);
+      create temp table probe (label text primary key, code text);
+      insert into probe values
+        ('ruling', ${outcome(`insert into public.entry_rulings (entry_id, version, client_id, kind, source, made_by, made_at_ms)
+          values ('${item.entryId}', 1, '${randomUUID()}', 'dnf', 'judge', '${item.officialId}', 1)`)}),
+        ('removal', ${outcome(`select public.remove_official_crossing('${item.waveId}', '${item.crossingId}', 2, '${randomUUID()}', 'Wrong rider')`)}),
+        ('placement', ${outcome(`insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms,
+            clock_offset_ms, source, state, device_id, operator_id, placement_evidence, insert_before_crossing_id, insert_before_version)
+          values ('${randomUUID()}', 1, '${randomUUID()}', '${item.waveId}', 101, 8000, 0, 'manual', 'accepted',
+            '${item.phoneId}', '${item.officialId}', 'judge', '${item.crossingId}', 2)`)}),
+        ('gun', ${outcome(`insert into public.race_starts (race_id, version, gun_ms, source, entered_by)
+          values ('${item.waveId}', 2, 1500, 'radio', '${item.officialId}')`)}),
+        ('approval', ${outcome(`select timing_private.append_freeze('${item.waveId}', '${item.officialId}', 'road-finish-v1')`)}),
+        ('roster', ${outcome(`update public.entries set team = 'Changed' where id = '${item.entryId}'`)}),
+        ('removalOfEntry', ${outcome(`delete from public.entries where id = '${item.entryId}'`)}),
+        ('name', ${outcome(`update public.riders set name = 'Changed' where id = '${item.riderId}'`)});
+      ${claim(item.ownerId)}
+      insert into probe values
+        ('withdraw', ${outcome(`select public.set_wave_publication('${item.waveId}', null)`)}),
+        ('olderRelease', ${outcome(`select public.set_wave_publication('${item.waveId}', 1)`)});
+      insert into probe values
+        ('sameRoster', ${outcome(`update public.entries set team = team where id = '${item.entryId}'`)}),
+        ('hide', ${outcome(`update public.riders set hide_from_public_results = true where id = '${item.riderId}'`)});
+      insert into public.crossings (crossing_id, version, client_id, race_id, bib, captured_at_ms, crossed_at_ms,
+        clock_offset_ms, source, state, device_id, operator_id)
+        values ('${randomUUID()}', 1, '${randomUUID()}', '${item.waveId}', 101, 9000, 9000, 0,
+          'manual', 'accepted', '${item.phoneId}', '${item.timerId}');
+      ${claim(item.officialId)}
+      select json_build_object(
+        'codes', (select json_object_agg(label, code) from probe),
+        'view', public.load_wave_sign_off('${item.waveId}'),
+        'lateSaved', (select count(*) from public.crossings where race_id = '${item.waveId}' and crossed_at_ms = 9000),
+        'hidden', (select hide_from_public_results from public.riders where id = '${item.riderId}')
+      )::text;
+      rollback;
+    `)) as { codes: Record<string, string>; view: SignOffView; lateSaved: number; hidden: boolean };
+
+    expect(observed.codes).toEqual({
+      ruling: signed,
+      removal: signed,
+      placement: signed,
+      gun: signed,
+      approval: signed,
+      roster: signed,
+      removalOfEntry: signed,
+      name: signed,
+      withdraw: signed,
+      olderRelease: signed,
+      sameRoster: 'accepted',
+      hide: 'accepted',
+    });
+    expect(observed.lateSaved).toBe(1);
+    expect(observed.hidden).toBe(true);
+    expect(observed.view.official).toBe(2);
+    expect(observed.view.released).toBe(2);
+    expect(observed.view.version).toBe(1);
+    expect(observed.view.current).toBe(false);
+    hidesAccounts(observed.view, item);
+  });
+
+  test('only the assigned official can sign the latest released snapshot', () => {
+    const item = wave();
+    const observed = JSON.parse(psql(`
+      ${outcomeFunction}
+      begin isolation level serializable;
+      ${seed(item)}
+      ${freeze(item)}
+      ${claim(item.officialId)}
+      create temp table probe (label text primary key, code text);
+      insert into probe values
+        ('unreleased', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)}),
+        ('unsignedOfficial', ${outcome(`update public.races set official_snapshot_seq = 1 where id = '${item.waveId}'`)});
+      ${publish(item, 1)}
+      insert into probe values
+        ('otherSnapshot', ${outcome(`update public.races set official_snapshot_seq = 2 where id = '${item.waveId}'`)}),
+        ('organizer', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)});
+      ${claim(item.timerId)}
+      insert into probe values
+        ('timer', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)}),
+        ('timerRead', ${outcome(`select public.load_wave_sign_off('${item.waveId}')`)});
+      ${claim(item.officialId)}
+      insert into probe values ('ready', public.load_wave_sign_off('${item.waveId}') ->> 'current');
+      ${laterCrossing(item)}
+      insert into probe values ('outdated', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)});
+      ${freeze(item)}
+      insert into probe values
+        ('unreleasedSnapshot', ${outcome(`select public.sign_off_wave('${item.waveId}', 2, 0)`)}),
+        ('olderRelease', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)});
+      ${publish(item, 2)}
+      ${claim(item.officialId)}
+      insert into probe values ('signed', ${outcome(`select public.sign_off_wave('${item.waveId}', 2, 0)`)});
+      select json_build_object(
+        'codes', (select json_object_agg(label, code) from probe),
+        'official', (select official_snapshot_seq from public.races where id = '${item.waveId}'),
+        'version', (select sign_off_version from public.races where id = '${item.waveId}'),
+        'staffSign', has_function_privilege('authenticated', 'public.sign_off_wave(uuid,integer,integer)', 'execute'),
+        'staffReopen', has_function_privilege('authenticated', 'public.reopen_wave(uuid,integer,text)', 'execute'),
+        'staffRead', has_function_privilege('authenticated', 'public.load_wave_sign_off(uuid)', 'execute'),
+        'anonSign', has_function_privilege('anon', 'public.sign_off_wave(uuid,integer,integer)', 'execute'),
+        'serviceSign', has_function_privilege('service_role', 'public.sign_off_wave(uuid,integer,integer)', 'execute'),
+        'privateFunctions', (
+          select count(*) from pg_proc as fn
+          join pg_namespace as ns on ns.oid = fn.pronamespace
+          where ns.nspname = 'timing_private' and fn.proname in (
+            'refuse_if_signed_off', 'lock_signed_results', 'lock_signed_release',
+            'snapshot_is_current', 'require_wave_official'
+          )
+        ),
+        'privateExecutable', (
+          select coalesce(bool_or(has_function_privilege(role_name, fn.oid, 'execute')), false)
+          from pg_proc as fn
+          join pg_namespace as ns on ns.oid = fn.pronamespace
+          cross join (values ('anon'), ('authenticated'), ('service_role')) as roles(role_name)
+          where ns.nspname = 'timing_private' and fn.proname in (
+            'refuse_if_signed_off', 'lock_signed_results', 'lock_signed_release',
+            'snapshot_is_current', 'require_wave_official'
+          )
+        )
+      )::text;
+      rollback;
+    `)) as {
+      codes: Record<string, string>;
+      official: number;
+      version: number;
+      staffSign: boolean;
+      staffReopen: boolean;
+      staffRead: boolean;
+      anonSign: boolean;
+      serviceSign: boolean;
+      privateFunctions: number;
+      privateExecutable: boolean;
+    };
+
+    expect(observed.codes).toMatchObject({
+      unreleased,
+      unsignedOfficial: checkViolation,
+      otherSnapshot: checkViolation,
+      organizer: notOfficial,
+      timer: notOfficial,
+      timerRead: notOfficial,
+      ready: 'true',
+      outdated: stale,
+      unreleasedSnapshot: stale,
+      olderRelease: stale,
+      signed: 'accepted',
+    });
+    expect(observed.official).toBe(2);
+    expect(observed.version).toBe(1);
+    expect(observed.staffSign).toBe(true);
+    expect(observed.staffReopen).toBe(true);
+    expect(observed.staffRead).toBe(true);
+    expect(observed.anonSign).toBe(false);
+    expect(observed.serviceSign).toBe(false);
+    expect(observed.privateFunctions).toBe(5);
+    expect(observed.privateExecutable).toBe(false);
+  });
+
+  test('reopening needs a reason, and a delayed request cannot undo a newer decision', () => {
+    const item = wave();
+    const kept = 'p'.repeat(500);
+    const observed = JSON.parse(psql(`
+      ${outcomeFunction}
+      begin isolation level serializable;
+      ${seed(item)}
+      ${freeze(item)}
+      ${publish(item, 1)}
+      ${claim(item.officialId)}
+      select public.sign_off_wave('${item.waveId}', 1, 0);
+      create temp table probe (label text primary key, code text);
+      insert into probe values
+        ('blank', ${outcome(`select public.reopen_wave('${item.waveId}', 1, E' \\t\\n')`)}),
+        ('tooLong', ${outcome(`select public.reopen_wave('${item.waveId}', 1, '${'x'.repeat(501)}')`)});
+      select public.reopen_wave('${item.waveId}', 1, 'Recheck');
+      select public.sign_off_wave('${item.waveId}', 1, 2);
+      insert into probe values
+        ('delayedReopen', ${outcome(`select public.reopen_wave('${item.waveId}', 1, 'Recheck')`)}),
+        ('staleReopen', ${outcome(`select public.reopen_wave('${item.waveId}', 2, 'Late protest')`)});
+      select public.reopen_wave('${item.waveId}', 3, ' ${kept} ');
+      create temp table reopen_view as select public.load_wave_sign_off('${item.waveId}') as value;
+      insert into probe values
+        ('delayedSign', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 0)`)}),
+        ('secondReopen', ${outcome(`select public.reopen_wave('${item.waveId}', 3, 'Late protest')`)}),
+        ('current', ((select value from reopen_view) ->> 'current'));
+      insert into probe values ('ruling', ${outcome(`insert into public.entry_rulings (entry_id, version, client_id, kind, source, made_by, made_at_ms)
+        values ('${item.entryId}', 1, '${randomUUID()}', 'dq', 'judge', '${item.officialId}', 1)`)});
+      update public.entries set race_id = '${item.otherWaveId}', category_id = '${item.otherCategoryId}'
+        where id = '${item.movedEntryId}';
+      insert into probe values ('moved', ${outcome(`select public.sign_off_wave('${item.waveId}', 1, 4)`)});
+      select json_build_object(
+        'codes', (select json_object_agg(label, code) from probe),
+        'view', (select value from reopen_view),
+        'version', (select sign_off_version from public.races where id = '${item.waveId}'),
+        'moved', (select race_id = '${item.otherWaveId}' from public.entries where id = '${item.movedEntryId}')
+      )::text;
+      rollback;
+    `)) as { codes: Record<string, string>; view: SignOffView; version: number; moved: boolean };
+
+    expect(observed.codes).toMatchObject({
+      blank: badReason,
+      tooLong: badReason,
+      delayedReopen: stale,
+      staleReopen: stale,
+      delayedSign: stale,
+      secondReopen: stale,
+      current: 'true',
+      ruling: 'accepted',
+      moved: stale,
+    });
+    expect(observed.version).toBe(4);
+    expect(observed.moved).toBe(true);
+    expect(observed.view.official).toBeNull();
+    expect(observed.view.released).toBe(1);
+    expect(observed.view.changes[0]).toMatchObject({
+      action: 'reopened', reason: kept, mine: true, byAccount: true, before: { snapshot: 1 },
+    });
+    hidesAccounts(observed.view, item);
+  });
+
+  test('the sign-off database script passes', () => {
+    psql(readFileSync(path.join(repoRoot, 'supabase/tests/result_sign_off.sql'), 'utf8'));
+  });
+});
