@@ -246,7 +246,18 @@ test('released results give the series its standings', async ({ browser }) => {
     await signInFixture(organizer, 'fixture-organizer', '10000000-0000-4000-8000-000000000004');
     const admin = await organizer.newPage();
     const page = await visitor.newPage();
-    const standings = '/series/20000000-0000-4000-8000-000000000009/standings';
+    let standings = '';
+
+    await test.step('The organizer sets up a series that counts the event twice', async () => {
+      await admin.goto('/admin/events/series');
+      await admin.getByLabel('Series name').fill('Fixture series');
+      await admin.getByLabel('Points for each place').fill('20, 17');
+      await admin.getByRole('checkbox', { name: /Fixture crit/ }).check();
+      await admin.getByLabel('Points multiplier for Fixture crit').fill('2');
+      await admin.getByRole('button', { name: 'Save series' }).click();
+      await expect(admin.getByText('Series saved.')).toBeVisible();
+      standings = (await admin.getByRole('link', { name: 'View public standings' }).getAttribute('href'))!;
+    });
 
     await test.step('A visitor sees the series only once its event is published', async () => {
       expect((await page.goto(standings))?.status()).toBe(404);

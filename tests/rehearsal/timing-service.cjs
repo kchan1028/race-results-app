@@ -68,6 +68,15 @@ createServer(async (req, res) => {
       await asStaff(account, 'select public.set_wave_publication($1,$2)', [args.target_wave, args.release_snapshot]);
       return answer(null);
     }
+    if (resource === '/rest/v1/rpc/list_my_series_setup') {
+      return answer(await asStaff(account, 'select * from public.list_my_series_setup()'));
+    }
+    if (resource === '/rest/v1/rpc/save_series_setup') {
+      const args = await bodyOf(req);
+      await asStaff(account, 'select public.save_series_setup($1,$2,$3,$4,$5,$6::jsonb)', [args.target_organization,
+        args.target_series, args.series_name, args.place_points, args.tie_break_rules, JSON.stringify(args.member_events)]);
+      return answer(null);
+    }
     if (resource === '/rest/v1/rpc/list_my_starter_waves') {
       return answer(await asStaff(account, 'select race_id, event_name, event_date::text, wave_name, started from public.list_my_starter_waves()'));
     }

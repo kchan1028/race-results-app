@@ -20,6 +20,7 @@ type Club = {
   organization_id: string;
   organization_name: string;
   series: Series[];
+  events: { id: string; name: string; event_date: string; series_id: string | null }[];
 };
 
 const tieBreakChoices: { rules: SeriesTieBreak[]; label: string }[] = [
@@ -148,6 +149,7 @@ function SeriesForm({ club, series, id, client, token, saved, setMessage, pendin
   setPending: (pending: boolean) => void;
 }) {
   const [pointsError, setPointsError] = useState(false);
+  const [chosen, setChosen] = useState(() => new Set(series?.events.map((event) => event.id)));
   const tieBreak = tieBreakChoices.findIndex(({ rules }) => rules.join() === (series?.tie_breaks ?? tieBreakChoices[0].rules).join());
 
   async function save(submitted: FormEvent<HTMLFormElement>) {
@@ -168,11 +170,13 @@ function SeriesForm({ club, series, id, client, token, saved, setMessage, pendin
         series_name: String(form.get('name')).trim(),
         place_points: points,
         tie_break_rules: tieBreakChoices[Number(form.get('tie-break'))].rules,
-        member_events: series?.events ?? [],
+        member_events: [...chosen].map((event) => ({ id: event, multiplier: Number(form.get(`multiplier-${event}`)) })),
         expected_version: series?.version ?? 0,
       }).setHeader('Authorization', `Bearer ${token}`);
       if (error?.code === 'P0016') {
         setMessage('This series changed after you opened it. Reload the page, then make your change again.');
+      } else if (error?.code === '23505') {
+        setMessage('One of these events is already in another series. Reload the page, then choose again.');
       } else if (error) {
         throw error;
       } else {
@@ -201,6 +205,29 @@ function SeriesForm({ club, series, id, client, token, saved, setMessage, pendin
         {tieBreakChoices.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
       </select>
 
+      <fieldset disabled={pending}>
+        <legend>Events in this series</legend>
+        {club.events.map((event) => {
+          const taken = event.series_id !== null && event.series_id !== series?.id;
+          return <div className={styles.event} key={event.id}>
+            <label className={styles.choice}>
+              <input type="checkbox" checked={chosen.has(event.id)} disabled={taken} onChange={(change) => {
+                const next = new Set(chosen);
+                if (change.target.checked) next.add(event.id);
+                else next.delete(event.id);
+                setChosen(next);
+              }} />
+              <span>{event.name}<small>{event.event_date}{taken && ' · In another series'}</small></span>
+            </label>
+            {chosen.has(event.id) && <label className={styles.multiplier}>
+              <span>Points ×</span>
+              <input name={`multiplier-${event.id}`} type="number" required min={1} max={10} step={1} aria-label={`Points multiplier for ${event.name}`}
+                defaultValue={series?.events.find((item) => item.id === event.id)?.multiplier ?? 1} />
+            </label>}
+          </div>;
+        })}
+        {!club.events.length && <p>No events yet. <Link href="/admin/events/new">Create an event</Link></p>}
+      </fieldset>
       <button disabled={pending}>{pending ? 'Saving…' : 'Save series'}</button>
     </form>
   );

@@ -26,6 +26,7 @@ export function VisibilitySettings({ preferredEvent }: { preferredEvent?: string
     <HelpFrame page="visibility">
       <main>
         <h1>Event visibility</h1>
+        <p><Link href="/admin/events/series">Set up a series</Link></p>
         {!client ? <p>Event settings aren’t configured.</p>
           : session === undefined ? <p role="status">Checking staff sign-in…</p>
           : !session ? <p><Link href="/sign-in">Sign in to manage event visibility</Link></p>

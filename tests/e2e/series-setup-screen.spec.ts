@@ -3,6 +3,11 @@
 // @covers src/content/help.ts
 import { expect, test, type Page } from '@playwright/test';
 
+const events = [
+  { id: 'hills', name: 'Fixture Hills', event_date: '2030-04-06', series_id: null },
+  { id: 'streets', name: 'Fixture Streets', event_date: '2030-04-07', series_id: null },
+  { id: 'taken', name: 'Fixture Twilight', event_date: '2030-05-02', series_id: 'other-series' },
+];
 const spring = {
   id: 'spring', name: 'Spring Series', version: 4, points: [{ place: 1, points: 20 }, { place: 3, points: 15 }],
   tie_breaks: ['best last result'], events: [{ id: 'hills', multiplier: 2 }],
@@ -19,7 +24,9 @@ async function signIn(page: Page) {
 
 async function open(page: Page, setup: () => object[]) {
   await signIn(page);
-  await page.route('**/rest/v1/rpc/list_my_series_setup', (route) => route.fulfill({ json: setup() }));
+  await page.route('**/rest/v1/rpc/list_my_series_setup', (route) => route.fulfill({
+    json: setup().map((club) => ({ events: [], ...club })),
+  }));
   await page.goto('/admin/events/series');
 }
 
@@ -35,9 +42,9 @@ test('an organizer creates a series, and a retry after a failed save keeps the s
     return route.fulfill({ status: 204 });
   });
   // The club list comes back in another order after the save, as it does when a club is renamed.
-  const other = { organization_id: 'other', organization_name: 'Other Club', series: [] };
+  const other = { organization_id: 'other', organization_name: 'Other Club', series: [], events: [] };
   await open(page, () => {
-    const club = { organization_id: 'club', organization_name: 'Fixture Club', series };
+    const club = { organization_id: 'club', organization_name: 'Fixture Club', series, events };
     return series.length ? [other, club] : [club, other];
   });
 
@@ -45,6 +52,9 @@ test('an organizer creates a series, and a retry after a failed save keeps the s
   await expect(page.getByLabel('Series to set up')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'View public standings' })).toHaveCount(0);
   await page.getByLabel('Series name').fill('  Summer Series ');
+  await expect(page.getByRole('checkbox', { name: /Fixture Twilight.*In another series/ })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /Fixture Hills/ }).check();
+  await page.getByLabel('Points multiplier for Fixture Hills').fill('2');
   const save = page.getByRole('button', { name: 'Save series' });
   for (const points of ['20,,15', '10,000']) {
     await page.getByLabel('Points for each place').fill(points);
@@ -63,7 +73,7 @@ test('an organizer creates a series, and a retry after a failed save keeps the s
   expect(writes[1]).toEqual({
     target_organization: 'club', target_series: writes[0].target_series, series_name: 'Summer Series',
     place_points: [20, 17, 15], tie_break_rules: ['most wins', 'best last result'],
-    member_events: [], expected_version: 0,
+    member_events: [{ id: 'hills', multiplier: 2 }], expected_version: 0,
   });
   // The form shows the series the server sent back, including the gap at 2nd, not the text just typed.
   await expect(page.getByLabel('Series name')).toHaveValue('Summer Series');
@@ -81,9 +91,11 @@ test('an existing series loads its setup, and a new one starts empty with a new 
   const writes: { target_series: string }[] = [];
   await page.route('**/rest/v1/rpc/save_series_setup', (route) => {
     writes.push(route.request().postDataJSON());
-    return writes.length === 1 ? route.fulfill({ status: 204 }) : route.abort();
+    if (writes.length === 1) return route.fulfill({ status: 204 });
+    if (writes.length === 2) return route.abort();
+    return route.fulfill({ status: 409, json: { code: '23505', message: 'An event can belong to only one series, once.' } });
   });
-  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring] }]);
+  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring], events }]);
 
   await expect(page.getByLabel('Series name')).toHaveValue('Spring Series');
   await expect(page.getByLabel('Club')).toHaveCount(0);
@@ -101,21 +113,26 @@ test('an existing series loads its setup, and a new one starts empty with a new 
   ]);
   await expect(tieBreak).toHaveValue('3');
   await expect(tieBreak.locator('option:checked')).toHaveText('Best last result');
+  await expect(page.getByRole('checkbox', { name: /Fixture Hills/ })).toBeChecked();
+  await expect(page.getByLabel('Points multiplier for Fixture Hills')).toHaveValue('2');
 
-  // Saving other changes keeps the series' events.
+  // Saving without changes keeps the series' events.
   await page.getByRole('button', { name: 'Save series' }).click();
   await expect(page.getByText('Series saved.')).toBeVisible();
   expect(writes[0]).toMatchObject({ target_series: 'spring', place_points: [20, 0, 15], member_events: spring.events, expected_version: 4 });
 
   // Each new draft gets its own id, in case the one before it was saved without a reply.
-  for (const name of ['Autumn Series', 'Winter Series']) {
+  for (const [name, problem] of [
+    ['Autumn Series', 'Couldn’t confirm the save. Check your connection and save again.'],
+    ['Winter Series', 'One of these events is already in another series. Reload the page, then choose again.'],
+  ]) {
     await page.getByLabel('Series to set up').selectOption('spring');
     await page.getByLabel('Series to set up').selectOption({ label: 'New series' });
     await expect(page.getByLabel('Series name')).toHaveValue('');
     await page.getByLabel('Series name').fill(name);
     await page.getByLabel('Points for each place').fill('5');
     await page.getByRole('button', { name: 'Save series' }).click();
-    await expect(page.getByText('Couldn’t confirm the save. Check your connection and save again.')).toBeVisible();
+    await expect(page.getByText(problem)).toBeVisible();
   }
   expect(new Set(writes.map((write) => write.target_series)).size).toBe(3);
 });
@@ -131,7 +148,7 @@ test('unsaved edits survive a sign-in refresh, and the series cannot be switched
     await held.promise;
     return route.fulfill({ status: 204 });
   });
-  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [latest] }]);
+  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [latest], events }]);
   await page.getByLabel('Series name').fill('My unsaved name');
   latest = { ...spring, name: 'Someone else’s edit', version: 5 };
   const reloaded = page.waitForResponse('**/rest/v1/rpc/list_my_series_setup');
@@ -160,7 +177,7 @@ test('a saved series whose list does not load asks for a reload before more chan
     await page.route('**/rest/v1/rpc/list_my_series_setup', (list) => list.fulfill({ status: 500, json: {} }));
     return route.fulfill({ status: 204 });
   });
-  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [] }]);
+  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [], events: [] }]);
   await page.getByLabel('Series name').fill('New series');
   await page.getByLabel('Points for each place').fill('20');
   await page.getByRole('button', { name: 'Save series' }).click();
@@ -169,14 +186,18 @@ test('a saved series whose list does not load asks for a reload before more chan
 });
 
 test('a save based on an older setup asks the organizer to reload', async ({ page }) => {
-  await page.route('**/rest/v1/rpc/save_series_setup', (route) => route.fulfill({
-    status: 400, json: { code: 'P0016', message: 'This series changed. Reload it before saving.' },
-  }));
-  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring] }]);
+  const writes: object[] = [];
+  await page.route('**/rest/v1/rpc/save_series_setup', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { code: 'P0016', message: 'This series changed. Reload it before saving.' } });
+  });
+  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring], events }]);
   await page.getByLabel('Series name').fill('Renamed series');
+  await page.getByLabel('Points multiplier for Fixture Hills').fill('3');
   await page.getByRole('button', { name: 'Save series' }).click();
   await expect(page.getByText('This series changed after you opened it. Reload the page, then make your change again.')).toBeVisible();
   await expect(page.getByLabel('Series name')).toHaveValue('Renamed series');
+  expect(writes).toMatchObject([{ expected_version: 4, member_events: [{ id: 'hills', multiplier: 3 }] }]);
 });
 
 test('someone without organizer access cannot set up a series @smoke', async ({ page }) => {
@@ -195,7 +216,7 @@ test('a signed-out visitor is sent to sign in, and the page help starts at who c
 
   await page.locator('summary', { hasText: 'Help for this page' }).click();
   const help = page.getByRole('complementary', { name: 'Help for Series' });
-  await expect(help).toContainText('This page sets a series\' name, points and tie-break rules.');
+  await expect(help).toContainText('This page sets a series\' name, points, tie-break rules and events.');
   await expect(help.getByRole('listitem').filter({ hasText: 'Enter the points for each place, starting with 1st.' })).toBeVisible();
   await expect(help.getByRole('listitem').filter({ hasText: 'Choose how to break ties.' })).toBeVisible();
   await expect(help.getByRole('listitem').filter({ hasText: 'Save the series, then check the public standings.' })).toBeVisible();

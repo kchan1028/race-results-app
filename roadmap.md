@@ -70,7 +70,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | One-step approval screen on Wave review | Implemented | [Layout](tests/e2e/wave-approval-layout.spec.ts) and [freeze panel](tests/e2e/official-freeze-panel.spec.ts) browser tests |
 | Automatic approval of clean waves | Implemented | [Database tests](supabase/tests/automatic_wave_approval.sql), [endpoint test](tests/e2e/freeze-endpoint.spec.ts) and [End Wave browser test](tests/e2e/timing-end-wave.spec.ts) |
 | Compare frozen road and criterium results with mapped CSV or pasted official rows | Implemented | [Comparison panel browser test](tests/e2e/official-comparison-panel.spec.ts) |
-| Public series standings page | Implemented | [Standings tests](tests/unit/series-standings.test.mjs) and [production rehearsal](docs/runbooks/local-setup.md#production-timing-rehearsal) |
+| Series setup and public standings | Implemented | [Setup tests](tests/e2e/series-setup-screen.spec.ts), [standings tests](tests/unit/series-standings.test.mjs) and [production rehearsal](docs/runbooks/local-setup.md#production-timing-rehearsal) |
 | Series and federation exports (Phase 1.5) | Planned | |
 | Computer vision (Phase 2) | Planned | |
 | Offline timing storage | Implemented | [Browser storage tests](tests/e2e/timing-outbox.spec.ts) |
@@ -95,7 +95,7 @@ Small pull requests, each tested and independently verified ([test plan](docs/te
 ## Phase 1.5: Series and federation exports
 
 - **Goal:** series standings and federation exports.
-- **Work (P1):** deliver the [features deferred from Phase 1](product.md#scope-of-the-first-release), including [public event search, race result pages and event visibility settings](docs/designs/public-event-results.md), plus series standings and federation exports. The five-step event setup is Implemented. A released wave can download its results as a CSV. The public standings page is Implemented; organizers cannot set up a series in the app yet. Confirm the USA Cycling upload format under OD-6.
+- **Work (P1):** deliver the [features deferred from Phase 1](product.md#scope-of-the-first-release), including [public event search, race result pages and event visibility settings](docs/designs/public-event-results.md), plus series standings and federation exports. The five-step event setup is Implemented. A released wave can download its results as a CSV. Series setup and the public standings page are Implemented. Confirm the USA Cycling upload format under OD-6.
 - **Exit gate:** standings and exports Verified against a past series. This phase stays Planned until that gate is met.
 
 ## Phase 2: Computer vision

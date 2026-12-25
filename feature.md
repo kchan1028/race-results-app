@@ -16,11 +16,11 @@ A one-page summary of what exists and what is planned. It summarizes [product.md
 | Public event directory | Visitors can search published events on the homepage or at `/events`, then open the event schedule without signing in. | Implemented | [Public event design](docs/designs/public-event-results.md) |
 | Public race results | Visitors can open released provisional results by race or category, without signing in. | Implemented | [Public event and results design](docs/designs/public-event-results.md) |
 | Live results | A released wave can download its results as a CSV. Official sign-off and live updates are still planned for Phase 1.5. | Planned | [product.md](product.md#results-p0) |
-| Series standings | Anyone can read a series’ provisional points table, with tie-breaks and multipliers, from released results. Setting up a series still needs direct database access; the setup screen is Planned. | Implemented (standings page) | [product.md](product.md#series-p1-phase-15) |
+| Series standings | Anyone can read a series’ provisional points table, with tie-breaks and multipliers, from released results. Organizers set the points, tie-breaks, events and multipliers under **Set up a series** on Event visibility. | Implemented | [product.md](product.md#series-p1-phase-15) |
 | Computer vision | Slit-scan photo finish, bib recognition, review queue | Planned | [product.md](product.md#phase-2-computer-vision-requirements-p2) |
 
 ## Planned features
 
 - Events, timing console and private results comparison: [Phase 1](roadmap.md#phase-1-timing-mvp).
-- Series setup, official sign-off, live updates and federation exports: [Phase 1.5](roadmap.md#phase-15-series-and-federation-exports).
+- Official sign-off, live updates and federation exports: [Phase 1.5](roadmap.md#phase-15-series-and-federation-exports).
 - Computer vision: [Phase 2](roadmap.md#phase-2-computer-vision).
