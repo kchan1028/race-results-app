@@ -68,6 +68,25 @@ createServer(async (req, res) => {
       await asStaff(account, 'select public.set_wave_publication($1,$2)', [args.target_wave, args.release_snapshot]);
       return answer(null);
     }
+    if (resource === '/rest/v1/rpc/load_wave_sign_off') {
+      const args = await bodyOf(req);
+      return answer((await asStaff(account, 'select public.load_wave_sign_off($1) as state', [args.target_wave]))[0].state);
+    }
+    if (resource === '/rest/v1/rpc/sign_off_wave') {
+      const args = await bodyOf(req);
+      await asStaff(account, 'select public.sign_off_wave($1,$2,$3)', [args.target_wave, args.release_snapshot, args.expected_version]);
+      return answer(null);
+    }
+    if (resource === '/rest/v1/rpc/reopen_wave') {
+      const args = await bodyOf(req);
+      await asStaff(account, 'select public.reopen_wave($1,$2,$3)', [args.target_wave, args.expected_version, args.reopen_reason]);
+      return answer(null);
+    }
+    // The project owner ends the pilot in the database; no screen does it.
+    if (resource === '/fixture/end-pilot') {
+      await db.query('update public.events set pilot = false');
+      return answer(null);
+    }
     if (resource === '/rest/v1/rpc/list_my_series_setup') {
       return answer(await asStaff(account, 'select * from public.list_my_series_setup()'));
     }
@@ -155,6 +174,8 @@ createServer(async (req, res) => {
     return answer({ message: 'Unknown fixture endpoint' }, 404);
   } catch (error) {
     console.error(error.code ?? error.message);
+    // The real API passes the app's own refusals on with their code.
+    if (/^P00\d\d$/.test(error.code)) return answer({ code: error.code, message: error.message }, 400);
     return answer({ message: 'Fixture request failed' }, 500);
   }
 }).listen(3155, '127.0.0.1');

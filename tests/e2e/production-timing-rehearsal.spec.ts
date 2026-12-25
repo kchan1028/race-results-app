@@ -25,7 +25,8 @@ test('rehearsal configs run the production scenarios and the offline reload @smo
   expect(production).toContain('the timing console and judge complete the synthetic freeze and comparison');
   expect(production).toContain('a clean wave is approved when its timer ends it, without an official');
   expect(production).toContain('released results give the series its standings');
-  expect(production).toContain('Total: 3 tests in 1 file');
+  expect(production).toContain('an official signs off released results, which locks them until they are reopened');
+  expect(production).toContain('Total: 4 tests in 1 file');
   expect(offline).toContain('timing-offline-reload.spec.ts');
   expect(offline).not.toContain('production-timing.spec.ts');
   expect(offline).toContain('Total: 1 test in 1 file');
@@ -70,6 +71,7 @@ test('the runner scores the clean wave apart from the wave an official must appr
     { wave: 'clean_wave', expected: '0', query: rulings },
     { wave: 'clean_wave', expected: '3', query: crossings },
     { wave: 'clean_wave', expected: '0', query: loads },
+    { wave: 'clean_wave', expected: 'released,signed_off,reopened', query: 'select string_agg(action, \',\' order by id) from public.result_changes where race_id = :\'wave\'' },
     { wave: 'clean_wave', expected: '3', query: reports },
   ]);
 });
