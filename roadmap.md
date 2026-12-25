@@ -18,6 +18,7 @@ This is the only roadmap. Requirements live in [product.md](product.md). Status 
 | Append-only crossing history | Implemented | [Crossing migration and test](docs/data-model.md#crossing-history) |
 | Dark mode | Implemented | [Appearance browser tests](tests/e2e/appearance.spec.ts) |
 | Event publication database rules | Implemented | [Publication SQL tests](supabase/tests/event_publication.sql) |
+| Log of changes to released results | Implemented: database only. The official screen that shows it is Planned. | [Change log SQL tests](supabase/tests/result_change_log.sql) |
 | Public event directory, provisional results, and organizer visibility | Implemented | [Public event design](docs/designs/public-event-results.md). Verified locally with fictional data. |
 | Five-step event setup | Implemented | [Setup browser test](tests/e2e/promoter-event-setup.spec.ts) |
 | Timing MVP (Phase 1) | Planned | |

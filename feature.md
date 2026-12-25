@@ -15,7 +15,7 @@ A one-page summary of what exists and what is planned. It summarizes [product.md
 | Private results comparison | Assigned officials can map and preview a CSV or paste result rows, then compare them with a frozen road or criterium snapshot. | Implemented | [product.md](product.md#scope-of-the-first-release) |
 | Public event directory | Visitors can search published events on the homepage or at `/events`, then open the event schedule without signing in. | Implemented | [Public event design](docs/designs/public-event-results.md) |
 | Public race results | Visitors can open released provisional results by race or category, without signing in. | Implemented | [Public event and results design](docs/designs/public-event-results.md) |
-| Live results | A released wave can download its results as a CSV. Official sign-off and live updates are still planned for Phase 1.5. | Planned | [product.md](product.md#results-p0) |
+| Live results | A released wave can download its results as a CSV. Later changes to released results are logged, but no screen shows the log yet. Official sign-off and live updates are still planned for Phase 1.5. | Planned | [product.md](product.md#results-p0) |
 | Series standings | Anyone can read a series’ provisional points table, with tie-breaks and multipliers, from released results. Organizers set the points, tie-breaks, events and multipliers under **Set up a series** on Event visibility. | Implemented | [product.md](product.md#series-p1-phase-15) |
 | Computer vision | Slit-scan photo finish, bib recognition, review queue | Planned | [product.md](product.md#phase-2-computer-vision-requirements-p2) |
 

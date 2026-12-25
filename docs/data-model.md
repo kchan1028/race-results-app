@@ -177,6 +177,12 @@ The [publication migration](../supabase/migrations/20261210190000_event_publicat
 
 The [server read functions](../supabase/migrations/20261210191000_public_event_reads.sql) return event metadata and the selected snapshot only when the event is public and published. The public rider projection contains the event bib, name, and team for riders who have not been hidden. The app calculates places from the immutable snapshot when serving results. API roles cannot read the server functions or snapshot tables directly.
 
+## Result change log
+
+The [change log migration](../supabase/migrations/20261226100000_result_change_log.sql) adds `result_changes`, an append-only history for each wave. It starts at the wave’s first release. After that, database triggers add a row when results are released or withdrawn, when a new snapshot is approved, and when a crossing, rider ruling, gun time, roster entry, rider name or hidden setting changes. Withdrawing results does not stop the log.
+
+A row records the UTC time in epoch milliseconds, the account that made the change, and the values before and after. It also carries the official’s reason when a crossing is removed. The account is empty when a database script made the change. Licence numbers and birth years are never copied into it. API roles have no access to the table, and updates and deletes are refused. The [change log tests](../supabase/tests/result_change_log.sql) cover each kind of change, private rider data and waves that were never released.
+
 ## Frozen result snapshots
 
 The [snapshot migration](../supabase/migrations/20261204134000_result_snapshots.sql) adds `result_snapshots`. Each wave has a series of immutable rows keyed by `(race_id, seq)`. A row records the official, freeze time in UTC epoch milliseconds, engine version, gun time version, crossing and ruling version maps, optional lap confirmation, whether official results were already loaded, and device evidence at freeze.
