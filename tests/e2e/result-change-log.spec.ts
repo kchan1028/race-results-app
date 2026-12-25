@@ -153,9 +153,19 @@ function loggedRows(raceId: string) {
   `;
 }
 
+function applyMigrations(included: (name: string) => boolean) {
+  const migrations = readdirSync(path.join(repoRoot, 'supabase/migrations'))
+    .filter((name) => name.endsWith('.sql') && included(name))
+    .sort();
+  for (const migration of migrations) {
+    psql(readFileSync(path.join(repoRoot, 'supabase/migrations', migration), 'utf8'));
+  }
+}
+
 function installChangeLog() {
   if (changeLogInstalled) return;
-  psql(readFileSync(path.join(repoRoot, 'supabase/migrations', changeLogMigration), 'utf8'));
+  // Later migrations build on the log, so they follow it here in their real order.
+  applyMigrations((name) => name >= changeLogMigration);
   changeLogInstalled = true;
 }
 
@@ -202,12 +212,7 @@ test.describe('result change log', () => {
     waitUntilReady();
 
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/fixtures/schema-bootstrap.sql'), 'utf8'));
-    const migrations = readdirSync(path.join(repoRoot, 'supabase/migrations'))
-      .filter((name) => name.endsWith('.sql') && name !== changeLogMigration)
-      .sort();
-    for (const migration of migrations) {
-      psql(readFileSync(path.join(repoRoot, 'supabase/migrations', migration), 'utf8'));
-    }
+    applyMigrations((name) => name < changeLogMigration);
   });
 
   test.afterAll(() => {

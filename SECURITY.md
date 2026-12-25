@@ -22,7 +22,7 @@ The [roster, staff assignment and timing tables](docs/data-model.md), including 
 
 An organization organizer can manage event visibility, select a frozen snapshot for release, and set up the club’s series. Each write checks the organization assignment. The anonymous API role has no publication or snapshot grants. Server reads require a public, published event and an explicitly released snapshot for its wave. The series read follows the same rule: only released results of public, published events count, and a hidden rider’s name is never returned. A released wave can be downloaded as a CSV of those same rows. A value that starts with a spreadsheet formula character is prefixed so a spreadsheet does not treat it as a formula.
 
-Changes to a wave’s results after its first release are kept in an [append-only log](docs/data-model.md#result-change-log) with the account that made each one. API roles cannot read or write the log, and it holds no licence numbers or birth years.
+Changes to a wave’s results after its first release are kept in an [append-only log](docs/data-model.md#result-change-log) with the account that made each one. API roles cannot read or write the log, and it holds no licence numbers or birth years. Only an official assigned to the event can sign off a wave’s released results, reopen them with a reason, or read the wave’s log through a function that leaves out account IDs. The database refuses changes to signed results until they are reopened.
 
 Event setup requires an explicit assignment to the organization. The setup function transfers no access to other events and assigns the creator as organizer of the new event. A database administrator provisions organizers in `organization_organizers` using the club and staff account IDs.
 

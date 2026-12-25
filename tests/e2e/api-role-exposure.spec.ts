@@ -28,14 +28,17 @@ const reviewedFunctions = [
   'list_my_timing_assignments()',
   'list_wave_entry_rulings(uuid)',
   'load_official_wave_review(uuid)',
+  'load_wave_sign_off(uuid)',
   'record_entry_ruling(uuid,uuid,uuid,integer,text,text,integer,integer,integer,text)',
   'record_paper_finish_count(uuid,uuid,integer,uuid)',
   'record_race_start(uuid,integer,bigint,text)',
   'record_unmeasured_place(uuid,uuid,integer,uuid,integer,text)',
   'remove_official_crossing(uuid,uuid,integer,uuid,text)',
+  'reopen_wave(uuid,integer,text)',
   'save_series_setup(uuid,uuid,text,integer[],text[],jsonb,integer)',
   'set_event_publication(uuid,boolean,boolean)',
   'set_wave_publication(uuid,integer)',
+  'sign_off_wave(uuid,integer,integer)',
   'timing_server_epoch_ms()',
 ].sort();
 
