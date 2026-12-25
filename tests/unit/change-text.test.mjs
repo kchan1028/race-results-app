@@ -1,0 +1,33 @@
+// @covers src/shared/results/change-text.ts
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+const source = readFileSync(new URL('../../src/shared/results/change-text.ts', import.meta.url), 'utf8');
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+});
+const { describeChange } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+const text = (action, before, after) => describeChange({ action, before, after }, (ms) => `${ms} ms`);
+
+test('each logged change reads as a plain sentence', () => {
+  const entry = { bib: 7, race_id: 'a', category_id: 'c', rider_id: 'r', team: null };
+  for (const [action, before, after, expected] of [
+    ['released', null, { snapshot: 1 }, 'Snapshot 1 released'],
+    ['withdrawn', { snapshot: 1 }, null, 'Snapshot 1 withdrawn'],
+    ['approved', { snapshot: 1 }, { snapshot: 2, approval: 'automatic' }, 'Snapshot 2 approved automatically'],
+    ['signed_off', null, { snapshot: 2 }, 'Snapshot 2 signed off'],
+    ['reopened', { snapshot: 2 }, null, 'Snapshot 2 reopened'],
+    ['crossing', null, { bib: null }, 'Crossing added for an unknown rider'],
+    ['crossing', { bib: 7, deleted: false }, { bib: 7, deleted: true }, 'Crossing removed for bib 7'],
+    ['crossing', { bib: 7 }, { bib: 8 }, 'Crossing changed from bib 7 to bib 8'],
+    ['ruling', null, { bib: 7, kind: 'dq' }, 'Bib 7: no ruling changed to DQ'],
+    ['ruling', { kind: 'laps_down', laps_down: 2 }, { bib: 7, kind: 'pulled', pull_lap: 9, pull_order: 1 }, 'Bib 7: 2 laps down changed to pulled on lap 9, order 1'],
+    ['gun_time', { gun_ms: 1000 }, { gun_ms: 1500 }, 'Gun time changed from 1000 ms to 1500 ms'],
+    ['entry', null, entry, 'Bib 7 added to the start list'],
+    ['entry', entry, null, 'Bib 7 removed from the start list'],
+    ['entry', entry, { ...entry, race_id: 'b', category_id: 'd', team: 'Fixture' }, 'Bib 7: moved to another wave, team changed from none to Fixture'],
+    ['rider', { bib: 7, name: 'A', hidden: false }, { bib: 7, name: 'B', hidden: true }, 'Bib 7: name changed from A to B, hidden from public results'],
+  ]) assert.equal(text(action, before, after), expected);
+});
