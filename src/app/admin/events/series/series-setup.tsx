@@ -85,7 +85,7 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
   useEffect(() => {
     const request = new AbortController();
     // A sign-in refresh loads again. Keep the first list, so it can't replace a form with unsaved edits.
-    void load(request.signal).then((loaded) => { if (!request.signal.aborted) setClubs((current) => current ?? loaded); });
+    void load(request.signal).then((loaded) => { if (!request.signal.aborted) setClubs((current) => current === undefined ? loaded : current); });
     return () => request.abort();
   }, [load]);
 
