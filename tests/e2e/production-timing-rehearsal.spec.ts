@@ -24,7 +24,8 @@ test('rehearsal configs run the production scenarios and the offline reload @smo
   expect(production).not.toContain('timing-offline-reload.spec.ts');
   expect(production).toContain('the timing console and judge complete the synthetic freeze and comparison');
   expect(production).toContain('a clean wave is approved when its timer ends it, without an official');
-  expect(production).toContain('Total: 2 tests in 1 file');
+  expect(production).toContain('released results give the series its standings');
+  expect(production).toContain('Total: 3 tests in 1 file');
   expect(offline).toContain('timing-offline-reload.spec.ts');
   expect(offline).not.toContain('production-timing.spec.ts');
   expect(offline).toContain('Total: 1 test in 1 file');

@@ -1,3 +1,5 @@
+// @covers src/app/(public)/**
+// @covers src/server/public-results.ts
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { openReviewFolds } from '../e2e/wave-review-folds';
 
@@ -233,5 +235,80 @@ test('a clean wave is approved when its timer ends it, without an official', asy
     });
   } finally {
     await Promise.all([timer.close(), judge.close(), starter.close()]);
+  }
+});
+
+// Uses the results that the two tests above approved.
+test('released results give the series its standings', async ({ browser }) => {
+  const organizer = await browser.newContext();
+  const visitor = await browser.newContext({ viewport: { width: 320, height: 700 } });
+  try {
+    await signInFixture(organizer, 'fixture-organizer', '10000000-0000-4000-8000-000000000004');
+    const admin = await organizer.newPage();
+    const page = await visitor.newPage();
+    const standings = '/series/20000000-0000-4000-8000-000000000009/standings';
+
+    await test.step('A visitor sees the series only once its event is published', async () => {
+      expect((await page.goto(standings))?.status()).toBe(404);
+      await admin.goto('/admin/events/visibility');
+      await admin.getByLabel('Publish event page').check();
+      await admin.getByRole('button', { name: 'Save visibility' }).click();
+      await expect(admin.getByText('Visibility saved.')).toBeVisible();
+      await page.goto(standings);
+      await expect(page.getByRole('heading', { level: 1, name: 'Fixture series' })).toBeVisible();
+      await expect(page.getByText('Standings will appear here when results are released.')).toBeVisible();
+      await expect(page.getByText('Results pending')).toBeVisible();
+    });
+
+    await test.step('The organizer releases both waves', async () => {
+      for (const wave of ['Fixture wave', 'Clean wave']) {
+        const row = admin.getByRole('listitem').filter({ hasText: wave });
+        await row.getByRole('button', { name: 'Release snapshot 1' }).click();
+        await admin.getByRole('dialog').getByRole('button', { name: 'Release this result' }).click();
+        await expect(row.getByText('Released snapshot 1')).toBeVisible();
+      }
+    });
+
+    await test.step('The visitor follows the event page to provisional standings', async () => {
+      await page.goto('/e/20000000-0000-4000-8000-000000000002');
+      await expect(page.getByText('Part of Fixture series.')).toBeVisible();
+      await page.getByRole('link', { name: 'See series standings' }).click();
+      await expect(page).toHaveURL(standings);
+      await expect(page.getByText('Provisional standings')).toBeVisible();
+      await expect(page.getByText('2× points')).toBeVisible();
+      const eventMeta = page.locator('.directory-list .event-meta').first();
+      await expect(eventMeta).toHaveCSS('font-weight', '400');
+      await expect(eventMeta).toHaveCSS('font-size', '14px');
+      const rows = (category: string) => page.getByRole('table', { name: `Standings for ${category}` }).locator('tbody tr');
+      await expect(rows('A')).toHaveText(['1Fixture rider 10140', '2Fixture rider 10234']);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: test.info().outputPath('standings-phone.png'), fullPage: true });
+
+      await page.getByLabel('Category').selectOption('B');
+      await page.getByRole('button', { name: 'Apply filters' }).click();
+      await expect(page).toHaveURL(/\?cat=B&rider=$/);
+      await expect(rows('B')).toHaveText(['1Fixture rider 20240', '2Fixture rider 20134']);
+      await page.getByRole('searchbox', { name: 'Find a rider' }).fill('201');
+      await page.getByRole('button', { name: 'Apply filters' }).click();
+      await expect(rows('B')).toHaveText(['2Fixture rider 20134']);
+      await page.getByRole('searchbox', { name: 'Find a rider' }).fill('nobody');
+      await page.getByRole('button', { name: 'Apply filters' }).click();
+      await expect(page.getByText('No riders match this search.')).toBeVisible();
+
+      await page.goto(`${standings}?cat=${encodeURIComponent(' b ')}&rider=${encodeURIComponent(`  ${'x'.repeat(120)}  `)}`);
+      await expect(page.getByLabel('Category')).toHaveValue('B');
+      await expect(page.getByRole('searchbox', { name: 'Find a rider' })).toHaveValue('x'.repeat(100));
+      await page.goto(`${standings}?cat=not-a-category`);
+      await expect(page.getByLabel('Category')).toHaveValue('A');
+      await expect(page.getByRole('table', { name: 'Standings for A' })).toBeVisible();
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize({ width: 1100, height: 800 });
+      await page.goto(standings);
+      await page.getByRole('button', { name: 'Dark mode' }).click();
+      await page.screenshot({ path: test.info().outputPath('standings-desktop-dark.png'), fullPage: true });
+    });
+  } finally {
+    await Promise.all([organizer.close(), visitor.close()]);
   }
 });

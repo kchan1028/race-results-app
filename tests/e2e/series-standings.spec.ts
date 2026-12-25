@@ -80,6 +80,14 @@ test('a tie breaks by the series rule order, using the category latest event @sm
   ]);
 });
 
+test('a later event with no released results does not decide a tie @smoke', () => {
+  const unreleased: SeriesEvent = { eventId: 'three', pointsMultiplier: 1, results: [] };
+
+  expect(table([event('one', ['ana', 'bea']), event('two', ['bea', 'ana']), unreleased])).toEqual([
+    ['A', [[1, 'bea', 37], [2, 'ana', 37]]],
+  ]);
+});
+
 test('a last event that placed nobody does not fall back to an earlier place', () => {
   const unplaced: SeriesEvent = {
     eventId: 'three',

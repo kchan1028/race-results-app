@@ -55,3 +55,10 @@ test('event links reject malformed IDs and show the public error page when the e
   await expect(page.getByRole('heading', { name: 'Couldn’t load events and results' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
+
+test('series links reject malformed IDs and show the public error page when standings cannot load', async ({ page, request }) => {
+  expect((await request.get('/series/not-a-uuid/standings')).status()).toBe(404);
+
+  await page.goto('/series/00000000-0000-4000-8000-000000000000/standings');
+  await expect(page.getByRole('heading', { name: 'Couldn’t load events and results' })).toBeVisible();
+});

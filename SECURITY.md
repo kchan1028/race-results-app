@@ -1,6 +1,6 @@
 # Security policy
 
-Status: Staff sign in with an emailed 6-digit code, and every staff tool (timing, start, review, replacement approval, rider import, event setup) needs that sign-in. There are no public pages and no payments. The app runs only locally for now ([roadmap](roadmap.md#critical-risks-and-decision-points)), with synthetic accounts and race data. The browser's API roles reach the database only through tables with row-level security and the reviewed functions that the [API exposure test](supabase/tests/api_role_exposure.sql) pins; nothing they can call returns licence numbers or birth years.
+Status: Staff sign in with an emailed 6-digit code, and every staff tool (timing, start, review, replacement approval, rider import, event setup) needs that sign-in. Anyone can read published events, released results and series standings without signing in. There are no payments. The app runs only locally for now ([roadmap](roadmap.md#critical-risks-and-decision-points)), with synthetic accounts and race data. The browser's API roles reach the database only through tables with row-level security and the reviewed functions that the [API exposure test](supabase/tests/api_role_exposure.sql) pins; nothing they can call returns licence numbers or birth years.
 
 ## Supported versions
 
