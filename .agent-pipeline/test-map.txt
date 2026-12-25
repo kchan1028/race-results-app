@@ -130,6 +130,7 @@ src/shared/engine/series-standings.ts=tests/e2e/series-standings.spec.ts
 src/shared/import/csv.ts=tests/e2e/official-comparison-panel.spec.ts
 src/shared/import/csv.ts=tests/e2e/registration-import.spec.ts
 src/shared/import/registrations.ts=tests/e2e/registration-import.spec.ts
+src/shared/results/change-text.ts=tests/e2e/results-sign-off.spec.ts
 src/shared/results/signed-off.ts=tests/e2e/freeze-endpoint.spec.ts
 supabase/demo/demo-seed.sql=tests/e2e/demo-race-finishes.spec.ts
 supabase/demo/demo-seed.sql=tests/e2e/demo-race-weekend.spec.ts
