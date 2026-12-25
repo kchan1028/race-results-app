@@ -22,6 +22,7 @@ src/app/admin/events/series/**=tests/e2e/series-setup-screen.spec.ts
 src/app/admin/events/visibility/**=tests/e2e/event-visibility.spec.ts
 src/app/admin/events/visibility/**=tests/e2e/signed-results-refusals.spec.ts
 src/app/admin/import/**=tests/e2e/rider-import-screen.spec.ts
+src/app/admin/import/**=tests/e2e/signed-results-refusals.spec.ts
 src/app/api/waves/**/finalize/route.ts=tests/e2e/freeze-endpoint.spec.ts
 src/app/api/waves/**/freeze/route.ts=tests/e2e/freeze-endpoint.spec.ts
 src/app/api/waves/**/official-results/route.ts=tests/e2e/freeze-endpoint.spec.ts
