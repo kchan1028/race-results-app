@@ -1,5 +1,6 @@
 // @covers src/app/(public)/**
 // @covers src/server/public-results.ts
+// @covers src/app/official/**
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { openReviewFolds } from '../e2e/wave-review-folds';
 
@@ -321,5 +322,71 @@ test('released results give the series its standings', async ({ browser }) => {
     });
   } finally {
     await Promise.all([organizer.close(), visitor.close()]);
+  }
+});
+
+// Uses the clean wave, which the test above released.
+test('an official signs off released results, which locks them until they are reopened', async ({ browser, request }) => {
+  const organizer = await browser.newContext();
+  const judge = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const visitor = await browser.newContext({ viewport: { width: 320, height: 700 } });
+  try {
+    await signInFixture(judge, 'fixture-official', '10000000-0000-4000-8000-000000000001');
+    await signInFixture(organizer, 'fixture-organizer', '10000000-0000-4000-8000-000000000004');
+    const official = await judge.newPage();
+    const admin = await organizer.newPage();
+    const page = await visitor.newPage();
+    const publicWave = '/e/20000000-0000-4000-8000-000000000002/20000000-0000-4000-8000-000000000006';
+    const provisional = page.getByText('Provisional results');
+    const mayChange = page.getByText('Placings may change after official review.');
+
+    await test.step('The official opens sign-off from Wave review and signs', async () => {
+      await official.goto('/review');
+      await official.getByRole('link', { name: /Clean wave.*Fixture crit/ }).click();
+      await official.getByRole('link', { name: 'Sign off released results' }).click();
+      await expect(official.getByText('3 finishers')).toBeVisible();
+      await official.getByRole('button', { name: 'Sign off results' }).click();
+      await official.getByRole('dialog').getByRole('button', { name: 'Sign off results' }).click();
+      await expect(official.getByText('Results signed off.')).toBeVisible();
+      await expect(official.getByText('You signed snapshot 1 on')).toBeVisible();
+      await official.screenshot({ path: test.info().outputPath('signed-off.png'), fullPage: true });
+    });
+
+    await test.step('The public page says Official only once the pilot ends', async () => {
+      await page.goto(publicWave);
+      await expect(provisional).toBeVisible();
+      await expect(mayChange).toBeVisible();
+      const ended = await request.post('http://127.0.0.1:3155/fixture/end-pilot', {
+        headers: { apikey: 'fixture-public', Authorization: 'Bearer fixture-organizer' },
+      });
+      expect(ended.ok()).toBe(true);
+      await page.reload();
+      await expect(page.getByText('Official results')).toBeVisible();
+      await expect(mayChange).toHaveCount(0);
+      await page.screenshot({ path: test.info().outputPath('official-phone.png'), fullPage: true });
+      await page.goto('/e/20000000-0000-4000-8000-000000000002');
+      await expect(page.getByRole('link', { name: /Clean wave/ })).toContainText('Official results');
+      await expect(page.getByRole('link', { name: /Fixture wave/ })).toContainText('Provisional results');
+    });
+
+    await test.step('The organizer cannot withdraw signed results', async () => {
+      await admin.goto('/admin/events/visibility');
+      const row = admin.getByRole('listitem').filter({ hasText: 'Clean wave' });
+      await row.getByRole('button', { name: 'Withdraw results' }).click();
+      await expect(admin.getByText('An official signed off these results, so they’re locked.')).toBeVisible();
+      await expect(row.getByText('Released snapshot 1')).toBeVisible();
+    });
+
+    await test.step('Reopening needs a reason and makes the results provisional again', async () => {
+      await official.getByLabel('Reason').fill('Late protest about the sprint');
+      await official.getByRole('button', { name: 'Reopen results' }).click();
+      const log = official.getByRole('list', { name: 'Changes since release' }).getByRole('listitem');
+      await expect(log).toHaveText([/^Snapshot 1 reopened · Reason: Late protest about the sprint\s*You/, /^Snapshot 1 signed off\s*You/,
+        /^Snapshot 1 released\s*Another staff member/]);
+      await page.goto(publicWave);
+      await expect(provisional).toBeVisible();
+    });
+  } finally {
+    await Promise.all([organizer.close(), judge.close(), visitor.close()]);
   }
 });
