@@ -77,6 +77,12 @@ test('the last event is the last one that ran that category', () => {
   ]), [['A', [[1, 'bea', 37], [2, 'ana', 37]]], ['B', [[1, 'cy', 20]]]]);
 });
 
+test('a later event with no released results does not decide a tie', () => {
+  const unreleased = { eventId: 'three', pointsMultiplier: 1, results: [] };
+  assert.deepEqual(table([event('one', ['ana', 'bea']), event('two', ['bea', 'ana']), unreleased]),
+    [['A', [[1, 'bea', 37], [2, 'ana', 37]]]]);
+});
+
 test('a last event that placed nobody does not fall back to an earlier one', () => {
   const unplaced = { eventId: 'three', pointsMultiplier: 1, results: ['ana', 'bea'].map((riderId) => ({ riderId, category: 'A', place: null })) };
   assert.deepEqual(table([event('one', ['ana', 'bea']), event('two', ['bea', 'ana']), unplaced]),
