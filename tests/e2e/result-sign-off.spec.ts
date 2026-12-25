@@ -1,6 +1,6 @@
 // @covers supabase/migrations/20261226110000_result_sign_off.sql
 // @covers supabase/tests/result_sign_off.sql
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -102,6 +102,29 @@ function waitUntilReady() {
   }
   const logs = docker(['logs', '--tail', '30', containerId]);
   throw new Error(`Postgres did not become ready.\n${logs.stderr}\n${logs.stdout}`);
+}
+
+function openSession(applicationName: string, sql: string) {
+  const child = spawn('docker', [
+    'exec', '-i', containerId,
+    'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '--tuples-only', '--no-align',
+  ]);
+  let output = '';
+  child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString(); });
+  child.stderr.on('data', (chunk: Buffer) => { output += chunk.toString(); });
+  const finished = new Promise<string>((resolve) => child.once('close', () => resolve(output)));
+  child.stdin.end(`set application_name to '${applicationName}';\n${sql}`);
+  return finished;
+}
+
+function waitForSession(applicationName: string, condition: string) {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    const found = psql(`select count(*) from pg_stat_activity
+      where application_name = '${applicationName}' and ${condition}`);
+    if (found === '1') return;
+    spawnSync('sleep', ['0.1']);
+  }
+  throw new Error(`Timed out waiting for ${applicationName}: ${condition}`);
 }
 
 function wave(): Wave {
@@ -494,6 +517,42 @@ test.describe('official result sign-off', () => {
     });
     hidesAccounts(observed.view, item);
   });
+
+  for (const action of ['sign', 'reopen'] as const) {
+    test(`an official removed while their ${action} request waits is refused`, async () => {
+      const item = wave();
+      psql(`
+        begin isolation level serializable;
+        ${seed(item)}
+        ${freeze(item)}
+        ${publish(item, 1)}
+        ${action === 'reopen' ? `${claim(item.officialId)} select public.sign_off_wave('${item.waveId}', 1, 0);` : ''}
+        commit;
+      `);
+      const removal = openSession(`${action}-removal`, `
+        begin;
+        select from public.races where id = '${item.waveId}' for update;
+        delete from public.event_staff_assignments where event_id = '${item.eventId}' and user_id = '${item.officialId}';
+        select pg_sleep(3);
+        commit;
+      `);
+      waitForSession(`${action}-removal`, "query like '%pg_sleep%'");
+      const request = openSession(`${action}-request`, `
+        ${outcomeFunction}
+        begin;
+        ${claim(item.officialId)}
+        select ${outcome(action === 'sign'
+          ? `select public.sign_off_wave('${item.waveId}', 1, 0)`
+          : `select public.reopen_wave('${item.waveId}', 1, 'Late protest')`)};
+        commit;
+      `);
+      waitForSession(`${action}-request`, "wait_event_type = 'Lock'");
+      await removal;
+      expect(await request).toContain(notOfficial);
+      expect(psql(`select coalesce(official_snapshot_seq, 0) from public.races where id = '${item.waveId}'`))
+        .toBe(action === 'reopen' ? '1' : '0');
+    });
+  }
 
   test('the sign-off database script passes', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/result_sign_off.sql'), 'utf8'));

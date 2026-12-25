@@ -129,6 +129,26 @@ begin
 end;
 $$;
 
+-- The wave lock can wait behind another request. Checking the role again afterwards, and holding it until the
+-- change is saved, stops an official who was removed during the wait from signing or reopening.
+create function timing_private.lock_wave_as_official(wave_id uuid)
+returns public.races
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  locked public.races%rowtype;
+begin
+  perform timing_private.require_wave_official(wave_id);
+  select * into locked from public.races where id = wave_id for no key update;
+  perform 1 from public.event_staff_assignments as assignment
+  where assignment.event_id = locked.event_id and assignment.user_id = (select auth.uid()) and assignment.role = 'official'
+  for share;
+  perform timing_private.require_wave_official(wave_id);
+  return locked;
+end;
+$$;
+
 create function public.sign_off_wave(target_wave uuid, release_snapshot integer, expected_version integer)
 returns void
 language plpgsql security definer
@@ -137,8 +157,7 @@ as $$
 declare
   wave public.races%rowtype;
 begin
-  perform timing_private.require_wave_official(target_wave);
-  select * into wave from public.races where id = target_wave for no key update;
+  wave := timing_private.lock_wave_as_official(target_wave);
   -- A repeated request after a lost reply changes nothing.
   if wave.official_snapshot_seq = release_snapshot and wave.sign_off_version = expected_version + 1 then return; end if;
   if wave.sign_off_version is distinct from expected_version or wave.official_snapshot_seq is not null then
@@ -166,11 +185,10 @@ declare
   wave public.races%rowtype;
   why text := regexp_replace(reopen_reason, '^\s+|\s+$', '', 'g');
 begin
-  perform timing_private.require_wave_official(target_wave);
+  wave := timing_private.lock_wave_as_official(target_wave);
   if coalesce(length(why), 0) not between 1 and 500 then
     raise exception 'Give a reason of up to 500 characters.' using errcode = '22023';
   end if;
-  select * into wave from public.races where id = target_wave for no key update;
   if wave.official_snapshot_seq is null or wave.sign_off_version is distinct from expected_version then
     raise exception 'The sign-off changed. Refresh the wave.' using errcode = 'P0015';
   end if;
@@ -223,8 +241,8 @@ $$;
 
 revoke all on function timing_private.refuse_if_signed_off(uuid[]), timing_private.lock_signed_results(),
   timing_private.lock_signed_release(), timing_private.snapshot_is_current(uuid, integer),
-  timing_private.require_wave_official(uuid), public.sign_off_wave(uuid, integer, integer),
-  public.reopen_wave(uuid, integer, text), public.load_wave_sign_off(uuid)
+  timing_private.require_wave_official(uuid), timing_private.lock_wave_as_official(uuid),
+  public.sign_off_wave(uuid, integer, integer), public.reopen_wave(uuid, integer, text), public.load_wave_sign_off(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.sign_off_wave(uuid, integer, integer), public.reopen_wave(uuid, integer, text),
   public.load_wave_sign_off(uuid) to authenticated;
