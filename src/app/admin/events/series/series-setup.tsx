@@ -32,7 +32,7 @@ const tieBreakChoices: { rules: SeriesTieBreak[]; label: string }[] = [
 
 /** Reads "20, 17, 15" as the points for 1st, 2nd and 3rd, or null when any part is not a whole number in range. */
 function readPoints(text: string) {
-  const parts = text.trim().replace(/,\s*$/, '').split(/[\s,]+/);
+  const parts = text.trim().replace(/,\s*$/, '').split(/\s*,\s*|\s+/);
   const points = parts.map(Number);
   const valid = parts.length <= 200 && parts.every((part) => /^\d{1,5}$/.test(part)) && points.every((value) => value <= 10_000);
   return valid ? points : null;
@@ -74,6 +74,7 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
   const [newId, setNewId] = useState(() => crypto.randomUUID());
   const [seriesId, setSeriesId] = useState<string>();
   const [message, setMessage] = useState('');
+  const [pending, setPending] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const request = client.rpc('list_my_series_setup').setHeader('Authorization', `Bearer ${token}`);
@@ -83,7 +84,8 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
 
   useEffect(() => {
     const request = new AbortController();
-    void load(request.signal).then((loaded) => { if (!request.signal.aborted) setClubs(loaded); });
+    // A sign-in refresh loads again. Keep the first list, so it can't replace a form with unsaved edits.
+    void load(request.signal).then((loaded) => { if (!request.signal.aborted) setClubs((current) => current ?? loaded); });
     return () => request.abort();
   }, [load]);
 
@@ -95,12 +97,12 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
   const series = club.series.find(({ id }) => id === wanted);
 
   async function saved(id: string) {
-    setMessage('Series saved.');
     const reloaded = await load();
     if (!reloaded) {
       setMessage('Series saved. Reload the page before you change it again.');
       return;
     }
+    setMessage('Series saved.');
     setClubs(reloaded);
     setSeriesId(id);
     if (id === newId) setNewId(crypto.randomUUID());
@@ -110,7 +112,7 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
     <div className="stack">
       {clubs.length > 1 && <>
         <label htmlFor="series-club">Club</label>
-        <select id="series-club" value={club.organization_id} onChange={(change) => {
+        <select id="series-club" disabled={pending} value={club.organization_id} onChange={(change) => {
           setClubId(change.target.value);
           setSeriesId(undefined);
           setMessage('');
@@ -120,20 +122,21 @@ function ManageSeries({ client, token }: { client: SupabaseClient; token: string
       </>}
       {club.series.length > 0 && <>
         <label htmlFor="your-series">Series to set up</label>
-        <select id="your-series" value={series?.id ?? newId} onChange={(change) => { setSeriesId(change.target.value); setMessage(''); }}>
+        <select id="your-series" disabled={pending} value={series?.id ?? newId} onChange={(change) => { setSeriesId(change.target.value); setMessage(''); }}>
           {club.series.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           <option value={newId}>New series</option>
         </select>
       </>}
     </div>
     <SeriesForm key={`${club.organization_id}:${series?.id ?? newId}:${series?.version ?? 0}`} club={club} series={series} id={series?.id ?? newId}
-      client={client} token={token} saved={saved} setMessage={setMessage} />
+      client={client} token={token} saved={saved} setMessage={setMessage}
+      pending={pending} setPending={setPending} />
     <p role="status">{message}</p>
     {series && <p><a href={`/series/${series.id}/standings`}>View public standings</a>. They appear once an event in the series is published.</p>}
   </>;
 }
 
-function SeriesForm({ club, series, id, client, token, saved, setMessage }: {
+function SeriesForm({ club, series, id, client, token, saved, setMessage, pending, setPending }: {
   club: Club;
   series: Series | undefined;
   id: string;
@@ -141,8 +144,9 @@ function SeriesForm({ club, series, id, client, token, saved, setMessage }: {
   token: string;
   saved: (id: string) => Promise<void>;
   setMessage: (message: string) => void;
+  pending: boolean;
+  setPending: (pending: boolean) => void;
 }) {
-  const [pending, setPending] = useState(false);
   const [pointsError, setPointsError] = useState(false);
   const tieBreak = tieBreakChoices.findIndex(({ rules }) => rules.join() === (series?.tie_breaks ?? tieBreakChoices[0].rules).join());
 

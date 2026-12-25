@@ -88,6 +88,53 @@ test('an existing series loads its setup, and a new one starts empty with a new 
   await page.screenshot({ path: test.info().outputPath('series-desktop-dark.png'), fullPage: true });
 });
 
+test('a missing place is refused instead of moving later points up', async ({ page }) => {
+  let writes = 0;
+  await page.route('**/rest/v1/rpc/save_series_setup', (route) => { writes += 1; return route.fulfill({ status: 204 }); });
+  await open(page, () => [{ organization_id: 'club', organization_name: 'Fixture Club', series: [spring] }]);
+  await page.getByLabel('Points for each place').fill('20,,15');
+  await page.getByRole('button', { name: 'Save series' }).click();
+  await expect(page.getByText('Error: enter whole numbers from 0 to 10,000, separated by commas.')).toBeVisible();
+  expect(writes).toBe(0);
+});
+
+test('unsaved edits survive a sign-in refresh, and the series cannot be switched during a save', async ({ page }) => {
+  let latest = spring;
+  let lists = 0;
+  let finishSave = () => {};
+  const held = new Promise<void>((resolve) => { finishSave = resolve; });
+  const writes: object[] = [];
+  await page.route('**/rest/v1/rpc/save_series_setup', async (route) => {
+    writes.push(route.request().postDataJSON());
+    await held;
+    return route.fulfill({ status: 204 });
+  });
+  await open(page, () => {
+    lists += 1;
+    return [{ organization_id: 'club', organization_name: 'Fixture Club', series: [latest] }];
+  });
+  await page.getByLabel('Series name').fill('My unsaved name');
+  const before = lists;
+  latest = { ...spring, name: 'Someone else’s edit', version: 5 };
+  const reloaded = page.waitForResponse('**/rest/v1/rpc/list_my_series_setup');
+  await page.evaluate(() => {
+    const session = JSON.parse(localStorage.getItem('sb-127-auth-token')!);
+    new BroadcastChannel('sb-127-auth-token').postMessage({
+      event: 'TOKEN_REFRESHED', session: { ...session, access_token: 'refreshed-token' },
+    });
+  });
+  await (await reloaded).finished();
+  expect(lists).toBeGreaterThan(before);
+  await expect(page.getByLabel('Series name')).toHaveValue('My unsaved name');
+
+  await page.getByRole('button', { name: 'Save series' }).click();
+  await expect(page.getByLabel('Series to set up')).toBeDisabled();
+  finishSave();
+  await expect(page.getByText('Series saved.')).toBeVisible();
+  await expect(page.getByLabel('Series to set up')).toBeEnabled();
+  expect(writes).toMatchObject([{ series_name: 'My unsaved name', expected_version: 4 }]);
+});
+
 test('a save based on an older setup asks the organizer to reload', async ({ page }) => {
   await page.route('**/rest/v1/rpc/save_series_setup', (route) => route.fulfill({
     status: 400, json: { code: 'P0016', message: 'This series changed. Reload it before saving.' },
