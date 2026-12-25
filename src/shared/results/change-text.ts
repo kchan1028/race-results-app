@@ -16,6 +16,18 @@ const rulingNames: Record<string, string> = {
   laps_down: 'laps down', pulled: 'pulled', free_lap: 'free lap',
 };
 
+const sourceNames: Record<string, string> = {
+  timer: 'the timer', video: 'video', judge: 'the judge', radio: 'radio', starter_phone: 'the starter’s phone',
+};
+
+/** A ruling or gun time that changed in value, in where it came from, or in neither. */
+function valueAndSource(before: ResultChange['before'], after: ResultChange['after'], unchanged: string, changed: string) {
+  const name = (value: unknown) => sourceNames[String(value)] ?? value;
+  const source = before && before.source !== after?.source && `source changed from ${name(before.source)} to ${name(after?.source)}`;
+  if (changed) return source ? `${changed}, ${source}` : changed;
+  return `${unchanged}, ${source || 'saved again'}`;
+}
+
 function ruling(value: ResultChange['before']) {
   const kind = String(value?.kind ?? 'clear');
   const name = rulingNames[kind] ?? kind;
@@ -49,12 +61,12 @@ export function describeChange({ action, before, after }: ResultChange, clock: (
         before.unresolved_sprint !== after?.unresolved_sprint && (after?.unresolved_sprint ? 'marked as an unresolved sprint' : 'sprint order settled'),
       ].filter(Boolean).join(', ') || 'saved again'}`;
     case 'ruling':
-      return ruling(before) === ruling(after) ? `Bib ${after?.bib}: ${ruling(after)} saved again`
-        : `Bib ${after?.bib}: ${ruling(before)} changed to ${ruling(after)}`;
+      return `Bib ${after?.bib}: ${valueAndSource(before, after, ruling(after),
+        before && ruling(before) === ruling(after) ? '' : `${ruling(before)} changed to ${ruling(after)}`)}`;
     case 'gun_time':
       if (!before) return `Gun time set to ${time(after?.gun_ms)}`;
-      return before.gun_ms === after?.gun_ms ? `Gun time of ${time(after?.gun_ms)} saved again`
-        : `Gun time changed from ${time(before.gun_ms)} to ${time(after?.gun_ms)}`;
+      return `Gun time ${valueAndSource(before, after, time(after?.gun_ms),
+        before.gun_ms === after?.gun_ms ? '' : `changed from ${time(before.gun_ms)} to ${time(after?.gun_ms)}`)}`;
     case 'entry': {
       if (!before) return `Bib ${after?.bib} added to the start list`;
       if (!after) return `Bib ${before.bib} removed from the start list`;
