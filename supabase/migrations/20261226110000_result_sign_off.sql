@@ -45,6 +45,10 @@ begin
       select race_id from public.entries where rider_id = new.id
       union select race_id from timing_private.waves_scoring(new.id, null) where released));
   elsif tg_table_name = 'entries' then
+    -- Rewriting the rider unchanged makes a rename at the same time wait or fail, so it can't miss this wave.
+    if tg_op = 'INSERT' or (tg_op = 'UPDATE' and old.rider_id is distinct from new.rider_id) then
+      update public.riders set name = name where id = new.rider_id;
+    end if;
     -- An entry moved to another wave still shows its team in the signed results it was scored in.
     perform timing_private.refuse_if_signed_off(array(
       select old.race_id where tg_op <> 'INSERT'

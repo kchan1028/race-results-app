@@ -611,6 +611,28 @@ test.describe('official result sign-off', () => {
     }
   });
 
+  for (const level of ['read committed', 'repeatable read']) {
+    test(`a ${level} rename cannot miss a wave signed after it began`, async () => {
+      const item = wave();
+      const enter = `insert into public.entries (event_id, race_id, category_id, rider_id, bib)
+        values ('${item.eventId}', '${item.waveId}', '${item.categoryId}', '${item.riderId}', 101);`;
+      psql(`begin; ${seed(item)} delete from public.entries where id = '${item.entryId}'; commit;`);
+      const rename = openSession('early-rename', `
+        ${outcomeFunction}
+        begin isolation level ${level};
+        select count(*) from public.riders;
+        select pg_sleep(2);
+        select ${outcome(`update public.riders set name = 'Renamed late' where id = '${item.riderId}'`)};
+        commit;
+      `);
+      waitForSession('early-rename', "query like '%pg_sleep%'");
+      psql(`begin; ${enter} ${freeze(item)}; ${publish(item, 1)}
+        ${claim(item.officialId)} select public.sign_off_wave('${item.waveId}', 1, 0); commit;`);
+      expect(await rename).toContain(level === 'read committed' ? signed : '40001');
+      expect(psql(`select name from public.riders where id = '${item.riderId}'`)).toBe('Synthetic rider');
+    });
+  }
+
   test('the sign-off database script passes', () => {
     psql(readFileSync(path.join(repoRoot, 'supabase/tests/result_sign_off.sql'), 'utf8'));
   });
